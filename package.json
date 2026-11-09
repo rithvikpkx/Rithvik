@@ -1,0 +1,38 @@
+{
+  "name": "rithvik-portfolio",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "eval": "node scripts/eval-agent.mjs",
+    "check:anchors": "node scripts/check-anchors.mjs",
+    "lint": "eslint"
+  },
+  "dependencies": {
+    "@supabase/ssr": "^0.10.3",
+    "@supabase/supabase-js": "^2.105.4",
+    "cobe": "2.0.1",
+    "mammoth": "^1.12.0",
+    "motion": "^12.38.0",
+    "next": "^16.4.5",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "rrweb": "2.2.0",
+    "unpdf": "^1.6.2"
+  },
+  "engines": {
+    "node": "22.x"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "^16.4.5",
+    "tailwindcss": "^4",
+    "typescript": "^5"
+  }
+}
