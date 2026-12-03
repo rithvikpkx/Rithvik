@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyEvent } from "react";
 import { Icon } from "../Glyph";
-import { RATE_MAX, RATE_MIN, STYLES, VOICES, VOICE_GROUPS, ttsVoice, type StyleId, type Voice as VoiceInfo } from "@/lib/voice";
+import { RATE_MAX, RATE_MIN, VOICES, VOICE_GROUPS, ttsVoice, type Voice as VoiceInfo } from "@/lib/voice";
 import { setSpeaker, setVoicePrefs, speak, stopSpeaking, useSpeaker } from "./speech";
 import { RESUME_KEY, liveLevels, livePhase, startLive, stopLive, tuneLive, unmuteLive, useLive, type LiveHandlers, type Phase } from "./live";
 import { useVoice } from "./useVoice";
@@ -10,7 +10,6 @@ import { escElsewhere } from "./keys";
 import { VOICE_START } from "./voiceHint";
 import "./voice.css";
 
-const STYLE_NAMES: Record<StyleId, string> = { natural: "Natural", upbeat: "Upbeat", calm: "Calm" };
 const PREVIEW = "Hi, I'm RAG, Rithvik's agent. Ask me anything about his work.";
 const PHASE_TEXT: Record<Phase, string> = { off: "", connecting: "Connecting…", switching: "Switching voice…", ready: "Go ahead, I'm listening", listening: "Listening…", thinking: "Thinking…", speaking: "Speaking…", resting: "Resting, just start talking", error: "" };
 
@@ -220,12 +219,6 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
             <span className="vo-note">{picked.note}</span>
             {!picked.tts && <span className="vo-note">Read-aloud uses <span className="vo-cap">{ttsVoice(picked.id)}</span> for this voice</span>}
             {on && <span className="vo-note">Switching voice reconnects for a second</span>}
-            <span className="vo-k">Style</span>
-            <span className="vo-chips" role="radiogroup" aria-label="Style">
-              {(Object.keys(STYLES) as StyleId[]).map((s) => (
-                <button key={s} type="button" role="radio" aria-checked={sp.style === s} onClick={() => setVoicePrefs({ style: s })}>{STYLE_NAMES[s]}</button>
-              ))}
-            </span>
             <label className="vo-k vo-rate">Speed <b>{sp.rate.toFixed(2)}x</b>
               <input type="range" min={RATE_MIN} max={RATE_MAX} step={0.05} value={sp.rate} onChange={(e) => setVoicePrefs({ rate: +e.target.value })} />
             </label>

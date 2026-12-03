@@ -94,12 +94,10 @@ export const VOICE_GROUPS: readonly { id: VoiceGroup; label: string }[] = [
 ];
 /** The read-aloud voice for a pick in this group that the speech model doesn't accept. */
 export const TTS_FALLBACK: Record<VoiceGroup, VoiceId> = { feminine: "marin", masculine: "cedar", neutral: "alloy" };
-/** Delivery styles, sent as speaking instructions; the client only ever names one by id. All aim at sounding like a
- *  person talking, never someone reading a script. */
+/** The one delivery style, sent as speaking instructions to voice mode and read-aloud alike (the owner chose upbeat and
+ *  expressive for every visitor, so there is no style picker). Kept as a map so `StyleId` stays a named type. */
 export const STYLES = {
-  natural: "Talk like a friendly person in a relaxed conversation: natural rhythm, light emphasis on what matters, small pauses between thoughts, warm and easy. Never sound like you are reading a script.",
-  upbeat: "Talk with bright, genuine energy, like a friend excited to share good news: lively rhythm, smiling tone, still natural and conversational.",
-  calm: "Talk in a calm, unhurried, reassuring way, like a thoughtful friend: soft emphasis, gentle pauses, never flat or robotic.",
+  upbeat: "Talk with bright, genuine energy and expressive delivery, like a friend excited to share good news: lively rhythm, varied intonation, a smiling tone, still natural and conversational. Never sound like you are reading a script.",
 } as const;
 export type StyleId = keyof typeof STYLES;
 export const RATE_MIN = 0.75, RATE_MAX = 1.75;
@@ -114,10 +112,10 @@ export function ttsVoice(v: unknown): VoiceId {
   const x: Voice = VOICES.find((y) => y.id === pickVoice(v)) ?? VOICES[0];
   return x.tts ? pickVoice(x.id) : TTS_FALLBACK[x.group];
 }
-/** An allow-listed style id (anything else falls back to natural). */
 /** The pace to ask for in words (voice mode has no speed control, so the same slider becomes an instruction). */
 export const paceOf = (rate: number): string => (rate < 0.95 ? "a relaxed, unhurried pace" : rate < 1.15 ? "a natural, brisk conversational pace" : rate < 1.4 ? "a quick, energetic pace" : "a fast pace");
-export const pickStyle = (s: unknown): StyleId => (typeof s === "string" && Object.hasOwn(STYLES, s) ? (s as StyleId) : "natural");
+/** The style to use: always upbeat (an older saved pick or a client-sent id is ignored). */
+export const pickStyle = (s?: unknown): StyleId => (void s, "upbeat");
 /** A playback rate inside the supported band (non-numbers become 1). */
 export const clampRate = (r: unknown): number => (typeof r === "number" && Number.isFinite(r) ? Math.min(RATE_MAX, Math.max(RATE_MIN, r)) : 1);
 

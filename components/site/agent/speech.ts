@@ -10,7 +10,7 @@ const KEY = "rithvik-agent-speaker";
 const PREFS = "rithvik-agent-voice";
 export type Snap = { on: boolean; speaking: boolean; voice: string; style: StyleId; rate: number };
 
-const OFF: Snap = { on: false, speaking: false, voice: "marin", style: "natural", rate: 1 };
+const OFF: Snap = { on: false, speaking: false, voice: "marin", style: "upbeat", rate: 1 };
 const subs = new Set<() => void>();
 let snap: Snap = OFF;
 let loaded = false;

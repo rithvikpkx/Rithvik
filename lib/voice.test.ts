@@ -45,8 +45,8 @@ test("stripPromptEcho drops a parroted prompt but keeps real speech", () => {
 test("voice prefs from the client are allow-listed and clamped", () => {
   assert.equal(pickVoice("coral"), "coral");
   assert.equal(pickVoice("evil\"voice"), "marin");
-  assert.equal(pickStyle("calm"), "calm");
-  assert.equal(pickStyle("constructor"), "natural");
+  assert.equal(pickStyle("calm"), "upbeat");
+  assert.equal(pickStyle("constructor"), "upbeat");
   assert.equal(clampRate(9), 1.75);
   assert.equal(clampRate("fast"), 1);
 });
