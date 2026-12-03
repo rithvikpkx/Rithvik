@@ -95,3 +95,55 @@ html.lite .vo-seed { animation: none; }
 .agent-bar:has(.ab-input:not(:placeholder-shown)) .ab-kbd { opacity: 0; width: 0; padding: 0; border-width: 0; margin: 0; overflow: hidden; }
 .ab-kbd { transition: opacity 160ms ease; }
 .vo-unmute { border: 1px solid var(--a-accent); background: color-mix(in srgb, var(--a-accent) 14%, transparent); color: var(--a-fg); border-radius: 999px; padding: 5px 12px; font: 500 12.5px/1 var(--a-mono); cursor: pointer; }
+
+/* ---------- voice mode, emphasised while the visitor hasn't found it (.agent[data-voice-fresh], components/site/agent/voiceHint) ---------- */
+/* the bar's seed: a soft ring breathes out of it every few seconds, then rests */
+.agent[data-voice-fresh] .vo-live:not([aria-pressed="true"]):not(:disabled) .vo-seed { box-shadow: 0 0 14px 0 color-mix(in srgb, var(--a-accent) 70%, transparent); }
+.agent[data-voice-fresh] .vo-live:not([aria-pressed="true"]):not(:disabled) .vo-seed::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; pointer-events: none;
+  border: 1.5px solid var(--a-accent); opacity: 0; animation: vo-ping 3.6s cubic-bezier(.2, .6, .3, 1) infinite; }
+@keyframes vo-ping { 0% { opacity: .8; scale: .8; } 45%, 100% { opacity: 0; scale: 1.8; } }
+
+/* the invite card (VoiceInvite.tsx): above the prompt in the open dock */
+.vo-invite { display: flex; align-items: center; gap: 12px; margin: 8px 12px 0; padding: 9px 9px 9px 12px; border-radius: var(--a-box-r); color: var(--a-fg);
+  background: color-mix(in srgb, var(--a-accent) 7%, transparent); border: 1px solid color-mix(in srgb, var(--a-accent) 30%, var(--a-line));
+  animation: vi-in 320ms var(--a-ease) both; }
+@keyframes vi-in { from { opacity: 0; transform: translateY(6px); } }
+.vo-invite .vo-orb { width: 28px; height: 28px; animation: vo-idle 3.2s ease-in-out infinite; }
+.vo-invite .vo-orb i { mix-blend-mode: normal; } /* screen would wash out on light looks */
+.vo-invite[data-clip="loading"] .vo-orb { opacity: .55; }
+.vo-invite[data-clip="playing"] .vo-orb { animation-duration: .8s; } /* talking: a quick breath and a faster swirl */
+.vo-invite[data-clip="playing"] .vo-orb i { animation-duration: 1.3s, 1.8s; }
+.vi-text { flex: 1; min-width: 0; margin: 0; display: grid; gap: 3px; font: 400 12.5px/1.45 var(--a-mono); }
+.vi-k { color: var(--a-accent); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; }
+.vi-cap { color: var(--a-muted); transition: color 200ms ease; }
+.vo-invite[data-clip="playing"] .vi-cap { color: var(--a-fg); }
+.vi-acts { display: flex; align-items: center; gap: 6px; flex: none; }
+.vi-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 999px; font: 500 12.5px/1 var(--a-mono); white-space: nowrap; cursor: pointer;
+  touch-action: manipulation; transition: border-color 160ms ease, color 160ms ease, box-shadow 160ms ease, transform 160ms var(--a-ease); }
+.vi-btn:active { transform: scale(.96); }
+.vi-btn .ic { width: 13px; height: 13px; }
+.vi-hear { border: 1px solid var(--a-line); background: transparent; color: var(--a-fg); }
+.vi-hear:hover, .vi-hear[aria-pressed="true"] { border-color: var(--a-accent); color: var(--a-accent); }
+/* the primary: the send button's fg-on-bg pair (readable on every look), lit by a seed of the orb */
+.vi-talk { border: 0; padding-left: 8px; background: var(--a-fg); color: var(--a-bg); }
+.vi-talk:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--a-accent) 35%, transparent); }
+.vi-talk .vo-seed { width: 18px; height: 18px; }
+.vi-x { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 50%; background: none; color: var(--a-muted); cursor: pointer; }
+.vi-x:hover { color: var(--a-fg); background: color-mix(in srgb, var(--a-fg) 8%, transparent); }
+.vi-x .ic { width: 14px; height: 14px; }
+.vi-btn:focus-visible, .vi-x:focus-visible { outline: 2px solid var(--a-accent); outline-offset: 2px; }
+/* phone width (the dock spans the screen): the line on top, the buttons in a row under it */
+@media (max-width: 640px) {
+  .vo-invite { flex-wrap: wrap; align-items: flex-start; row-gap: 8px; }
+  .vi-text { flex-basis: calc(100% - 40px); }
+  .vi-acts { width: 100%; }
+  .vi-talk { flex: 1; }
+  .vi-x { margin-left: auto; }
+}
+/* stills: no ping, a faint resting ring; the card and its orb don't move */
+@media (prefers-reduced-motion: reduce) {
+  .agent[data-voice-fresh] .vo-live:not([aria-pressed="true"]):not(:disabled) .vo-seed::after { animation: none; opacity: .5; scale: 1; }
+  .vo-invite, .vi-btn { animation: none; transition: none; }
+}
+html.lite .agent[data-voice-fresh] .vo-live:not([aria-pressed="true"]):not(:disabled) .vo-seed::after { animation: none; opacity: .5; scale: 1; }
+html.lite .vo-invite { animation: none; }

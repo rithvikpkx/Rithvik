@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clampRate, durationOk, pickStyle, pickVoice, sniffAudio, speakable, stripPromptEcho } from "./voice.ts";
+import { INVITE, clampRate, durationOk, pickStyle, pickVoice, shortHash, sniffAudio, speakable, stripPromptEcho } from "./voice.ts";
 
 const bytes = (...n: number[]) => Uint8Array.from([...n, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
@@ -49,4 +49,12 @@ test("voice prefs from the client are allow-listed and clamped", () => {
   assert.equal(pickStyle("constructor"), "natural");
   assert.equal(clampRate(9), 1.75);
   assert.equal(clampRate("fast"), 1);
+});
+
+test("the invite line is short, goes to TTS unchanged, and its version follows the text", () => {
+  assert.ok(INVITE.text.split(/\s+/).length <= 25, "a few seconds of audio, not a speech");
+  assert.equal(speakable(INVITE.text), INVITE.text);
+  assert.equal(INVITE.v, shortHash(`${INVITE.voice}|${INVITE.style}|${INVITE.text}`));
+  assert.notEqual(shortHash(INVITE.text), shortHash(`${INVITE.text} `));
+  assert.match(INVITE.v, /^[0-9a-z]+$/); // safe in a URL and a cache key as is
 });
