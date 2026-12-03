@@ -64,3 +64,13 @@ test("coverage and coverLevel describe how much the chat hides", () => {
   assert.equal(coverLevel(coverage(docked, view)), "part");
   assert.equal(coverLevel(coverage(R(360, 836, 1080, 884), view)), undefined); // the closed bar
 });
+
+test("degenerate geometry: an empty view, a zero-size target, occluders outside the view", () => {
+  const none = R(0, 0, 0, 0);
+  assert.equal(clearRegion(none, []), null);
+  assert.deepEqual(lookPoint(none, [header]), { x: 0, y: 0 }); // the view's own middle, never NaN
+  assert.equal(revealDelta(R(0, 100, 100, 200), none, []), null);
+  assert.equal(clearSpot(R(100, 100, 100, 100), view, []), null); // an empty anchor: nothing to point at
+  assert.deepEqual(clearRegion(view, [R(-500, -500, -10, -10), R(2000, 0, 2400, 900)]), view); // off-screen layers hide nothing
+  assert.equal(revealDelta(R(100, 150, 400, 150), view, [header, docked]), 0); // an empty anchor already in the clear band stays put
+});
