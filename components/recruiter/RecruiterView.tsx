@@ -69,9 +69,8 @@ export default function RecruiterView() {
   useEffect(() => {
     if (opened.current || !matchMedia(WIDE).matches) return;
     opened.current = true;
-    // `auto` marks this open as the page's, not the visitor's, so analytics don't count it as engagement. The option
-    // lands in SiteProvider separately; the cast keeps this compiling whether or not that change is in yet.
-    (openAgent as (q?: string, o?: { auto?: boolean }) => void)(undefined, { auto: true });
+    // `auto` marks this open as the page's, not the visitor's, so analytics don't count it as engagement
+    openAgent(undefined, { auto: true });
   }, [openAgent]);
 
   return (

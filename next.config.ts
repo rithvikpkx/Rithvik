@@ -93,6 +93,9 @@ const nextConfig: NextConfig = {
     // Tree-shake motion's barrel import so unused exports don't ship. motion is
     // imported in ~13 client components; this trims the shared client bundle.
     optimizePackageImports: ["motion"],
+    // The site has several root layouts and no app/layout.tsx, so an unmatched URL (/nope) can't reach a group's
+    // not-found.tsx: app/global-not-found.tsx renders it instead of Next's bare default.
+    globalNotFound: true,
   },
   /** Applies the security headers to every route (both root layouts). */
   /** /preview hosted the v7 site before the switch-over; keep old links working. */

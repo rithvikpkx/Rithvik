@@ -119,6 +119,8 @@ export default function SiteProvider({ content, children, overlays = <Overlays /
         "[data-case],[data-compose],[data-resume],[data-agent],[data-play],[data-copy]",
       );
       if (!el) return;
+      // a modified click on a real link (Cmd/Ctrl/Shift/Alt) is the visitor asking for a new tab: let the browser have it
+      if (el.tagName === "A" && (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) return;
       const d = el.dataset;
       e.preventDefault();
       if (d.case !== undefined) setOverlay({ kind: "case", slug: d.case });
