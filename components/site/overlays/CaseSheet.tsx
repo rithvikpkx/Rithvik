@@ -20,7 +20,7 @@ function sourceOf(key: string, url: string): { kind: "video" | "github" | "site"
 /** The project case window: a large floating window (movable, resizable, maximisable) with the project's story, links
  *  and a next-project button. Non-modal, so the page, the chat and other windows stay usable around it. */
 export default function CaseSheet({ slug }: { slug: string }) {
-  const { content, close: closeLayer, openCase } = useSite();
+  const { content, close: closeLayer, openCase, layers } = useSite();
   const bodyRef = useRef<HTMLElement>(null);
   const prev = useRef<{ l: string; t: string; w: string; h: string } | null>(null); // size and spot before maximising
 
@@ -45,7 +45,7 @@ export default function CaseSheet({ slug }: { slug: string }) {
   const links = Object.entries(p.links).filter(([, u]) => isHttp(u)).sort(([a, u], [b, v]) => order[sourceOf(a, u).kind] - order[sourceOf(b, v).kind]);
 
   return (
-    <Window title={p.title} icon={p.icon} label={`Project: ${p.title}`} name="project" className="case-win" onClose={() => closeLayer("case")}
+    <Window title={p.title} icon={p.icon} label={`Project: ${p.title}`} name="project" className="case-win" onClose={() => closeLayer("case")} opened={layers.case}
       actions={<button type="button" className="ui-ic" onClick={toggleMax} aria-label="Maximise or restore"><Icon name="maximize-2" /></button>}>
       <article className="sheet-body case-body" ref={bodyRef} tabIndex={-1} aria-labelledby="case-h">
         <div className="case case-card">
