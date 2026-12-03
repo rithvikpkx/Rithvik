@@ -42,3 +42,14 @@
   & .ly-nav { padding: 4px; border-radius: 999px; border: 1px solid var(--cl-line); background: color-mix(in srgb, var(--bg-soft) 86%, transparent); }
   & .ly-head-r .ly-iam { background: color-mix(in srgb, var(--bg-soft) 86%, transparent); }
 }
+
+/* The living site: Classic has no shader, so RAG's voice (--rag-out, 0..1 on <html>; see app/(v7)/core.css) shows as
+   an accent ring breathing round the hero portrait and a glow on the header's rule. Both are invisible at 0, which is
+   every moment outside voice mode, and always in performance mode and under reduced motion. */
+:root[data-design="classic"] {
+  --cl-voice: calc(var(--rag-out, 0) * var(--rag-gain, 1));
+  & .ly-hero .pt::before { content: ""; position: absolute; left: var(--pt-x, 22%); top: var(--pt-y, 22%); width: var(--pt-w, 56%); aspect-ratio: 1; border-radius: var(--pt-photo-r, 50%); pointer-events: none;
+    box-shadow: 0 0 0 calc(1px + 3px * var(--cl-voice)) color-mix(in srgb, var(--accent) calc(var(--cl-voice) * 60%), transparent), 0 0 calc(32px * var(--cl-voice)) calc(2px * var(--cl-voice)) color-mix(in srgb, var(--accent) calc(var(--cl-voice) * 36%), transparent);
+    transition: box-shadow var(--rag-ease, 160ms) linear; }
+  & .ly-head[data-past] { box-shadow: 0 1px 0 color-mix(in srgb, var(--accent) calc(var(--cl-voice) * 55%), transparent), 0 10px 22px -14px color-mix(in srgb, var(--accent) calc(var(--cl-voice) * 60%), transparent); transition: background-color 240ms ease, border-color 240ms ease, box-shadow var(--rag-ease, 160ms) linear; }
+}
