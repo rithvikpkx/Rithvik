@@ -1,6 +1,6 @@
 import { setVoice } from "@/lib/shader/runtime";
 import { MOOD_MS, PULSE_MS, RELEASE_MS, attackMs, firesPulse, follow, holdMood, livingFrom, moodHold, moodLabel, moodOf, shapeLevel, slew, toolWorked, type MoodLabel } from "@/lib/agent/mood";
-import { liveSaid, type Phase } from "./live";
+import { liveActive, liveSaid, type Phase } from "./live";
 
 /** The living site: while RAG speaks, the page breathes with its voice, and its mood (read locally from its own last
  *  words, lib/agent/mood) tints how. This module is the DOM half. Voice.tsx's frame loop calls pulseTick() every frame
@@ -129,7 +129,8 @@ export function pulseEnd() {
 /** Notes one voice tool call's result and hands it back unchanged: a call that worked lifts excitement for a moment,
  *  and working a toy or switching the look fires a pulse (`u_voice.w`). */
 export function pulseTool(name: string, result: string): string {
-  if (livingOn() && toolWorked(result)) {
+  // a result landing after voice mode ended must not carry its pulse into the next session
+  if (livingOn() && liveActive() && toolWorked(result)) {
     toolAt = performance.now();
     if (firesPulse(name)) pulse = 1;
   }

@@ -353,6 +353,7 @@ export function stopLive(message = "") {
   const x = close(false);
   if (spare) { release(spare); spare = null; } // stopped mid-swap
   clearTopics();
+  said = ""; // the words end with the conversation: the next one starts with no mood
   set({ phase: "off", message, muted: false, standby: undefined });
   x?.h.turnEnd();
   if (x || swapping) emit({ t: "ended" }); // a narration waiting on this conversation must hear it end either way
