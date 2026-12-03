@@ -1,6 +1,6 @@
 /* Look picker, bottom-left, in one fixed dark finish whatever the page looks like (no blur, no lens, nothing animated
-   from script). Collapsed it is one pill wearing the current look. Open: a small window of snapping pills, one look
-   each, over a capsule of stripes holding every look at once (status lamp | designs, palettes | performance switch). */
+   from script). Idle it is one pill wearing the current look (its palette and its name). Hovered or tapped, the pill
+   gives way to a capsule of stripes holding every look at once (status lamp | designs, palettes | performance switch). */
 .sw {
   --sw-hw: #14151B; --sw-hi: #2B2D38; --sw-line: rgba(255, 255, 255, .2); --sw-ink: #F4F5F9; --sw-mu: #A9AEBC;
   --sw-hw0: rgba(20, 21, 27, 0); --sw-ring: #FFFFFF; --sw-ok: #3DDC84; --sw-down: #FF6B6B;
@@ -19,7 +19,7 @@
 .sw [hidden] { display: none !important; }
 :where(.sw) button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .sw svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
-.sw button:focus-visible, .sw-win:focus-visible { outline: 2px solid var(--sw-ring); outline-offset: -2px; }
+.sw button:focus-visible { outline: 2px solid var(--sw-ring); outline-offset: -2px; }
 .sw-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* where the agent bar spans the width (min(720px, 100vw - 32px)), sit just above it */
@@ -40,10 +40,9 @@
   box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--sw-f) 48%, var(--sw-g)), 0 9px 18px -9px rgba(0, 0, 0, .55);
 }
 .sw-cur b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--sw-df); font-weight: 500; font-size: 15px; line-height: 1.3; font-synthesis: none; }
-.sw-cur i, .sw-pill i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--sw-a); box-shadow: 0 0 0 1px color-mix(in srgb, var(--sw-f) 30%, var(--sw-g)); }
-.sw-cur i + i, .sw-pill i + i { margin-left: -5px; background: var(--sw-s); }
+.sw-cur i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--sw-a); box-shadow: 0 0 0 1px color-mix(in srgb, var(--sw-f) 30%, var(--sw-g)); }
+.sw-cur i + i { margin-left: -5px; background: var(--sw-s); }
 .sw-cur.sw-one i + i { display: none; }
-.sw-cur svg { flex: none; width: 12px; height: 12px; stroke-width: 1.8; opacity: .7; }
 .sw-cur:active { transform: translateY(1px); }
 .sw .sw-cur:focus-visible { outline-color: var(--sw-f); outline-offset: 3px; }
 
@@ -61,11 +60,11 @@
 .sw-closed[data-nudge] .sw-cur::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; animation: sw-ripple 2.2s ease-out 3; }
 @keyframes sw-ripple { from { box-shadow: 0 0 0 0 rgba(255, 255, 255, .55); } 70%, to { box-shadow: 0 0 0 14px rgba(255, 255, 255, 0); } }
 
-/* --- open. --sw-pitch is one stripe's share of the capsule: 10px, or less when that many looks would not fit the
+/* --- open: the capsule, in the pill's place. --sw-pitch is one stripe's share of the capsule: 10px, or less when that many looks would not fit the
    screen, so the strip never scrolls. The script reads the strip's real width, so the CSS alone decides the pitch.
    The first --sw-pitch is the fallback for engines without container units; the @supports one measures the picker. */
 .sw-panel {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 100%; color: var(--sw-ink);
+  display: flex; max-width: 100%; color: var(--sw-ink);
   --sw-n: 30; --sw-nd: 15; /* set inline from the look list */
   --sw-pitch: clamp(4px, calc((min(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px), 560px) - 2 * var(--sw-capw) - 8px - var(--sw-gapw)) / var(--sw-n)), 10px);
   --sw-w: clamp(3px, calc(var(--sw-pitch) * .42), 4px);
@@ -73,39 +72,6 @@
 @supports (width: 1cqw) { .sw-panel { --sw-pitch: clamp(4px, calc((min(100cqw, 560px) - 2 * var(--sw-capw) - 8px - var(--sw-gapw)) / var(--sw-n)), 10px); } }
 .sw-panel:not([hidden]) { animation: sw-rise .16s var(--sw-ease); }
 @keyframes sw-rise { from { opacity: 0; transform: translateY(8px); } }
-
-/* the pills: a native snapping scroller three pills tall. 56px pill + 8px gap = the 64px STEP the script scrolls by. */
-.sw-deck {
-  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 36px; width: 272px; width: min(272px, 100cqw); max-width: 100%;
-  border-radius: 22px; overflow: hidden; background: var(--sw-hw); box-shadow: 0 0 0 1px var(--sw-line), 0 18px 40px -18px rgba(0, 0, 0, .7);
-}
-.sw-deck::before, .sw-deck::after { content: ""; position: absolute; z-index: 1; left: 0; right: 36px; height: 28px; pointer-events: none; }
-.sw-deck::before { top: 0; background: linear-gradient(var(--sw-hw), var(--sw-hw0)); }
-.sw-deck::after { bottom: 0; background: linear-gradient(var(--sw-hw0), var(--sw-hw)); }
-.sw-win {
-  height: 192px; display: flex; flex-direction: column; gap: 8px; padding: 0 4px 0 10px; overflow-x: hidden; overflow-y: auto;
-  scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y;
-  -webkit-user-select: none; user-select: none; border-radius: 22px 0 0 22px;
-}
-.sw-win::-webkit-scrollbar { display: none; }
-.sw-win::before, .sw-win::after { content: ""; flex: none; height: 60px; } /* room for the first and last pill to reach the centre */
-.sw-pill {
-  flex: none; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 16px; border-radius: 28px; background: var(--sw-g); color: var(--sw-f); cursor: pointer;
-  scroll-snap-align: center; scroll-snap-stop: always; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sw-f) 26%, var(--sw-g));
-  opacity: .5; transform: scale(.9); transition: opacity .16s, transform .16s var(--sw-ease);
-}
-.sw-pill[data-on] { opacity: 1; transform: none; }
-.sw-pill span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.sw-pill b, .sw-pill small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sw-pill b { font-family: var(--sw-df); font-weight: 500; font-size: 17px; line-height: 1.2; font-synthesis: none; }
-.sw-pill small { font: 400 10.5px/1.25 var(--sw-ui); color: color-mix(in srgb, var(--sw-f) 76%, var(--sw-g)); }
-.sw-rail { display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 4px 0 11px; }
-.sw-fold { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: none; color: var(--sw-mu); cursor: pointer; }
-.sw-fold:hover { background: var(--sw-hi); color: var(--sw-ink); }
-.sw-fold svg { width: 12px; height: 12px; stroke-width: 1.8; }
-.sw-ct { font: 500 9.5px/1 var(--sw-mono); font-variant-numeric: tabular-nums; color: var(--sw-mu); }
-/* short screens (landscape phones, small phones): two pills tall, so the open picker stays under half the height */
-@media (max-height: 600px) { .sw-win { height: 128px; } .sw-win::before, .sw-win::after { height: 28px; } }
 
 /* --- the capsule: status lamp | one two-tone stripe per look, designs then palettes | performance switch -------- */
 .sw-cap { display: flex; height: 48px; max-width: 100%; padding: 0 4px; border-radius: 24px; background: var(--sw-hw); box-shadow: 0 0 0 1px var(--sw-line), 0 18px 40px -18px rgba(0, 0, 0, .7); }
@@ -157,8 +123,8 @@
 
 /* performance mode and reduced motion: the picker cuts instead of easing, and the nudge does not ripple */
 html.lite .sw-panel, html.lite .sw-hint, html.lite .sw-closed[data-nudge] .sw-cur::after { animation: none; }
-html.lite .sw-pill, html.lite .sw-bar i, html.lite .sw-chip { transition: none; }
+html.lite .sw-bar i, html.lite .sw-chip { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .sw-panel, .sw-hint, .sw-closed[data-nudge] .sw-cur::after { animation: none; }
-  .sw-pill, .sw-bar i, .sw-chip { transition: none; }
+  .sw-bar i, .sw-chip { transition: none; }
 }
