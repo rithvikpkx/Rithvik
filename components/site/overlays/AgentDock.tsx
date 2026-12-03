@@ -331,7 +331,8 @@ export default function AgentDock() {
             transcript: (w, d) => { if (!liveOpened.current) { liveOpened.current = true; openAgent(); } agent.liveText(w, d); },
             turnEnd: () => { liveOpened.current = false; agent.liveTurnEnd(); }, tool: agent.liveTool,
             history: () => agent.turns.slice(-6).map((t) => `Visitor: ${t.q}\nRAG: ${t.a}`).join("\n"), refreshUsage: agent.refreshUsage,
-            context: agent.pageContext, ended: agent.liveEnded }} />
+            context: agent.pageContext, ended: agent.liveEnded }}
+          reveal={open ? undefined : () => openAgent()} />
         <button className={`ab-send${busy ? " busy" : ""}`} type="submit" aria-label={busy ? "Interrupt" : "Send"}><Icon name={busy ? "square" : "arrow-up"} /></button>
       </form>
       {open && <StatusLine usage={agent.usage} busySince={busySince} cooldown={agent.cooldown} model={process.env.NEXT_PUBLIC_CHAT_MODEL} onForget={agent.forgetMe} />}
