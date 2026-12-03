@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef } from "react";
-import { alignLines, hasPrivate, lineKey, sectionOf } from "@/lib/agent/resume-walk";
+import { alignLines, lineKey, neverGlow, sectionOf } from "@/lib/agent/resume-walk";
 import { Icon } from "../Glyph";
 import { calm } from "../agent/codeWalk";
 import { useLive } from "../agent/live";
@@ -28,15 +28,16 @@ export default function ResumeWalkBar({ doc, busy }: { doc: Document | null; bus
     if (walk) return () => { ending.current = setTimeout(() => endResumeWalk(walk), 0); };
   }, [walk]);
 
-  // Which blocks of the page show each numbered line. A block that still shows a phone number or a graduation date
-  // (the page's own scrub missed it) is never pointed at.
+  // Which blocks of the page show each numbered line. A block that shows a phone number, a graduation date (the page's
+  // own scrub only knows the "expected" kind) or the GPA is never pointed at.
   const blocks = useMemo(() => (doc?.body ? leafBlocks(doc) : []), [doc]);
+  const hidden = useMemo(() => neverGlow(blocks.map((b) => b.textContent ?? "")), [blocks]);
   const at = useMemo(() => (walk ? alignLines(walk.lines.map(lineKey), blocks.map((b) => lineKey(b.textContent ?? ""))) : []), [walk, blocks]);
   const targets = useMemo(() => {
     const els = new Set<HTMLElement>(); // two lines of one paragraph share a block
-    for (let n = s?.from ?? 1; n <= (s?.to ?? 0); n++) for (const k of at[n - 1] ?? []) if (!hasPrivate(blocks[k].textContent ?? "")) els.add(blocks[k]);
+    for (let n = s?.from ?? 1; n <= (s?.to ?? 0); n++) for (const k of at[n - 1] ?? []) if (!hidden[k]) els.add(blocks[k]);
     return [...els];
-  }, [s, at, blocks]);
+  }, [s, at, blocks, hidden]);
 
   // One ring per resume document: it slides from part to part, and goes with the walk or the document.
   const glow = useRef<Glow | null>(null);

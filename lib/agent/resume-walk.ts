@@ -20,19 +20,65 @@ export const MAX_RESUME_LINE = 400;
 
 /** What scrubPrivate leaves where a phone number or a graduation date stood. */
 const WITHHELD = /\[(?:phone|graduation date) withheld\]/;
-/** GPA is only ever given when a visitor asks for it outright (the backend's PRIVACY rule): never in a walk. */
-const GPA = /\bg\.?p\.?a\b|\bgrade point/i;
+/** GPA is only ever given when a visitor asks for it outright (the backend's PRIVACY rule): never in a walk. Its bare
+ *  form counts too ("3.74 / 4.00" on a line of its own, as the Doc writes it). */
+const GPA = /\bg\.?p\.?a\b|\bgrade point|\b[0-4]\.\d{1,2}\s*(?:\/|out of)\s*4(?:\.0{1,2})?(?![\d.])/i;
 
 /** True when `text` holds a phone number or a graduation date (anything scrubPrivate would remove). */
 export const hasPrivate = (text: string): boolean => scrubPrivate(text) !== text;
+
+// Graduation dates written with no "expected" or "graduation" (scrubPrivate's cue): "B.S. Computer Science  Aug 2025 -
+// May 2029" under Education. Any date in the Education section, or on a line naming a degree, is one.
+const YEAR = /\b(?:19|20)\d{2}\b/;
+const MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?|spring|summer|fall|autumn|winter";
+const ONE_DATE = `(?:(?:${MONTH})\\s+|\\d{1,2}\\/)?(?:19|20)\\d{2}\\b`;
+/** A date or a date range ("Aug 2025 – May 2029", "2025 - Present", "08/2025"), as one match. */
+const DATES = new RegExp(`\\b${ONE_DATE}(?:\\s*(?:-|\u2013|\u2014|to|until)\\s*(?:present\\b|current\\b|now\\b|${ONE_DATE}))?`, "gi");
+/** A degree named on the line: a year beside it is when it is (or was) earned. Institution names alone don't count
+ *  (a research role at a university keeps its dates); inside the Education section every date counts anyway. */
+const DEGREE = /\b(?:bachelor\w*|master'?s|doctorate|ph\.?\s?d|diploma|degree|class of)\b|\b[BM]\.\s?(?:S|A|Sc|Eng)\b|\bB\.?Sc\b|\b[BM][SA]\s+(?:in|of)\b/i;
+const INSTITUTION = /\b(?:universit\w*|college|institute|school|academy)\b/i;
+/** A spoken line that dates the degree ("he finishes his degree in 2029"), on top of scrubPrivate's cues. */
+const DEGREE_CUE = "graduat\\w*|degree|diploma|bachelor\\w*|master'?s|studies|class of|senior year|final year";
+const DEGREE_DATE = new RegExp(`\\b(?:${DEGREE_CUE})\\b[^.\\n]{0,40}?\\b(?:19|20)\\d{2}\\b|\\b(?:19|20)\\d{2}\\b[^.\\n]{0,30}?\\b(?:${DEGREE_CUE})\\b`, "i");
+
+/** Which of `lines` (in reading order) sit in the Education section: from an "Education" heading to the next section
+ *  heading. A capitalised line naming a school ("PURDUE UNIVERSITY") or a place ("WEST LAFAYETTE, IN") inside it is
+ *  not a new section. */
+export function educationLines(lines: readonly string[]): boolean[] {
+  let edu = false;
+  return lines.map((l) => {
+    const name = l.toLowerCase().replace(/:$/, "").trim();
+    if (isHeading(l) && (SECTIONS.has(name) || (!INSTITUTION.test(l) && !l.includes(",")))) { edu = /^education\b/.test(name); return false; }
+    return edu;
+  });
+}
+
+/** True when line `i` of `lines` dates a degree: a date in the Education section, or beside a degree's name. */
+const datesDegree = (lines: readonly string[], edu: readonly boolean[], i: number) => YEAR.test(lines[i]) && (edu[i] || DEGREE.test(lines[i]));
+
+/** Withholds the graduation dates scrubPrivate can't see (`datesDegree`): each date on such a line becomes the
+ *  "[graduation date withheld]" marker, so the line is never pointed at. Idempotent. */
+export function withholdDegreeDates(lines: readonly string[]): string[] {
+  const edu = educationLines(lines);
+  return lines.map((l, i) => (datesDegree(lines, edu, i) ? l.replace(DATES, "[graduation date withheld]").replace(new RegExp(YEAR, "g"), "[graduation date withheld]") : l));
+}
+
+/** Which page blocks (their text, in reading order) must never glow: a phone number, a graduation date (with or
+ *  without an "expected"), or the GPA. The page shows the resume as written, so this is checked on what it shows. */
+export function neverGlow(texts: readonly string[]): boolean[] {
+  const edu = educationLines(texts);
+  return texts.map((t, i) => hasPrivate(t) || GPA.test(t) || datesDegree(texts, edu, i));
+}
 
 /** The resume as the walk numbers it: private details scrubbed, then one entry per line that says something (blank
  *  lines and the Doc's ruled lines are skipped), with whitespace (its tab stops) collapsed. Line n of the prompt, of
  *  the server's checks and of the page is `lines[n - 1]`. */
 export function resumeLines(text: string): string[] {
-  return scrubPrivate(text).replace(/\r\n?/g, "\n").split("\n")
+  const lines = scrubPrivate(text).replace(/\r\n?/g, "\n").split("\n")
     .map((l) => l.replace(/[\u0000-\u001f\u007f\s]+/g, " ").trim())
-    .filter((l) => /[\p{L}\p{N}]/u.test(l))
+    .filter((l) => /[\p{L}\p{N}]/u.test(l));
+  return withholdDegreeDates(lines)
     .slice(0, MAX_RESUME_LINES)
     .map((l) => (l.length > MAX_RESUME_LINE ? `${l.slice(0, MAX_RESUME_LINE)}…` : l));
 }
@@ -41,18 +87,21 @@ export function resumeLines(text: string): string[] {
 export const numberResume = (lines: readonly string[]): string => lines.map((l, i) => `${String(i + 1).padStart(3)}|${l}`).join("\n");
 
 /** Why these steps can't be walked over `lines`, as a fix-it sentence for the model, or null when they can: every range
- *  inside the resume and at most MAX_RESUME_RANGE lines, no line that had a private detail withheld, and no spoken line
- *  that carries a phone number, a graduation date or the GPA. */
+ *  inside the resume and at most MAX_RESUME_RANGE lines, no line that had a private detail withheld or that carries the
+ *  GPA (the glow would point at it), and no spoken line that carries a phone number, a graduation date or the GPA (a
+ *  step in the Education section says no year at all). */
 export function checkResumeSteps(steps: readonly ResumeStep[], lines: readonly string[]): string | null {
   const again = "and call show_resume once more";
   if (!lines.length) return "there is no resume text to walk through right now. Describe the resume in words instead.";
   if (!steps.length) return `give one to ${MAX_WALK_STEPS} steps ${again}.`;
+  const edu = educationLines(lines);
   for (const [i, s] of steps.entries()) {
     const ok = Number.isInteger(s.from) && Number.isInteger(s.to) && 1 <= s.from && s.from <= s.to && s.to <= lines.length;
     if (!ok) return `lines must be between 1 and ${lines.length} of the numbered Resume in your instructions; fix step ${i + 1} ${again}.`;
     if (s.to - s.from >= MAX_RESUME_RANGE) return `a step points at one thing (a heading, a role, a bullet, a project), ${MAX_RESUME_RANGE} lines at most; narrow step ${i + 1} ${again}.`;
-    for (let n = s.from; n <= s.to; n++) if (WITHHELD.test(lines[n - 1])) return `line ${n} holds a detail that is never shown or spoken; point step ${i + 1} at other lines ${again}.`;
-    if (hasPrivate(s.say) || GPA.test(s.say)) return `a step's say never mentions a phone number, a graduation date or the GPA; rewrite step ${i + 1} ${again}.`;
+    for (let n = s.from; n <= s.to; n++) if (WITHHELD.test(lines[n - 1]) || GPA.test(lines[n - 1])) return `line ${n} holds a detail that is never shown or spoken; point step ${i + 1} at other lines ${again}.`;
+    const inEdu = edu.slice(s.from - 1, s.to).some(Boolean);
+    if (hasPrivate(s.say) || GPA.test(s.say) || DEGREE_DATE.test(s.say) || (inEdu && YEAR.test(s.say))) return `a step's say never mentions a phone number, a graduation date or the GPA; rewrite step ${i + 1} ${again}.`;
   }
   return null;
 }
@@ -131,7 +180,8 @@ export function parseResumeWalk(raw: unknown): ResumeWalk | null {
   if (!Array.isArray(r.lines) || !r.lines.length || r.lines.length > MAX_RESUME_LINES) return null;
   if (!r.lines.every((l) => typeof l === "string" && l.trim() !== "" && l.length <= MAX_RESUME_LINE + 1)) return null;
   // a line the server already marked is left alone (scrubbing its marker again could eat the words after it)
-  const lines = (r.lines as string[]).map((l) => (WITHHELD.test(l) ? l : scrubPrivate(l)).replace(/[\u0000-\u001f\u007f]/g, " "));
+  // and the degree dates withheld again (a no-op on the server's lines)
+  const lines = withholdDegreeDates((r.lines as string[]).map((l) => (WITHHELD.test(l) ? l : scrubPrivate(l)).replace(/[\u0000-\u001f\u007f]/g, " ")));
   // steps arrive already cleaned by the server; here they only lose control characters and are re-capped
   const steps = cleanSteps(r.steps, (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max) : ""));
   return steps && !checkResumeSteps(steps, lines) ? { lines, steps } : null;

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alignLines, checkResumeSteps, hasPrivate, lineKey, numberResume, parseResumeWalk, resumeLines, screenResumeWalk, sectionOf, MAX_RESUME_LINE, MAX_RESUME_LINES, MAX_RESUME_RANGE, RESUME_SHOWN, RESUME_STEPS_HELP, type ResumeWalk } from "./resume-walk.ts";
+import { alignLines, checkResumeSteps, hasPrivate, lineKey, neverGlow, numberResume, parseResumeWalk, resumeLines, screenResumeWalk, sectionOf, MAX_RESUME_LINE, MAX_RESUME_LINES, MAX_RESUME_RANGE, RESUME_SHOWN, RESUME_STEPS_HELP, type ResumeWalk } from "./resume-walk.ts";
 import { LIVE_ONLY, screenCalls, toolDefs, validateToolCall, type Allowed, type ToolCtx } from "./tools.ts";
 import { budgetChecks, budgetClass } from "./voice-budget.ts";
 
@@ -59,7 +59,47 @@ test("privacy: a step's say never carries a phone number, a graduation date or t
   for (const say of ["Call him on 617 555 0123.", "He graduates in May 2029.", "Note the 3.9 GPA here.", "A strong grade point average."]) {
     assert.match(checkResumeSteps([step(1, 1, say)], LINES)!, /^a step's say never mentions/, say);
   }
-  assert.equal(checkResumeSteps([step(5, 5, "He studies computer science and math.")], LINES), null, "pointing at the line is fine; saying the number is not");
+  assert.equal(checkResumeSteps([step(4, 4, "He studies computer science and math.")], LINES), null, "pointing at the school is fine; saying the number is not");
+  assert.match(checkResumeSteps([step(5, 5, "He studies computer science and math.")], LINES)!, /^line 5 holds a detail/, "nor is pointing at the line that shows the GPA");
+});
+
+test("privacy: a graduation date with no 'expected' wording is withheld under Education and beside a degree", () => {
+  const raw = [
+    "EDUCATION",
+    "PURDUE UNIVERSITY", // a school in capitals is not a new section
+    "WEST LAFAYETTE, IN", // nor is a place in capitals
+    "B.S. Computer Science\tAug 2025 – May 2029",
+    "3.74 / 4.00",
+    "Dean's List, Fall 2025",
+    "EXPERIENCE",
+    "Snowball Lab, Purdue University\tJan 2026 - Present", // a role at a university keeps its dates
+    "Software Engineering Intern\tMay 2026 - Aug 2026",
+    "PROJECTS",
+    "Online M.S. in Data Science coursework, 2024", // a degree outside Education still dates it
+  ].join("\n");
+  const lines = resumeLines(raw);
+  assert.ok(!/2029|2025|2024/.test(lines.slice(0, 6).join("\n") + lines[10]), lines.join("\n"));
+  assert.equal(lines[3], "B.S. Computer Science [graduation date withheld]");
+  assert.equal(lines[7], "Snowball Lab, Purdue University Jan 2026 - Present");
+  assert.equal(lines[8], "Software Engineering Intern May 2026 - Aug 2026");
+  assert.deepEqual(resumeLines(lines.join("\n")), lines, "withholding twice changes nothing");
+  assert.match(checkResumeSteps([step(4, 4)], lines)!, /^line 4 holds a detail/);
+  assert.match(checkResumeSteps([step(5, 5)], lines)!, /^line 5 holds a detail/, "the bare GPA line");
+  assert.equal(checkResumeSteps([step(2, 2, "Purdue, for computer science.")], lines), null);
+  assert.match(checkResumeSteps([step(2, 2, "He started at Purdue in 2025.")], lines)!, /^a step's say never mentions/, "no year at all in an Education step");
+  assert.equal(checkResumeSteps([step(8, 9, "Research since 2026, and a summer internship.")], lines), null, "years are fine on roles");
+  for (const say of ["He'll finish his degree in 2029.", "In 2029 he graduates.", "Class of 2029, by the way."]) {
+    assert.match(checkResumeSteps([step(8, 8, say)], lines)!, /^a step's say never mentions/, say);
+  }
+  // a frame carrying the raw date is withheld on the page too
+  assert.deepEqual(parseResumeWalk({ lines: ["EDUCATION", "Purdue University 2025 - 2029", "Built things"], steps: [step(3, 3)] })!.lines[1], "Purdue University [graduation date withheld]");
+});
+
+test("neverGlow: the page's blocks that show a private detail, in reading order", () => {
+  const page = ["Rithvik", "rithvik@example.com | (617) 555-0123", "Education", "Purdue University", "Aug 2025 – May 2029", "GPA: 3.74/4.00",
+    "Experience", "Intern, May 2026 - Aug 2026", "Graduating May 2029"];
+  assert.deepEqual(neverGlow(page), [false, true, false, false, true, true, false, false, true]);
+  assert.deepEqual(neverGlow([]), []);
 });
 
 test("checkResumeSteps: every range inside the numbered resume, one thing per step", () => {
@@ -189,7 +229,7 @@ test("show_resume: screenCalls checks the lines against the resume and builds th
   assert.equal(past.kept.length, 0);
   assert.match(past.replies[0].content, /^Rejected: lines must be between 1 and 16 /);
 
-  const gpa = await screenCalls([call("show_resume", { steps: [step(5, 5, "A 3.9 GPA.")] })], A, new Date(), undefined, live());
+  const gpa = await screenCalls([call("show_resume", { steps: [step(4, 4, "A 3.9 GPA.")] })], A, new Date(), undefined, live());
   assert.match(gpa.replies[0].content, /^Rejected: a step's say never mentions/);
 
   const malformed = await screenCalls([call("show_resume", { steps: [{ from: 1 }] })], A, new Date(), undefined, live());
