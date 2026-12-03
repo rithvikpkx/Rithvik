@@ -36,9 +36,10 @@ export default function Privacy() {
           <li><b>Agent conversations</b>: your messages, the agent&rsquo;s replies, and which tools and sources it used. They are linked to your visitor record.</li>
           <li>
             <b>Conversation memory.</b> RAG remembers a short summary of what you asked about on this browser for 90 days so it can pick up where you left off.
-            A summarizer writes it from your questions after a conversation goes quiet: the topics (such as a project or a role) and, if you gave your name, a line or two on
-            what you wanted. It never keeps your words verbatim, anything about other people, contact details, or health, religion, politics, sexuality, ethnicity,
-            immigration, money or family matters. Without a name, RAG only ever mentions a topic back. Say &lsquo;forget me&rsquo; or type <code>/forget</code> anytime.
+            A summarizer writes it from your questions after a conversation goes quiet: the topics (such as a project or a role), a line or two on what you wanted,
+            and whether you said you are hiring. Rithvik can see it. It never keeps your words verbatim, anything about other people, contact details, or health,
+            religion, politics, sexuality, ethnicity, immigration, money or family matters. Unless you gave RAG your name, it only ever mentions a topic back to you.
+            Say &lsquo;forget me&rsquo; or type <code>/forget</code> anytime.
           </li>
           <li><b>Details you give</b>: if you send an email through the composer or a meeting request, the name, email, company, message and times you enter. Your email address is then attached to your visitor record, so earlier and later visits from this browser are tied to it.</li>
         </ul>

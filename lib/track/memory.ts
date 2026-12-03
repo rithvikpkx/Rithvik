@@ -96,12 +96,13 @@ export function mapTopic(phrase: string, a: MemoryNames): string | null {
   return null;
 }
 
-/** Plain text: control characters, URLs, bare domains and markup removed, emails and phone numbers redacted. */
+/** Plain text: control and invisible characters, URLs, bare domains and markup removed, emails and phone numbers redacted. */
 function plainText(v: unknown, max: number): string {
   if (typeof v !== "string") return "";
   const s = v
     .slice(0, max * 4) // bound the regex work before cleaning
-    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\p{Cf}/gu, "") // zero-width and bidi marks go entirely, so a split word like "ig<ZWSP>nore" still trips the lists
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ")
     .replace(/\b(?:https?:\/\/|www\.)\S+/gi, " ")
     .replace(/\b[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|io|ai|dev|app|co|edu|gov|me|xyz)\b\S*/gi, " ")
     .replace(/<[^>]*>/g, " ")
