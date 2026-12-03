@@ -11,7 +11,7 @@ const NUDGE: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight
 
 /** Center the Div: drag a box to the exact centre of a dashed frame, then submit; three rounds, scored as mean pixels off. */
 export default function CenterDiv() {
-  return <Replay>{(again) => <Round onAgain={again} />}</Replay>;
+  return <Replay id="center">{(again) => <Round onAgain={again} />}</Replay>;
 }
 
 /** One game: random start position and frame shape per round, target revealed on submit. */

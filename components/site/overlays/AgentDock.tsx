@@ -14,7 +14,9 @@ import { useAgent } from "../agent/useAgent";
 import { panelCoversPage, scrollAndHighlight } from "../agent/highlight";
 import { cmdKElsewhere, escElsewhere, isTyping } from "../agent/keys";
 import Voice from "../agent/Voice";
+import { pageFeed } from "../agent/pageFeed";
 import VoiceInvite from "../agent/VoiceInvite";
+import TourHud from "../agent/TourHud";
 import { useVoiceFresh } from "../agent/voiceHint";
 import { setCursorMode, useCursorMode } from "../agent/cursor";
 import "../agent/cursor.css";
@@ -79,13 +81,14 @@ export default function AgentDock() {
     const away = <A extends unknown[]>(f: (...a: A) => void) => (...a: A) => { inputRef.current?.blur(); f(...a); };
     return {
       content, design, caseSlug,
-      openCase: away(site.openCase), openResume: away(site.openResume), openComposer: away(site.openComposer), openPlay: away(site.openPlay), lite: site.lite, setLite: site.setLite,
+      openCase: away(site.openCase), openResume: away(site.openResume), openComposer: away(site.openComposer), openPlay: away(site.openPlay), openCode: away(site.openCode), lite: site.lite, setLite: site.setLite,
       close, toggleFull: () => setFull((f) => !f), toast: (m: string) => site.toast(m),
       arrange: (a: Record<string, string>) => {
-        const name = a.window, kind = ({ chat: "agent", email: "composer", resume: "resume", play: "play", project: "case" } as const)[name as "chat"];
+        const name = a.window, kind = ({ chat: "agent", email: "composer", resume: "resume", play: "play", project: "case", code: "code" } as const)[name as "chat"];
         if (!kind) return "Unknown window";
         if (a.action === "close") { if (name === "chat") close(); else site.close(kind); return `Closed ${name}`; }
         if (name === "project" && !site.layers.case) return "No project is open (open one with open_project)";
+        if (name === "code" && !site.layers.code) return "No code is open (show a file with show_code)";
         if (a.action === "open" && !site.layers[kind]) {
           inputRef.current?.blur();
           if (name === "email") site.openComposer(); else if (name === "resume") site.openResume(); else if (name === "play") site.openPlay();
@@ -108,6 +111,8 @@ export default function AgentDock() {
   // the status bar shows this visitor's windows (chat, voice) as soon as the panel opens
   const refreshUsage = agent.refreshUsage;
   useEffect(() => { if (open) void refreshUsage(); }, [open, refreshUsage]);
+  // a window opened or closed (case sheet, resume, play, email, this panel): the voice page feed reports it
+  useEffect(() => { pageFeed.poke(); }, [site.layers, open]);
   const busy = busySince !== null;
 
   // Handlers read the latest agent/state through a ref, so the row callbacks (and memoised rows) stay stable.
@@ -325,10 +330,12 @@ export default function AgentDock() {
             // a voice session opens the panel once, on its first words; after that a visitor who closes it keeps it closed
             transcript: (w, d) => { if (!liveOpened.current) { liveOpened.current = true; openAgent(); } agent.liveText(w, d); },
             turnEnd: () => { liveOpened.current = false; agent.liveTurnEnd(); }, tool: agent.liveTool,
-            history: () => agent.turns.slice(-6).map((t) => `Visitor: ${t.q}\nRAG: ${t.a}`).join("\n"), refreshUsage: agent.refreshUsage }} />
+            history: () => agent.turns.slice(-6).map((t) => `Visitor: ${t.q}\nRAG: ${t.a}`).join("\n"), refreshUsage: agent.refreshUsage,
+            context: agent.pageContext }} />
         <button className={`ab-send${busy ? " busy" : ""}`} type="submit" aria-label={busy ? "Interrupt" : "Send"}><Icon name={busy ? "square" : "arrow-up"} /></button>
       </form>
-      {open && <StatusLine usage={agent.usage} busySince={busySince} cooldown={agent.cooldown} model={process.env.NEXT_PUBLIC_CHAT_MODEL} />}
+      {open && <StatusLine usage={agent.usage} busySince={busySince} cooldown={agent.cooldown} model={process.env.NEXT_PUBLIC_CHAT_MODEL} onForget={agent.forgetMe} />}
+      <TourHud />{/* portalled above the dock */}
       {fly && open && <Handoff key={fly.id} question={fly.q} from={fly.from} target={flyTarget} onLand={() => land(fly.q)} onDone={() => setFly(null)} />}
     </div>
   );

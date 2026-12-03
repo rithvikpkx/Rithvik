@@ -45,7 +45,7 @@ void main(){
   col *= 1. + (k - .5) * .16;
   // turned metal answers a lamp with two lobes along the line to it (a bow-tie), sparkling ring by ring
   float al = abs(dot(c / max(r, 1e-4), normalize(u_lamp + vec2(1e-5, 0.))));
-  col += u_c2 * (pow(al, 40.) * .2 + pow(al, 6.) * .05) * (.5 + k) * smoothstep(0., .06, r);
+  col += u_c2 * (pow(al, 40.) * .2 + pow(al, 6.) * .05) * (.5 + k) * smoothstep(0., .06, r) * (1. + .15 * u_voice.x); // RAG's voice: the glint swells
   // the ridges of fine sand, too fine for the grain pass: the new mode's gathers as the sand settles (s), the last
   // mode's is shaken wider and thinner until it is gone (o)
   float s = u_settle, o = 1. - s;
@@ -103,7 +103,7 @@ void main(){
   // a grain hops as far as the plate moves under it: wildly on an antinode, hardly at all near a line
   float amp = abs(fg(p, u_mode).x) * .5;
   vec2 j = vec2(hash21(a_seed.xy * 91.7 + u_hop), hash21(a_seed.yx * 53.3 + u_hop * 1.7)) - .5;
-  p = clamp(p + j * (amp * (1. - t) * .05 + u_vib * (.004 + amp * .03)), .004, .996);
+  p = clamp(p + j * (amp * (1. - t) * .05 + (u_vib + .15 * u_voice.x) * (.004 + amp * .03)), .004, .996); // RAG's voice bows the plate, faintly
   v_tone = .72 + .28 * a_seed.w;
   gl_Position = vec4(p * 2. - 1., 0., 1.);
   gl_PointSize = max(1.5, (1.5 + a_seed.z * .8) * u_px);

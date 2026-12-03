@@ -1,8 +1,10 @@
 import { useSyncExternalStore } from "react";
+import { play } from "./sfx";
 
 /** Cursor mode: the agent's actions are acted out by a visible "RAG" cursor that glides to the real element on the
  *  page, clicks it (a ripple) and only then runs the action; for an email it opens the composer and types into it.
- *  A module store like ./speech (one cursor per page). Reduced motion or performance mode: the action just runs. */
+ *  A module store like ./speech (one cursor per page). Reduced motion or performance mode: the action just runs.
+ *  Earcons (./sfx) follow it: a click on each press, a whoosh on a long glide, a chime when the action lands. */
 
 const KEY = "rithvik-rag-cursor";
 const subs = new Set<() => void>();
@@ -12,7 +14,8 @@ let at = { x: -1, y: -1 };
 let queue: Promise<void> = Promise.resolve(); // one action at a time, in order
 let hideT: ReturnType<typeof setTimeout> | undefined;
 
-const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("lite");
+/** Reduced motion or performance mode: nothing glides, and scrolls jump. */
+export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("lite");
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Whether cursor mode is on (persisted per browser). */
@@ -57,6 +60,7 @@ async function moveTo(target: Element) {
   c.classList.add("on");
   clearTimeout(hideT);
   const d = Math.hypot(to.x - at.x, to.y - at.y);
+  if (d > 300) play("whoosh"); // long glides only (moveTo never runs in performance mode or reduced motion)
   await c.animate([{ translate: `${at.x}px ${at.y}px` }, { translate: `${to.x}px ${to.y}px` }],
     { duration: Math.min(900, 280 + d * 0.6), easing: "cubic-bezier(.3,.9,.3,1)", fill: "forwards" }).finished.catch(() => {});
   c.style.translate = `${to.x}px ${to.y}px`;
@@ -64,6 +68,7 @@ async function moveTo(target: Element) {
 }
 /** A click: the arrow dips and a ring spreads. */
 async function click() {
+  play("click");
   const c = cursor();
   c.classList.remove("click"); void c.offsetWidth; c.classList.add("click");
   await wait(260);
@@ -109,18 +114,33 @@ function targetFor(name: string, a: Record<string, string>): Element | null {
 /** Acts out one action with the cursor, then runs it (`go`). Email drafts are typed into the composer. Queued, so
  *  several actions in one answer play one after another. Falls back to just running when calm or untargetable. */
 export function perform(name: string, a: Record<string, string>, go: () => void, draft?: { open: () => void; subject: string; body: string }) {
+  void performAsync(name, a, go, draft);
+}
+
+/** perform(), resolving once this action has run. It never checks cursor mode (callers decide), so a tour animates
+ *  with cursor mode off. `alive` false (a tour stopped or skipped on mid-glide) drops the action: nothing runs and the
+ *  cursor goes. */
+export function performAsync(name: string, a: Record<string, string>, go: () => void, draft?: { open: () => void; subject: string; body: string }, alive: () => boolean = () => true): Promise<void> {
   queue = queue.then(async () => {
+    if (!alive()) return;
     const t = targetFor(name, a);
     if (calm() || !t) {
       if (draft) { draft.open(); await fill(draft); } else go();
+      play("landed"); // calm: the action runs at once, and the chime is the only sound
       return;
     }
     await moveTo(t);
     await click();
+    if (!alive()) { hide(0); return; } // stopped while it glided: no click lands, and the cursor doesn't linger
     if (draft) { draft.open(); await fill(draft); } else go();
+    play("landed");
     hide();
   }).catch(() => { /* a failed animation never blocks the next action */ });
+  return queue;
 }
+
+/** Hides the cursor now (a tour stopped). */
+export const hideCursor = () => hide(0);
 
 /** Moves into the open composer and types the subject, then the message. */
 async function fill(d: { subject: string; body: string }) {

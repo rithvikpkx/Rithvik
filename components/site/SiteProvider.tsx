@@ -1,6 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Content } from "@/lib/content/types";
+import type { CodeWalk } from "@/lib/agent/code";
 import Overlays from "./overlays/Overlays";
 
 /** Where a composer draft came from. `agentSessionId` links the email to the RAG conversation (owner-only context). */
@@ -14,6 +15,8 @@ export type Overlay =
    *  `auto` = the page opened it, not the visitor, so tracking skips it. */
   | { kind: "agent"; question?: string; originRect?: DOMRect; auto?: boolean }
   | { kind: "play"; id?: string }
+  /** The code window, on one file of a code walk (voice mode's show_code). */
+  | { kind: "code"; walk: CodeWalk }
   | null;
 
 /** A layer over the page: the case sheet, the floating windows and the agent. Several can be open at once. */
@@ -39,6 +42,7 @@ type SiteCtx = {
    *  With no question it does nothing while the agent is already open. */
   openAgent: (question?: string | OpenAgentOpts, opts?: OpenAgentOpts) => void;
   openPlay: (id?: string) => void;
+  openCode: (walk: CodeWalk) => void;
   /** Closes one layer; with no kind, the one opened most recently. */
   close: (kind?: LayerKind) => void;
   toasts: Toast[];
@@ -75,7 +79,11 @@ export default function SiteProvider({ content, children, overlays = <Overlays /
   const [overlay, setLast] = useState<Overlay>(null);
   const [layers, setLayers] = useState<Layers>({});
   /** Opens (or refreshes) one layer, leaving the others open. */
-  const setOverlay = useCallback((o: NonNullable<Overlay>) => { setLast(o); setLayers((l) => ({ ...l, [o.kind]: o })); }, []);
+  const setOverlay = useCallback((o: NonNullable<Overlay>) => {
+    setLast(o); setLayers((l) => ({ ...l, [o.kind]: o }));
+    // voice mode's co-pilot (components/site/agent/copilot) notices a case sheet or the resume opening
+    window.dispatchEvent(new CustomEvent("rv:overlay", { detail: { kind: o.kind, slug: o.kind === "case" ? o.slug : undefined } }));
+  }, []);
   const close = useCallback((kind?: LayerKind) => {
     setLayers((l) => {
       const k = kind ?? overlay?.kind;
@@ -141,6 +149,7 @@ export default function SiteProvider({ content, children, overlays = <Overlays /
     openResume: () => setOverlay({ kind: "resume" }),
     openAgent,
     openPlay: (id) => setOverlay({ kind: "play", id }),
+    openCode: (walk) => setOverlay({ kind: "code", walk }),
   }), [content, overlay, layers, toasts, toast, dismissToast, lite, setLite, close, setOverlay, openAgent]);
 
   return (

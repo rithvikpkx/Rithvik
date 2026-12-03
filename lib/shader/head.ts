@@ -1,8 +1,11 @@
 /** Shared GLSL prepended to every design's fragment shader (docs/mockups/v7/CONTRACT.md "Shader"):
- *  precision, the per-frame uniforms (u_px = canvas pixels per CSS px), and the noise helpers `hash21 vnoise snoise fbm`. */
+ *  precision, the per-frame uniforms (u_px = canvas pixels per CSS px), and the noise helpers `hash21 vnoise snoise fbm`.
+ *  `u_voice` is RAG's voice while it speaks (the living site, runtime.setVoice): x = its level 0..1, smoothed and
+ *  shaped by mood; y = excitement; z = thinking; w = a pulse that decays from 1 to 0. All zero at rest and when calm, so
+ *  a look reads it as a small addition (at most 15% of the effect it touches) and is unchanged in silence. */
 export const GLSL_HEAD = `precision highp float;
 uniform vec2 u_res; uniform float u_time; uniform vec2 u_mouse; uniform float u_scroll; uniform float u_dark; uniform float u_px;
-uniform vec3 u_c0; uniform vec3 u_c1; uniform vec3 u_c2; uniform vec3 u_c3;
+uniform vec3 u_c0; uniform vec3 u_c1; uniform vec3 u_c2; uniform vec3 u_c3; uniform vec4 u_voice;
 float hash21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3. - 2. * f);
   return mix(mix(hash21(i), hash21(i + vec2(1, 0)), u.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), u.x), u.y); }

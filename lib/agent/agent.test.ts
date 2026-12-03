@@ -63,13 +63,13 @@ test("parseCommand splits name and arg, flags unknown", () => {
 });
 
 test("every documented command parses as known", () => {
-  assert.equal(COMMANDS.length, 26);
+  assert.equal(COMMANDS.length, 29);
   for (const [c] of COMMANDS) assert.equal(parseCommand(c)?.known, true);
 });
 
 test("every visitor command is documented once and help chips fill only when an argument is required", () => {
   assert.equal(new Set(COMMANDS.map(([c]) => c)).size, COMMANDS.length);
-  for (const c of ["/home", "/status", "/buffett", "/compose", "/play", "/palette", "/lite", "/share", "/download", "/voice"]) assert.equal(parseCommand(c)?.known, true, c);
+  for (const c of ["/home", "/status", "/buffett", "/compose", "/play", "/palette", "/lite", "/sound", "/share", "/download", "/voice"]) assert.equal(parseCommand(c)?.known, true, c);
   for (const [c] of COMMANDS) if (NO_ARG.has(c)) assert.equal(runsOnClick(c), true);
   assert.equal(runsOnClick("/palette"), false);
   assert.equal([...NEEDS_ARG].every((c) => !NO_ARG.has(c)), true);

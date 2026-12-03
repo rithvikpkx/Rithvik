@@ -17,9 +17,15 @@ export const defaults = (e: Effect): Record<string, number> => Object.fromEntrie
 /** A fresh stack step for an effect at full intensity with default parameters. */
 export const stepFor = (id: string): Step => ({ id, intensity: 1, params: defaults(BY_ID.get(id)!) });
 
-/** Parameters for `e` with every key present and clamped to its range (unknown keys dropped, missing ones defaulted). */
+/** Parameters for `e` with every key present and clamped to its range (unknown keys dropped, missing ones defaulted).
+ *  A choice is rounded to a whole option index, since effects look its option up by index (a 1.5 would break the render). */
 export function fill(e: Effect, given: Record<string, number>): Record<string, number> {
-  return Object.fromEntries(e.params.map((p) => { const v = given[p.key]; return [p.key, Number.isFinite(v) ? Math.min(p.max, Math.max(p.min, v)) : p.def]; }));
+  return Object.fromEntries(e.params.map((p) => {
+    const v = given[p.key];
+    if (!Number.isFinite(v)) return [p.key, p.def];
+    const c = Math.min(p.max, Math.max(p.min, v));
+    return [p.key, p.options ? Math.round(c) : c];
+  }));
 }
 
 /** Random-but-pleasant parameters: every slider drawn inside its middle 70% (extremes rarely look good), snapped to its step. `rnd` returns 0..1. */

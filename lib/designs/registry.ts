@@ -32,7 +32,7 @@ void main(){
   q = q * 1.2 + vec2(t * .016, u_scroll * .9);
   float n = fbm(q);
   float n2 = fbm(q * 2.4 + vec2(3.7, t * .012));
-  float w = .44 + .72 * n + .2 * n2;
+  float w = .44 + .72 * n + .2 * n2 + .06 * u_voice.x + .02 * u_voice.y; // RAG's voice thickens the cloud, more so when excited
   // a clearing for the headline, sized to the screen's shape
   float rx = mix(.52, .36, smoothstep(.7, 1.5, asp));
   float tall = 1. - smoothstep(.7, 1.2, asp);
@@ -100,7 +100,7 @@ void main(){
   // ink density follows the chapters: heavy on the cover, thinning and returning as you read
   float chap = .5 + .5 * cos(u_scroll * 6.2832 * 2.5);
   float d = smoothstep(-.02, .78, n + .16 * breath - .1 + .16 * chap);
-  d = d * d * (.5 + .5 * chap) * .8;
+  d = d * d * (.5 + .5 * chap) * .8 * (1. + .15 * u_voice.x); // RAG's voice: the dots breathe deeper
   float col = (1. - smoothstep(.15, .34, abs(uv.x - .5))) * smoothstep(1.05, 1.45, asp);
   d *= 1. - .4 * col;
   d *= 1. - .92 * hollow;
@@ -300,7 +300,7 @@ void main(){
     cov = max(cov, front * (1. - smoothstep(-px * .5, px * .5, max(abs(f.x), abs(f.y)) - .3)));
   }
 
-  col += ink * cov;
+  col += ink * cov * (1. + .15 * u_voice.x - .08 * u_voice.z); // RAG's voice lifts the glow; thinking dims it
   col *= 1. - .38 * pow(length(uv - .5) * 1.2, 2.2);
   col += (hash21(fc + fract(t * 7.3) * 91.) - .5) * .026;
   gl_FragColor = vec4(max(col, 0.), 1.);
@@ -366,7 +366,7 @@ void main(){
   vec3 cv = vec3(caust(cp + dk, ct), caust(cp, ct), caust(cp - dk, ct));
   float avg = (cv.r + cv.g + cv.b) / 3.;
   // on white paper light can only show as colour: the channels that run ahead tint the line, a whisper of shade around it
-  float amt = mix(.4, .14, F) * patchy;
+  float amt = mix(.4, .14, F) * patchy * (1. + .15 * u_voice.x); // RAG's voice: the caustic rainbow deepens
   col = clamp(col + (cv - avg) * amt * 1.6 - (1. - avg) * amt * .045, 0., 1.);
 
   // prism, local frame: apex up, a slow sway, a nudge from the pointer and the scroll
@@ -401,7 +401,7 @@ void main(){
   float streak = .8 + .2 * vnoise(vec2(x * 70., r * 5. - t * .3));
   float fall = smoothstep(0., 10. * px, r) * (.6 + .4 * exp(-r * 1.1));
   float fan = edgeF * fall * streak * step(0., d) * F;
-  col = mix(col, col * spec(clamp(lam, 0., 1.)), fan * .9);
+  col = mix(col, col * spec(clamp(lam, 0., 1.)), min(1., fan * .9 * (1. + .15 * u_voice.x))); // and so does the fan
   col = mix(col, vec3(1.), fan * exp(-r * 9.) * .25);
 
   // glass: a cool, slightly brighter body; refracted caustics; the beam inside widening as it splits
@@ -488,6 +488,8 @@ vec3 hero(vec2 p, vec2 m, float t, float asp, float tall, float sc, float px){
   dH += A * .4 * D * 2. * dq / (rd * rd);
   float env2 = exp(-rr / (R * .7)) * (1. - calm);
   dH += A * .022 * 60. * cos(rr * 60. - t * 2.2) * env2 * dq / rr;
+  // RAG's voice: the same ripple at 15%, in rings from the pool's centre
+  dH += A * .022 * 60. * .15 * u_voice.x * cos(length(q - c0) * 60. - t * 2.2) * (1. - calm) * normalize(q - c0 + 1e-4);
   vec3 n = normalize(vec3(-dH, 1.));
   float cov = clamp(g / (length(G) * px * 1.3) + .5, 0., 1.);
   vec3 v = normalize(vec3((p - c0) * .18, -1.));
@@ -591,7 +593,7 @@ void main(){
   // cool the reading column and the hero's lower edge, so copy sits on calm dark and the page takes over
   float cool = wide > .5 ? mix(.38, 1., smoothstep(.36, .64, uv.x)) : mix(.42, 1., smoothstep(.56, .3, uv.y));
   float h = (.12 + .17 * n + .6 * b) * cool + hand * mix(.55, 1., cool);
-  h *= smoothstep(0., .3, uv.y) * mix(1., .55, smoothstep(0., .12, u_scroll));
+  h *= smoothstep(0., .3, uv.y) * mix(1., .55, smoothstep(0., .12, u_scroll)) * (1. + .1 * u_voice.x); // RAG's voice: heat gain
 
   // calibration sweep: the new palette wipes down behind a thin bright scan line
   float line = 1. - uv.y, edge = u_pv.z * 1.12 - .06;
@@ -696,7 +698,7 @@ void main(){
   }
   // shot noise and scintillation: frame-to-frame sparkle (a single still frame in performance mode)
   float fr = floor(t * 24.);
-  L += (h12(fc + fr * 17.31) - .5) * (.032 + .06 * L);
+  L += (h12(fc + fr * 17.31) - .5) * (.032 + .06 * L) * (1. + .15 * u_voice.z); // noisier while RAG thinks
   L += step(.99965, h12(fc * 1.37 + fr * 41.7)) * .45;
   // the tube: brighter centre, honeycomb fibre bundle at the rim, circular vignette
   vec2 vc = (uv - .5) * vec2(asp, 1.);
@@ -706,7 +708,7 @@ void main(){
   L += hc * .03 * smoothstep(.45, .8, rr) * (1. - smoothstep(.8, 1., rr));
   L *= 1. - hc * .6 * smoothstep(.5, .92, rr);
   L *= 1. - smoothstep(.66, 1.03, rr);
-  L = max(L, 0.);
+  L = max(L, 0.) * (1. + .15 * u_voice.x); // RAG's voice: phosphor gain
   vec3 c = mix(u_c0, u_c1, smoothstep(0., .3, L));
   c = mix(c, u_c2, smoothstep(.26, .85, L));
   c = mix(c, u_c3, smoothstep(.85, 1.4, L));
@@ -774,7 +776,7 @@ void main(){
   // contour lines at every band edge, a constant pixel width whatever the slope
   float f = fract(dd * N);
   float dist = min(f, 1. - f) / max(g * N, 1e-4);
-  col = mix(col, vec3(1.), (1. - smoothstep(.5, 1.25, dist)) * .5);
+  col = mix(col, vec3(1.), (1. - smoothstep(.5, 1.25, dist)) * (.5 + .075 * max(u_voice.x, u_voice.w))); // RAG's voice, or a pulse, lights the contours
   // a lidar sweep climbs the frame; just behind it the scene shows as a point grid
   float sw = fract(t * .07) * 1.3 - .15;
   float sy = uv.y - sw;
@@ -815,7 +817,7 @@ void main(){
   float ndl = max(dot(N, L), 0.), ndh = max(dot(N, Hv), 0.);
   // thin film: phase from film thickness (height map), a diagonal grating, and the light angle (the tilt)
   float grat = dot(p, vec2(.8, .6));
-  float ph = .32 * h0 + .5 * grat + .75 * dot(m, vec2(.9, .55)) + .3 * (1. - ndh);
+  float ph = .32 * h0 + .5 * grat + .75 * dot(m, vec2(.9, .55)) + .3 * (1. - ndh) + .045 * u_voice.x; // RAG's voice tilts the film a little
   // a pastel interference ramp (mint, sky, lilac, rose, champagne) rather than a loud rainbow
   vec3 film = .76 + .24 * cos(6.2831853 * (ph + vec3(.0, .33, .67)));
   vec3 silver = mix(u_c0, u_c1, .35 + .5 * ndl);
@@ -823,7 +825,7 @@ void main(){
   // a broad sheen band that slides with the light, plus a tight specular
   vec2 sd = p - m * vec2(asp, 1.) * .7;
   float band = exp(-pow(dot(sd, normalize(vec2(1., .72))) * 3., 2.));
-  col += band * .16 + pow(ndh, 140.) * .4;
+  col += band * .16 * (1. + .15 * u_voice.x) + pow(ndh, 140.) * .4; // and lifts the sheen
   // embossed foil tooth (value noise at the pixel scale, not fbm)
   col *= .965 + .06 * vnoise(gl_FragCoord.xy * .5);
   // glitter: sparse cells glint as the light passes over them

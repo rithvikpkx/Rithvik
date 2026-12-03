@@ -54,6 +54,7 @@ void main(){
   float tdh = dot(T, Hh.xy);
   float ray = pow(max(1. - tdh * tdh, 0.), 40.) / (1. + .2 * d2); // the sunray
   float metal = .2 + .5 * diff + .78 * ray + .9 * glint;
+  metal += (metal - .2) * .15 * u_voice.x; // RAG's voice turns the lamp up (its three terms, not the ambient .2)
   // the reserve: a soft box around the real copy, and a band under the header's lettering
   vec2 q = abs(P - u_text.xy) - u_text.zw;
   float sd = length(max(q, 0.)) + min(max(q.x, q.y), 0.);

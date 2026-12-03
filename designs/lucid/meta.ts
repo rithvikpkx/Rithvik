@@ -32,7 +32,7 @@ vec3 world(vec2 p, float t, float asp, float dim){
   c += u_c3 * exp(-dot(q - d, q - d) * 4.5) * .5;
   c += vec3(1., .78, .34) * exp(-dot(q - e, q - e) * 7.) * .38;
   // the caustic web takes the colour of the light it crosses, so the glass has lines to bend
-  c += (c * 1.6 + .08) * caustic(q * .9 + 3., t * .18) * .55;
+  c += (c * 1.6 + .08) * caustic(q * .9 + 3., t * .18) * .55 * (1. + .15 * u_voice.x); // RAG's voice brightens the web
   c *= 1. - .4 * smoothstep(.28, .5, p.y); // a darker sky under the header bar
   // on a phone the copy stacks over the field: calm the colour behind it while the hero is up
   float nar = (1. - smoothstep(.7, 1.1, asp)) * (1. - smoothstep(.4, 1., u_sy));
@@ -95,7 +95,7 @@ void main(){
     float spec = pow(max(dot(reflect(-L, n), vec3(0., 0., 1.)), 0.), 70.);
     float fres = pow(1. - n.z, 1.6);
     vec2 ld = normalize(lp - p);
-    gl += vec3(1.) * spec * 1.1 + vec3(.82, .9, 1.) * fres * .38 * (.6 + .4 * max(dot(g, ld), 0.));
+    gl += vec3(1.) * spec * 1.1 + vec3(.82, .9, 1.) * fres * .38 * (1. + .15 * u_voice.x) * (.6 + .4 * max(dot(g, ld), 0.)); // and the rim light
     gl *= 1. - .3 * (1. - x) * max(-dot(g, ld), 0.); // the far rim sits in shadow
     float aa = smoothstep(.006, -.003, d);
     col = mix(col, gl, aa);

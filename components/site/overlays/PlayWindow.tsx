@@ -30,13 +30,19 @@ export default function PlayWindow({ initialId }: { initialId?: string }) {
   const close = () => closeLayer("play");
   const [idx, setIdx] = useState(() => indexOf(initialId));
   const [prevInitial, setPrevInitial] = useState(initialId);
+  const [prevOpened, setPrevOpened] = useState(layers.play);
   const [artSeen, setArtSeen] = useState(PLAY[indexOf(initialId)].id === "artboard");
   const win = useRef<HTMLElement>(null);
   const tabs = useRef<HTMLElement>(null);
   const drag = useRef<[number, number] | null>(null);
 
   // A data-play click on another toy while the window is open retargets the tab.
-  if (initialId !== prevInitial) { setPrevInitial(initialId); setIdx(indexOf(initialId)); }
+  // The layer is a new object on every open, so asking for the toy already named (the agent's operate after the visitor
+  // moved to another tab) brings its tab back too; an open that names no toy leaves the tab alone.
+  if (initialId !== prevInitial || layers.play !== prevOpened) {
+    setPrevInitial(initialId); setPrevOpened(layers.play);
+    if (initialId) setIdx(indexOf(initialId));
+  }
   const active = PLAY[idx].id;
   if (active === "artboard" && !artSeen) setArtSeen(true);
 

@@ -168,6 +168,18 @@ Env (`.env.local`, see `.env.local.example`): `OPENAI_API_KEY`, `SUPABASE_SERVIC
 
 **One-time setup:** apply `supabase/rag_pipeline_migration.sql`, then edit mode → "Re-embed all primary content". **Cost** ~5k answer tokens/turn with the full profile (~$0.001 on gpt-4o-mini).
 
+### Voice upgrade package (Dec 2026)
+
+Nine features on top of voice mode (GPT-Live). Plan: the "Implementation plan" tab of the wow-factor proposals doc.
+- **Foundations** (`components/site/agent/live.ts`): `think` / `comment` / `say` append events with per-session budgets (thinking 60, commentary 6, instructions 40), `waitSpoken` speech-done detection (`lib/voice-say.ts`), `onLive` event bus, `liveId()`. The page feed (`pageFeed.ts`) sends allow-listed ids only. Tool budgets per conversation are keyed by a server-minted live id (`lib/agent/voice-budget.ts`, buckets `live-lid`, `vt-*`, `vt-burst` on `rate_limit_hits`; a bucket must always use the same window). `forget_me` is never budgeted.
+- **Narration**: one sequencer (`lib/agent/sequencer.ts`) and driver (`narrate.ts`) shared by tours, code walks and whiteboard sketches.
+- **Sound effects**: Web Audio earcons for RAG's own actions only (`lib/sfx.ts`, `components/site/agent/sfx.ts`), mute in `localStorage[rithvik-sfx]`, `/sound`.
+- **Site control layer**: the `operate` tool (`lib/agent/controls.ts`, manifest `lib/agent/capabilities.ts`, Darkroom recipes `lib/darkroom/vibes.ts`) over the toy bus `components/site/play/bus.ts`. A button in typed chat, immediate by voice/cursor mode; clearing the artboard and exports are always buttons.
+- **Living site**: `u_voice` built-in uniform + `pulse.ts`/`lib/agent/mood.ts`, behind `LIVING_FOR_ALL` in `pulse.ts` (opt-in `?living=1`).
+- **Tours** (`lib/agent/tour.ts`, `components/site/agent/tour.ts`, `TourHud`), **co-pilot** remarks (`lib/agent/copilot.ts`, voice only, 3 per session), **code walk** (`show_code`, `CodeWindow`, `lib/code/highlight.ts`), **whiteboard architect** (`draw_diagram`: subject enum + label grounding in `lib/agent/diagram*.ts`, only Rithvik's work; `SITE_ARCH` in `site-facts.ts` is his to curate) and **X-ray** (`show_xray`, names models from server constants, `XRAY_NAMES` in `lib/agent/xray.ts`). `show_code`, `draw_diagram`, `show_xray`, `set_copilot` are voice-only (`LIVE_ONLY`).
+- **Memory** ("It remembers you"): `visitor_memory` table (`supabase/visitor_memory_migration.sql`, applied), recaps in `lib/track/recap.ts` + cron `/api/cron/visitor-recap`, never-store filters in `lib/track/memory.ts`, forget via `forget_me`, `/forget`, the status chip, `/privacy` and the admin page.
+- Set `GITHUB_TOKEN` in Vercel for code walk and the whiteboard (unauthenticated GitHub allows 60 requests/hour shared by everyone).
+
 ### RAG runtime settings
 
 `rag.temperature` lives in `site_content` and is edited from the **Context panel** slider in edit mode — no redeploy. `app/api/chat/route.ts` reads it alongside retrieval (so the read is free) and builds the `ChatOpenAI` per request; unset/blank falls back to 0.7, and everything is clamped to 0–1.2 (above that `gpt-4o-mini` degrades).

@@ -44,6 +44,7 @@ void main(){
   c = mix(c, c * vec3(.97, .94, .89), smoothstep(.45, 1.05, length((uv - .5) * vec2(1.15, 1.4))));
   // blooms: positions keep the copy column clear (left on desktop, top on a phone)
   float br = .5 + .5 * sin(t * .21);
+  float vb = 1. + .15 * u_voice.x; // RAG's voice: the sky and clay washes bloom a little deeper
   vec2 o1 = mix(vec2(asp * .3, -.16), vec2(.04, -.22), tall);
   vec2 o2 = mix(vec2(-asp * .36, -.4), vec2(-asp * .42, -.44), tall);
   vec2 o3 = mix(vec2(asp * .43, .33), vec2(asp * .48, .08), tall);
@@ -54,9 +55,9 @@ void main(){
   o1 += lean + vec2(sin(t * .07), cos(t * .05)) * .02;
   o3 += (m - o3) * .08 * exp(-dot(m - o3, m - o3) * 5.) + vec2(cos(t * .06), sin(t * .08)) * .015;
   c = bloom(c, p, o2, .25 * s, vec3(.62, .69, .5), .9, 3.1, t, tooth);
-  c = bloom(c, p, o3, (.17 + .01 * br) * s, vec3(.6, .74, .88), .9, 8.4, t, tooth);
+  c = bloom(c, p, o3, (.17 + .01 * br) * s, vec3(.6, .74, .88), .9 * vb, 8.4, t, tooth);
   c = bloom(c, p, o4, .11 * s, u_c2, .8, 5.7, t, tooth);
-  c = bloom(c, p, o1, (.36 + .012 * br) * s, u_c1, 1., 1.3, t, tooth);
+  c = bloom(c, p, o1, (.36 + .012 * br) * s, u_c1, vb, 1.3, t, tooth);
   // a second, smaller glaze inside the clay bloom where pigment pooled
   c = bloom(c, p, o1 + vec2(-.06, .07) * s, .17 * s, u_c1 * vec3(.92, .86, .84), .55, 9.9, t, tooth);
   // ink lines, out of register with their washes

@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { adminClient } from "@/lib/supabase-server";
 import { geoFromHeaders } from "@/lib/agent/obs";
 import { RV_COOKIE, cleanEmail, clip, isBotSignal, parseUa, visitorIdFromCookie, type Batch } from "./schema";
+import { memoryLine, type MemoryRow } from "./memory";
 
 /* Tracking writes. recordBatch is called by /api/t; identifyVisitor / identifyFromRequest are the
  * stitching hooks other routes call when a visitor gives an email. All use the service-role client. */
@@ -155,16 +156,66 @@ export async function rememberVisitor(visitorId: string | null, f: VisitorFacts)
   }
 }
 
-/** What a returning visitor has told the agent before, as one prompt line ("" when nothing is known). */
+/** A visitor's live (unexpired) conversation memory, or null. Never throws: before visitor_memory_migration.sql is
+ *  applied the table is missing and this is simply null. */
+async function readMemory(visitorId: string): Promise<MemoryRow | null> {
+  try {
+    const { data } = await adminClient().from("visitor_memory").select("summary,topics,open_loops,hiring,updated_at,expires_at")
+      .eq("visitor_id", visitorId).gt("expires_at", new Date().toISOString()).maybeSingle();
+    return (data as MemoryRow | null) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** True when this browser has a conversation memory (the status line's "memory on · forget" chip). */
+export async function hasMemory(visitorId: string | null): Promise<boolean> {
+  return !!visitorId && !!(await readMemory(visitorId));
+}
+
+/** What a returning visitor has told the agent before, plus what they asked about last time (conversation memory), as
+ *  prompt lines ("" when nothing is known). The memory line names topics only when they never gave a name. */
 export async function knownVisitor(visitorId: string | null): Promise<string> {
   if (!visitorId) return "";
   try {
-    const { data: v } = await adminClient().from("visitors").select("name,email,company_given,role,visitor_kind,job_posting,visits").eq("id", visitorId).maybeSingle();
+    const [{ data: v }, memory] = await Promise.all([
+      adminClient().from("visitors").select("name,email,company_given,role,visitor_kind,job_posting,visits").eq("id", visitorId).maybeSingle(),
+      readMemory(visitorId),
+    ]);
     if (!v) return "";
     const bits = [v.name && `name ${v.name}`, v.company_given && `company ${v.company_given}`, v.role && `role ${v.role}`, v.visitor_kind && `they said they are a ${v.visitor_kind}`,
       v.email && "has shared an email", v.job_posting && "has shared a job posting"].filter(Boolean);
-    return bits.length ? `Known visitor (from what they told you before; visit ${v.visits ?? 1}): ${bits.join(", ")}. Greet them by name when it fits, don't ask again for what you already know.` : "";
+    // without a name this browser may be someone else's (a shared computer), so the details stay unspoken until they bring them up
+    const care = v.name ? "Greet them by name when it fits, don't ask again for what you already know."
+      : "They gave no name, so this may be someone else on a shared computer: never bring these details up yourself; use them only if they raise the subject.";
+    const told = bits.length ? `Known visitor (from what they told you before; visit ${v.visits ?? 1}): ${bits.join(", ")}. ${care}` : "";
+    const past = memoryLine(memory, v.name as string | null);
+    return [told, past && `Known visitor: ${past}`].filter(Boolean).join("\n");
   } catch {
     return "";
+  }
+}
+
+/** "Forget me": erases this browser's conversation memory and the details they gave about themselves (name, email,
+ *  company, role, kind, job posting), and turns memory off so later conversations are never recapped. memory_off is
+ *  set before the row is deleted, so a recap finishing at the same moment deletes its own write (see recap.ts).
+ *  Returns whether a visitor row was found and cleared. Never throws. */
+export async function forgetVisitor(visitorId: string | null): Promise<boolean> {
+  if (!visitorId) return false;
+  try {
+    const db = adminClient();
+    const { data, error } = await db.from("visitors").update({ name: null, email: null, company_given: null, role: null, visitor_kind: null, job_posting: null, identified_at: null })
+      .eq("id", visitorId).select("id");
+    if (error) throw error;
+    if (!data?.length) return false;
+    // separate, best-effort writes: before the memory migration the column and table are missing, and the details above must still clear
+    const off = await db.from("visitors").update({ memory_off: true }).eq("id", visitorId);
+    if (off.error) console.error("[memory] memory_off not set:", off.error.message);
+    const del = await db.from("visitor_memory").delete().eq("visitor_id", visitorId);
+    if (del.error) console.error("[memory] memory row not deleted:", del.error.message);
+    return true;
+  } catch (e) {
+    console.error("[memory] forgetVisitor failed:", e instanceof Error ? e.message : e);
+    return false;
   }
 }

@@ -37,6 +37,8 @@ export type Usage = {
   voice?: { limit: number; remaining: number; reset?: number };
   /** The signed-in admin: no limits at all. */
   admin?: boolean;
+  /** This browser has a conversation memory (from /api/chat/usage): the status line offers "memory on · forget". */
+  memory?: boolean;
 };
 
 /** "980" under a thousand, else "1.2k" / "12.4k" / "123k". */

@@ -54,6 +54,17 @@ html.vt-fade::view-transition-old(root) { animation: v7-fade-in 240ms ease rever
 html.lite *, html.lite *::before, html.lite *::after { animation-duration: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 0ms !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-iteration-count: 1 !important; animation-delay: 0ms !important; } }
 
+/* The living site (components/site/agent/pulse.ts, behind its rollout gate): while RAG speaks in voice mode, <html>
+   carries --rag-out (its voice, 0..1), --rag-mood (-1 thinking .. 1 excited) and data-rag-mood ("excited" |
+   "thinking"). Shader looks hear the voice through u_voice instead; a look styled from CSS (listed in pulse.ts
+   CSS_LOOKS, today Classic) builds on these hooks, scoped to [data-rag-live] (set exactly while they are): --rag-gain
+   scales a glow with the mood, --rag-ease is how quickly it follows. Calm zeroes all of it. */
+:root { --rag-out: 0; --rag-mood: 0; --rag-gain: 1; --rag-ease: 160ms; }
+:root[data-rag-mood="excited"] { --rag-gain: 1.25; --rag-ease: 110ms; }
+:root[data-rag-mood="thinking"] { --rag-gain: .7; --rag-ease: 420ms; }
+html.lite { --rag-out: 0 !important; --rag-mood: 0 !important; --rag-gain: 1 !important; }
+@media (prefers-reduced-motion: reduce) { :root { --rag-out: 0 !important; --rag-mood: 0 !important; --rag-gain: 1 !important; } }
+
 /* Shared chrome primitives (mockup core.css): buttons, icon buttons, chips, fields — used by every overlay and design. */
 .ui-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border-radius: calc(var(--ui-r) * .7); border: var(--bw) solid var(--ui-line); background: transparent; color: var(--ui-fg); font: 500 14px/1 var(--ui-font); text-decoration: none; cursor: pointer; transition: transform 160ms var(--ease-out), background-color 160ms ease; }
 .ui-btn.primary { background: var(--ui-accent); color: var(--ui-accent-fg); border-color: transparent; }
