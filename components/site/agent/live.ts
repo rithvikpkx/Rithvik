@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { adminHeaders } from "@/lib/admin-tab";
 import { QUIET_MAX_MS, QUIET_MS, liveChange, settleMs, tuneOf, type LiveTune } from "@/lib/voice-live";
 import { WAKING_MS, keepSample, standby, standbyStep, type Standby, type StandbyEvent, type WakeSample } from "@/lib/voice-standby";
+import { MAX_APPEND, sayContent, spokenDone, type SaySample, type SpokenResult } from "@/lib/voice-say";
 
 /** Voice mode: one live voice session over WebRTC (mic up, voice down, events on the "oai-events" data channel), as a
  *  module-level store like ./speech. /api/voice/live trades the browser's offer for OpenAI's answer, so the key never
@@ -45,8 +46,6 @@ const OFF: LiveSnap = { phase: "off", message: "" };
 /** The three mid-session append kinds (session.<kind>.append), and how many of each one voice conversation may send. */
 export type AppendKind = "thinking" | "commentary" | "instructions";
 const APPEND_BUDGET: Record<AppendKind, number> = { thinking: 60, commentary: 6, instructions: 40 };
-/** An append's content cap: about 375 tokens, under GPT-Live's 500-token limit per append. */
-const MAX_APPEND = 1500;
 const THINK_QUIET_MS = 1500; // a topic's newest text goes out after this much quiet...
 const THINK_EVERY_MS = 4000; // ...and at most once per topic in this long
 const subs = new Set<() => void>();
@@ -429,10 +428,36 @@ export function comment(text: string): boolean {
  *  RAG off mid-sentence. Angle brackets and control characters are stripped, so page text can't close the tag. Resolves
  *  to whether it was sent; follow it with waitSpoken to learn when the line has been spoken. */
 export async function say(text: string, { interrupt = false }: { interrupt?: boolean } = {}): Promise<boolean> {
-  const line = text.replace(/[<>\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_APPEND - "<say></say>".length);
+  const line = sayContent(text);
   if (!line || !s) return false;
   if (!interrupt) await liveQuiet();
   return append("instructions", `<say>${line}</say>`, "say");
+}
+
+/** Waits for a line just sent with say() to finish, deciding from the output level with the transcript as a backup
+ *  (lib/voice-say spokenDone, sampled every 100 ms): "done" once spoken through, "interrupted" when the visitor talks
+ *  over it (or `signal` aborts), "dropped" when it never starts or voice mode ends. `est` is estSpeechMs(line, rate).
+ *  Call it right after say() resolves, so only this line's speech counts. */
+export function waitSpoken(est: number, signal?: AbortSignal): Promise<SpokenResult> {
+  return new Promise((resolve) => {
+    const start = performance.now(), samples: SaySample[] = [];
+    let delta: SaySample["delta"]; // a transcript delta since the last sample; the visitor's wins
+    const off = onLive((e) => {
+      if (e.t === "in" && e.text.trim()) delta = "in";
+      else if (e.t === "out" && e.text && delta !== "in") delta = "out";
+    });
+    const finish = (r: SpokenResult) => { clearInterval(iv); off(); signal?.removeEventListener("abort", abort); resolve(r); };
+    const abort = () => finish("interrupted");
+    const iv = setInterval(() => {
+      if (!s) return finish("dropped"); // voice mode ended or is swapping: this line is gone
+      const now = performance.now(), { mic, out } = liveLevels();
+      samples.push({ at: now, out, mic, ...(delta ? { delta } : {}) });
+      delta = undefined;
+      const r = spokenDone(samples, now, est, start);
+      if (r) finish(r);
+    }, 100);
+    if (signal?.aborted) abort(); else signal?.addEventListener("abort", abort, { once: true });
+  });
 }
 
 /** True while a session is connecting, live or swapping voices. */
