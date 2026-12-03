@@ -4,6 +4,7 @@ import { dayAfter, escapeLike } from "@/lib/agent/chats";
 import { readPaged } from "@/lib/analytics/paging";
 import { isUuid } from "./schema";
 import type { ChatLink, EventRow, VisitorFilters, VisitorRow, VisitRow } from "./views";
+import type { MemoryRow } from "./memory";
 
 export const LIST_LIMIT = 200;
 const EVENT_LIMIT = 5000;
@@ -29,9 +30,11 @@ export type VisitorDetail = {
   visitor: VisitorRow;
   visits: (VisitRow & { events: EventRow[]; replaySeqs: number[] })[];
   chats: ChatLink[];
+  memory: MemoryRow | null; // what RAG remembers between visits (expired rows included until the daily prune)
 };
 
-/** One visitor with every visit (newest first), each visit's events in order and replay chunk list, and linked agent chats. */
+/** One visitor with every visit (newest first), each visit's events in order and replay chunk list, linked agent chats,
+ *  and their conversation memory. */
 export async function getVisitor(id: string): Promise<VisitorDetail | null> {
   if (!isUuid(id)) return null;
   const db = adminClient();
@@ -43,10 +46,12 @@ export async function getVisitor(id: string): Promise<VisitorDetail | null> {
 
   // Events and replay chunks are read newest first and reversed: a read cut by the cap then loses the oldest
   // visits' rows, never the newest visit's (which the page opens by default).
-  const [evRows, rpRows, ss] = await Promise.all([
+  const [evRows, rpRows, ss, mem] = await Promise.all([
     ids.length ? readPaged<EventRow>((a, b) => db.from("visit_events").select("*").in("visit_id", ids).order("at", { ascending: false }).order("id", { ascending: false }).range(a, b), EVENT_LIMIT) : [],
     ids.length ? readPaged<{ visit_id: string; seq: number }>((a, b) => db.from("replays").select("visit_id,seq").in("visit_id", ids).order("seq", { ascending: false }).range(a, b), EVENT_LIMIT) : [],
     db.from("agent_sessions").select("id,created_at").eq("visitor_id", id).order("created_at", { ascending: false }),
+    // its own error is ignored: before visitor_memory_migration.sql the table is missing and the page shows no memory
+    db.from("visitor_memory").select("summary,topics,open_loops,hiring,sessions,updated_at,expires_at").eq("visitor_id", id).maybeSingle(),
   ]);
   if (ss.error) throw ss.error;
 
@@ -71,5 +76,6 @@ export async function getVisitor(id: string): Promise<VisitorDetail | null> {
     visitor: visitor as VisitorRow,
     visits: ((visits ?? []) as VisitRow[]).map((v) => ({ ...v, events: events.get(v.id) ?? [], replaySeqs: seqs.get(v.id) ?? [] })),
     chats: sessions.map((s) => ({ id: s.id as string, created_at: s.created_at as string, visit_turns: turns.get(s.id)?.n ?? 0, preview: turns.get(s.id)?.first ?? "" })),
+    memory: (mem.data as MemoryRow | null) ?? null,
   };
 }

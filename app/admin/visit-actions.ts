@@ -4,6 +4,7 @@ import { adminClient } from "@/lib/supabase-server";
 import { complete, AUX_MODEL } from "@/lib/openai";
 import { describeEvent, offset } from "@/lib/track/views";
 import { isUuid } from "@/lib/agent/obs";
+import { forgetVisitor } from "@/lib/track/store";
 import { requireAuth } from "./auth-helper";
 
 const PROMPT = `You read the activity log of one visit to Rithvik Praveen Kumar's portfolio website and write a short, factual briefing for Rithvik.
@@ -41,4 +42,14 @@ export async function explainVisit(visitId: string): Promise<{ story?: string; e
     console.error("[visits] explain failed:", e instanceof Error ? e.message : e);
     return { error: "Could not write the summary right now." };
   }
+}
+
+/** The owner's Forget button on a visitor page: does exactly what the visitor's own "forget me" does (memory row
+ *  deleted, self-given details cleared, memory turned off for that browser). Admin only. */
+export async function forgetVisitorMemory(fd: FormData): Promise<void> {
+  await requireAuth();
+  const id = fd.get("id");
+  if (!isUuid(id)) return;
+  await forgetVisitor(id);
+  revalidatePath(`/admin/visitors/${id}`);
 }
