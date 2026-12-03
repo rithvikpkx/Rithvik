@@ -147,7 +147,7 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
       // (not while a window, the Artboard or a dialog has focus: those own their Esc)
       if (e.key === "Escape" && (keys.current.busy || keys.current.speaking || keys.current.on) && !escElsewhere(e, pop.current?.closest(".agent") ?? null)) {
         e.stopPropagation(); stopSpeaking(); stop(true); setOpen(false);
-        if (keys.current.on) stopLive();
+        if (keys.current.on) { stopLive(); play("stop"); } // the same falling pair as the button
         return;
       }
       if (e.key !== " " || e.metaKey || e.ctrlKey || e.altKey || keys.current.on) return;

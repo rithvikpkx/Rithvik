@@ -45,7 +45,8 @@ function ensure(): AudioContext | null {
       master.gain.value = MASTER;
       master.connect(ctx.destination);
     }
-    if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+    // "suspended" (made before a gesture), or Safari's "interrupted" (a call, another app's audio)
+    if (ctx.state !== "running" && ctx.state !== "closed") void ctx.resume().catch(() => {});
     return ctx;
   } catch {
     return null;
@@ -62,8 +63,9 @@ function shut() {
   ctx = master = noise = null;
 }
 if (typeof window !== "undefined") {
-  addEventListener("pointerdown", arm, true);
-  addEventListener("keydown", arm, true);
+  // a touch only counts as a gesture when it lifts (pointerup / touchend), so a tap's pointerdown alone would leave the
+  // context suspended for good on phones; a mouse counts from pointerdown, a key from keydown
+  for (const t of ["pointerdown", "pointerup", "touchend", "keydown"]) addEventListener(t, arm, true);
   addEventListener("pagehide", shut);
 }
 
