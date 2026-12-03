@@ -3,6 +3,8 @@
 -- evals and bots never get a row (the app never writes one for them).
 -- Additive and idempotent, safe with older code still running: one new table, two nullable/defaulted columns, one
 -- function. No drops, no renames. Service-role only (RLS on, NO policies), like tracking_migration.sql.
+-- One backfill (recap_at, below) so no conversation from before the notice is ever summarized; apply it right before
+-- the merge to main, since conversations production logs between the apply and the deploy have no notice either.
 -- Written by lib/track/recap.ts; read by lib/track/store.ts knownVisitor(); erased by forgetVisitor() and the
 -- owner's Forget button; disclosed on /privacy. Retention: 90 days from the last update (memory_prune(), daily).
 
@@ -20,7 +22,16 @@ create table if not exists public.visitor_memory (
 create index if not exists visitor_memory_expires_idx on public.visitor_memory (expires_at);
 
 -- When a conversation was folded into memory (or judged to have nothing to remember). Null = not yet.
-alter table public.agent_sessions add column if not exists recap_at timestamptz;
+-- Conversations that happened before the memory notice existed are never summarized: the first time the column is
+-- added, every existing session is marked done. Guarded by the column's existence, so a re-run backfills nothing.
+do $$
+begin
+  if not exists (select 1 from information_schema.columns
+                 where table_schema = 'public' and table_name = 'agent_sessions' and column_name = 'recap_at') then
+    alter table public.agent_sessions add column recap_at timestamptz;
+    update public.agent_sessions set recap_at = now();
+  end if;
+end $$;
 create index if not exists agent_sessions_recap_pending_idx on public.agent_sessions (last_at)
   where recap_at is null and visitor_id is not null;
 
