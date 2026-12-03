@@ -107,9 +107,13 @@ test("code: blockedPath refuses env files, keys and anything named secret or cre
     assert.ok(blockedPath(p), p);
     assert.ok(!okPath(p), p);
   }
-  for (const p of ["app.py", "src/env.ts", "docs/keyboard.md", "lib/keys.ts", "environment.yml"]) assert.ok(!blockedPath(p), p);
+  for (const p of ["app.py", "src/env.ts", "docs/keyboard.md", "lib/keys.ts", "environment.yml", "ssh/id_rsa.pub", "npmrc.md"]) assert.ok(!blockedPath(p), p);
+  // keystores, SSH private keys and credential dotfiles; case, trailing slashes and padding change nothing
+  for (const p of ["certs/server.pem/", "a/b.KEY ", "android/release.jks", "cert.p12", "ssh/id_ed25519", ".npmrc", "home/.netrc", "x/.Env "]) assert.ok(blockedPath(p), p);
   assert.ok(okPath("src/pages/Home page.jsx"));
-  for (const p of ["../etc/passwd", "a/../../b", "a?b", "a#L1", "x".repeat(201), ""]) assert.ok(!okPath(p), p);
+  for (const p of ["../etc/passwd", "a/../../b", "a?b", "a#L1", "x".repeat(201), "", "a%2e%2e/b", "a\\..\\b"]) assert.ok(!okPath(p), p);
+  // every segment must be a real name: GitHub could normalise these to a path that was never checked
+  for (const p of ["certs/", "a//b", "./x.py", "a/./b", "a/ x.py", "a/x.py ", " a/x.py"]) assert.ok(!okPath(p), p);
 });
 
 const WALK: CodeWalk = {

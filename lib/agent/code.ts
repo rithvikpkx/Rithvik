@@ -107,15 +107,20 @@ export function langOf(path: string): string {
 }
 
 /** Paths never read or shown even from a public repo, in case a secret was committed by accident: .env files, private
- *  keys (*.pem, *.key), and anything whose path says secret or credential. */
+ *  keys (*.pem, *.key, keystores, SSH keys), package-manager and login credential files, and anything whose path says
+ *  secret or credential. Judged per segment, so a trailing slash or padding can't slip a key past an end anchor. */
 export function blockedPath(path: string): boolean {
   const p = path.toLowerCase();
-  return /secret|credential/.test(p) || p.split("/").some((seg) => seg.startsWith(".env")) || /\.(pem|key)$/.test(p);
+  return /secret|credential/.test(p) || p.split("/").map((seg) => seg.trim()).some((seg) =>
+    seg.startsWith(".env") || /\.(pem|key|p12|pfx|jks|keystore)$/.test(seg)
+    || /^id_(rsa|dsa|ecdsa|ed25519)$/.test(seg) || /^\.(npmrc|pypirc|netrc|pgpass|htpasswd)$/.test(seg));
 }
 
 const NAME = /^[\w.\-]{1,100}$/;
-/** A repo path as read_code accepts it: plain characters only, no "..", never a blocked path. */
-export const okPath = (path: string): boolean => /^[\w.\-/ ]{1,200}$/.test(path) && !path.includes("..") && !blockedPath(path);
+/** A repo path as read_code accepts it: plain characters only, every segment a real name (no empty, "." or ".."
+ *  segment and no padding spaces, so the path GitHub resolves is the path that was checked), never a blocked path. */
+export const okPath = (path: string): boolean => /^[\w.\-/ ]{1,200}$/.test(path)
+  && path.split("/").every((seg) => seg && seg === seg.trim() && seg !== "." && seg !== "..") && !blockedPath(path);
 
 /** Rebuilds a walk that crossed the network (the page trusts no frame): every field re-checked, the link accepted only
  *  as a github.com file page, the lines re-capped, the steps re-validated against them. Null when anything is off. */
