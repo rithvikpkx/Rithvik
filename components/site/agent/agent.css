@@ -206,6 +206,7 @@ html.lite .agent-hl { animation: none; } /* static ring, removed by the timer */
 [data-design="lucid"] .agent { --agent-prompt: "›"; --agent-dot: "●"; --agent-dot-live: "◌"; --agent-glow: 0 0 10px color-mix(in srgb, var(--a-accent) 30%, transparent); }
 [data-design="clay"] .agent { --agent-prompt: ">"; --agent-dot: "●"; --agent-dot-live: "○"; --agent-caret: #B5542F; }
 [data-design="lumen"] .agent { --agent-prompt: "›"; --agent-dot: "●"; --agent-dot-live: "◌"; --agent-caret: #FFFFFF; --agent-glow: 0 0 10px rgba(110, 139, 255, .35); }
+[data-design="nightdunes"] .agent { --agent-prompt: "✦"; --agent-dot: "●"; --agent-dot-live: "○"; --agent-caret: #F1E6CA; --agent-glow: 0 0 10px rgba(241, 230, 202, .22); } /* a four-point star prompt, a full and a new moon */
 
 @media (prefers-reduced-motion: reduce) {
   .agent::before, .agent-panel, .ab-send, .agent-bar, .t-acts, .t-chip, .t-key { transition: none; }
