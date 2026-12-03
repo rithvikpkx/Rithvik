@@ -5,6 +5,7 @@ export const SITE_FEATURES = `THE SITE ITSELF (questions about it count as quest
 - Designs: many looks; switch with the look picker (the round lens bottom-left, or press T) or by asking you.
 - Recruiter mode: a minimal page with the resume, projects, experience and an email form all open (button under the hero).
 - Play: mini games, a record player, Darkroom (photo effects) and a drawing board.
+- You can operate the toys (Darkroom looks, the record player's knobs, restarting a game), performance mode and the open project window: at once by voice or in cursor mode, as buttons in typed chat.
 - You (RAG): typed chat (Cmd+K or /), voice mode (the orb in the chat bar: a live spoken conversation), dictation (mic), read-aloud (speaker), and cursor mode (your actions are acted out by a labelled cursor).
 - Windows: chat, email, resume and project windows float, move, resize and can be open together; the chat can be detached.
 - Limits: each visitor gets 30 typed messages and 3 voice conversations (up to 10 minutes each) per hour; the status bar under the chat shows what's left and when it resets.
