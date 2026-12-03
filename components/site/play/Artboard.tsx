@@ -122,7 +122,7 @@ export default function Artboard({ hidden = false }: { hidden?: boolean }) {
       const done = cur.shown >= built.steps;
       api.updateScene({ elements: [...scene.filter((e) => !isRag(e)), ...mine], captureUpdate: done ? CaptureUpdateAction.IMMEDIATELY : CaptureUpdateAction.EVENTUALLY });
     };
-    return registerSketcher({
+    const off = registerSketcher({
       draw: (d, hooks) => {
         sketch.current?.hooks?.onGone?.(); // a new sketch replaces the last: its narration ends
         const built = buildSketch(d, api.getSceneElements());
@@ -133,6 +133,8 @@ export default function Artboard({ hidden = false }: { hidden?: boolean }) {
       },
       clearSketch: () => dropSketch(api, sketch),
     });
+    // the Play window closed mid-sketch: its narration ends rather than describing boxes nobody can see
+    return () => { off(); sketch.current?.hooks?.onGone?.(); sketch.current = null; };
   }, [api]);
 
   /** The Remove button and menu item: only RAG's sketch goes. */
