@@ -13,6 +13,7 @@ import { EDGE_LABELS, MAX_ARROWS, MAX_BOXES, MAX_LABEL, MAX_SAY, MAX_TITLE, MIN_
 import { clampMeter, cleanNames, xrayReply, type XrayNames } from "./xray.ts";
 import type { Meter } from "./session-meter.ts";
 import { checkSteps, cleanSteps, langOf, okPath, viewEnd, viewWindow, MAX_SAY as MAX_CODE_SAY, MAX_WALK_STEPS, type CodeStep, type CodeWalk } from "./code.ts";
+import { MAX_RESUME_RANGE, RESUME_SHOWN, RESUME_STEPS_HELP, screenResumeWalk, type ResumeStep } from "./resume-walk.ts";
 
 // The window names live with page awareness (context.ts), so the browser's page feed can allow-list them too.
 export { WINDOWS };
@@ -62,7 +63,7 @@ export type ValidCall = { id: string; name: string; args: Record<string, string>
 
 /** Voice-only tools: toolDefs adds their definitions only with { live: true } (the voice route), and screenCalls refuses
  *  them unless ctx.live. A voice-only feature adds its name here and its definition in toolDefs' live list. */
-export const LIVE_ONLY: ReadonlySet<string> = new Set<string>(["set_copilot", "draw_diagram", "show_xray", "show_code"]);
+export const LIVE_ONLY: ReadonlySet<string> = new Set<string>(["set_copilot", "draw_diagram", "show_xray", "show_code", "show_resume"]);
 
 const fn = (name: string, description: string, properties: Record<string, unknown> = {}, required: string[] = []): ToolDef => ({
   type: "function",
@@ -100,6 +101,13 @@ export function toolDefs(a: Allowed, opts: { live?: boolean } = {}): ToolDef[] {
         say: { type: "string", description: `One or two spoken sentences, max ${MAX_CODE_SAY} chars` },
       }, required: ["from", "to", "say"], additionalProperties: false } },
     }, ["repo", "path", "steps"]),
+    fn("show_resume", "Open Rithvik's resume and walk the visitor through it: each step's lines glow in turn while the page speaks that step's `say`. Use it for \"walk me through his resume\", \"what should I notice on the resume?\" or a question about one line or section of it (then one or two steps). Take every line number from the numbered Resume in your instructions, and point each step at one thing: a section heading, a role, a bullet, a project line. `say` is plain spoken words on why those lines matter; never the line read out word for word, and never a line number, phone number, graduation date or GPA.", {
+      steps: { type: "array", minItems: 1, maxItems: MAX_WALK_STEPS, description: "The parts of the resume to point at, in order", items: { type: "object", properties: {
+        from: { type: "integer", minimum: 1, description: "First resume line of the part" },
+        to: { type: "integer", minimum: 1, description: `Last resume line of the part (at most ${MAX_RESUME_RANGE} lines)` },
+        say: { type: "string", description: `One or two spoken sentences, max ${MAX_CODE_SAY} chars` },
+      }, required: ["from", "to", "say"], additionalProperties: false } },
+    }, ["steps"]),
   ] : [];
   return [
     fn("open_project", "Open a project's case sheet on the page.", { slug: enumOf(a.projects.map((p) => p.slug), "Project slug") }, ["slug"]),
@@ -261,6 +269,11 @@ export function validateToolCall(call: ToolCall, a: Allowed, now = new Date()): 
       // the ranges are checked in screenCalls, once the file is fetched; until then the steps ride as the payload
       return { id, name: call.name, args: { repo, path }, payload: steps };
     }
+    case "show_resume": {
+      const steps = cleanSteps(raw.steps, plain);
+      // the lines are checked in screenCalls, against the resume as it stands; until then the steps ride as the payload
+      return steps ? { id, name: call.name, args: {}, payload: steps } : null;
+    }
     case "remember_visitor": {
       const f: Record<string, string> = {};
       for (const k of ["name", "email", "company", "role"]) { const v = plain(raw[k], 120); if (v) f[k] = v; }
@@ -361,6 +374,8 @@ export type ToolCtx = {
   models?: XrayNames | null;
   /** show_code: one file's text and its GitHub page (built from allow-listed names), or why it can't be read. */
   readFile?: (repo: string, path: string) => Promise<{ ok: true; body: string; href: string } | { ok: false; error: string }>;
+  /** show_resume: the current resume's text (redacted at sync), "" when there is none. */
+  resumeText?: () => Promise<string>;
 };
 
 /** Validates a step's calls in order, caps side effects, and runs calendar lookups (`visitorTz` is the server-checked
@@ -375,6 +390,7 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
   let draws = 0;
   for (const c of calls) {
     const v = validateToolCall(c, a, now);
+    if (!v && c.name === "show_resume") { replies.push({ id: c.id, content: RESUME_STEPS_HELP }); continue; }
     if (!v) {
       const why = c.name === "request_meeting" ? meetingError(c.arguments) : "";
       const bad = c.name === "render_artifact" ? artifactError(c.arguments) : "";
@@ -439,6 +455,13 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
       const walk: CodeWalk = { repo, path, lang: langOf(path), ...view, steps, href: file.href };
       kept.push({ ...v, result: `${steps.length} step${steps.length === 1 ? "" : "s"}`, payload: walk });
       replies.push({ id: c.id, content: "Shown. The page narrates each step; say one short intro sentence only." });
+      continue;
+    }
+    if (v.name === "show_resume") {
+      // the steps are checked against the same numbered lines the backend's instructions carry (resumeLines)
+      const r = screenResumeWalk(v.payload as ResumeStep[], ctx.resumeText ? await ctx.resumeText() : "");
+      if (r.ok) kept.push({ ...v, result: `${r.walk.steps.length} step${r.walk.steps.length === 1 ? "" : "s"}`, payload: r.walk });
+      replies.push({ id: c.id, content: r.ok ? RESUME_SHOWN : r.reply });
       continue;
     }
     if (v.name === "remember_visitor") {

@@ -14,6 +14,7 @@ import { calendarPromptContext } from "@/lib/calendar/tools";
 import { getPalettes } from "@/lib/designs/server";
 import { LIVE_BACKEND_MODEL, LIVE_MODEL } from "@/lib/openai";
 import { getResumeText } from "@/lib/resume/sync";
+import { numberResume, resumeLines } from "@/lib/agent/resume-walk";
 import { isOwner } from "@/lib/track/owner";
 import { knownVisitor } from "@/lib/track/store";
 import { catchUpRecap } from "@/lib/track/recap";
@@ -84,7 +85,9 @@ export async function POST(req: Request) {
   const swapped = swap === true ? "\nThe visitor just switched your voice mid-conversation; don't greet them or mention reconnecting, just carry on." : "";
   const visitorId = isOwner(req) ? null : visitorIdFromCookie(req.headers.get("cookie"));
   const [content, palettes, calendar, known, resume, liveId] = await Promise.all([getContent(), getPalettes(), calendarPromptContext(), knownVisitor(visitorId), getResumeText(), liveIdFor(limited.swap, lid)]);
-  const profile = scrubPrivate(renderProfile(content)) + (resume ? `\n\nResume (live, synced from Google Docs; the most current source):\n${scrubPrivate(resume)}` : "");
+  // the resume goes in scrubbed and with numbered lines: show_resume's steps name them, and /api/voice/tool checks each
+  // step against the same lines (resumeLines), so the line that glows is the line the backend read
+  const profile = scrubPrivate(renderProfile(content)) + (resume ? `\n\nResume (live, synced from Google Docs; the most current source; the line numbers are for show_resume only, never say one):\n${numberResume(resumeLines(resume))}` : "");
   // Responses-style function tools; strict off, since several parameters are optional
   const allowed = allowedFor(content, palettes, await songCount());
   // what the visitor is looking at as voice starts (the page feed updates it from then on), allow-listed like /api/chat's

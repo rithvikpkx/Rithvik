@@ -9,6 +9,7 @@ import { LIVE_BACKEND_MODEL, LIVE_MODEL } from "@/lib/openai";
 import { cleanTimeZone } from "@/lib/agent/context";
 import { BUDGET_REFUSAL, LID_BUCKET, SESSION_WINDOW_S, budgetChecks, budgetClass, isLiveId, type BudgetClass } from "@/lib/agent/voice-budget";
 import { getPalettes } from "@/lib/designs/server";
+import { getResumeText } from "@/lib/resume/sync";
 import { isOwner } from "@/lib/track/owner";
 import { forgetVisitor, rememberVisitor } from "@/lib/track/store";
 import { visitorIdFromCookie } from "@/lib/track/schema";
@@ -70,7 +71,7 @@ export async function POST(req: Request) {
 
   const visitorId = isOwner(req) ? null : visitorIdFromCookie(req.headers.get("cookie"));
   const { kept, replies } = await screenCalls([call], allowed, new Date(), cleanTimeZone(body.timeZone),
-    { immediate: true, live: true, ...codeReader(content), ...diagramVocab(content), ...xrayCtx(body.meter), ...(visitorId ? { remember: (f: Record<string, string>) => rememberVisitor(visitorId, f), forget: () => forgetVisitor(visitorId) } : {}) });
+    { immediate: true, live: true, ...codeReader(content), ...diagramVocab(content), ...xrayCtx(body.meter), resumeText: getResumeText, ...(visitorId ? { remember: (f: Record<string, string>) => rememberVisitor(visitorId, f), forget: () => forgetVisitor(visitorId) } : {}) });
   // in voice mode the visitor asked out loud, so screen actions happen at once (a meeting request still waits for a click)
   return Response.json({ call: kept[0] ?? null, reply: replies[0]?.content ?? "Rejected." }, { headers: { "Cache-Control": "no-store" } });
 }
