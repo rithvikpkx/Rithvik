@@ -52,7 +52,7 @@ export async function POST(req: Request) {
       headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         session: {
-          model: "gpt-live-1",
+          model: "gpt-live-1.1",
           instructions: liveInstructions(STYLES[pickStyle(style)], paceOf(clampRate(rate))) + (known ? `\n${known}` : "") + carry,
           audio: { output: { voice: pickVoice(voice) } },
           delegation: { type: "responses", responses: { model: BACKEND, instructions: liveBackendInstructions(profile, calendar, looksPrompt(allowed.looks)) + (known ? `\n\nVisitor:\n${known}` : "") + carry, tools, tool_choice: "auto" } },

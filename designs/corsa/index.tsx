@@ -8,6 +8,7 @@ import { useRef, type CSSProperties, type ReactNode } from "react";
 import type { DesignProps } from "@/lib/designs/types";
 import type { SectionId, Skin } from "@/lib/designs/skin";
 import SiteLayout from "@/components/site/layout/SiteLayout";
+import { PHOTO, VIEW } from "@/components/site/tether/geometry";
 import { REDLINE, MAX_RPM } from "./telemetry";
 import { useCorsaMotion } from "./motion";
 import { XP } from "./experience";
@@ -37,17 +38,16 @@ function ContactFrame({ children }: { children: ReactNode }) {
   );
 }
 
-/** A point on the tach's 240° sweep (0 at lower left, 1 at lower right), around the photo's centre; the open bottom
- *  leaves room for the contact nodes. */
+/** A point on the tach's 240° sweep (0 at lower left, 1 at lower right), around the photo's centre. */
 const at = (u: number, r: number) => {
   const a = ((150 + 240 * u) * Math.PI) / 180;
-  return [200 + r * Math.cos(a), 150 + r * Math.sin(a)] as const;
+  return [PHOTO.cx + r * Math.cos(a), PHOTO.cy + r * Math.sin(a)] as const;
 };
 const arc = (u0: number, u1: number, r: number) => {
   const [x0, y0] = at(u0, r), [x1, y1] = at(u1, r);
   return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${(u1 - u0) * 240 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
 };
-const R = 146; // the bezel just outside the 130-unit photo (the portrait box is 400 x 500, photo centred at 200,150)
+const R = PHOTO.r + 16; // the bezel just outside the photo; the contact cloud orbits over the dial's outer ring
 
 /** The portrait's bezel: a tachometer around the photo, ticks to 9,500 with the redline arc, and a needle riding the
  *  rim with the turntable's revs. */
@@ -58,12 +58,12 @@ function Tach() {
   });
   const nums = Array.from({ length: 10 }, (_, k) => { const [x, y] = at((k * 1000) / MAX_RPM, R + 28); return <text key={k} x={x} y={y} className="co-tn" data-red={k * 1000 >= REDLINE ? "" : undefined}>{k}</text>; });
   return (
-    <svg className="co-tach" viewBox="0 0 400 500" aria-hidden="true" focusable="false">
-      <circle className="co-bezel" cx="200" cy="150" r={R - 4} />
+    <svg className="co-tach" viewBox={`0 0 ${VIEW.w} ${VIEW.h}`} aria-hidden="true" focusable="false">
+      <circle className="co-bezel" cx={PHOTO.cx} cy={PHOTO.cy} r={R - 4} />
       <path className="co-arc" d={arc(0, 1, R + 4)} />
       <path className="co-arc co-arc-red" d={arc(REDLINE / MAX_RPM, 1, R + 6)} />
       {ticks}{nums}
-      <g className="co-needle"><path d={`M${200 + R + 1} 150l18 -6v12z`} /></g>
+      <g className="co-needle"><path d={`M${PHOTO.cx + R + 1} ${PHOTO.cy}l18 -6v12z`} /></g>
     </svg>
   );
 }

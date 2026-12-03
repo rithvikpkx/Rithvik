@@ -18,6 +18,7 @@ import type { Content } from "@/lib/content/types";
 import type { ComposerMeta } from "../SiteProvider";
 import { formatAge, usageLines, type Usage } from "@/lib/agent/status";
 import { buildTranscriptMarkdown, transcriptFilename } from "@/lib/transcript";
+import { feedDelta, flushTurns, liveTurns, type TurnOp, type Who } from "@/lib/voice-turns";
 import { runSlash } from "./slash";
 import { answerStarter } from "./starters";
 import type { Design, Item, NewItem, Turn } from "./types";
@@ -565,38 +566,39 @@ export function useAgent(host: Host) {
   }, [patch]);
 
   // ---- voice mode (GPT-Live): its transcripts land in the log as ordinary question and answer rows ----
-  const liveRow = useRef<{ who: "user" | "agent"; id: number; text: string } | null>(null);
-  const liveQ = useRef("");
+  // Full duplex: the two speakers' deltas interleave, so lib/voice-turns keeps one open row per speaker.
+  const live = useRef(liveTurns());
+  const liveIds = useRef<Partial<Record<Who, number>>>({}); // each speaker's open row in `items`
   const liveTools = useRef<{ name: string; result: string }[]>([]); // actions taken this voice turn, for the log
-  /** Closes the open live row: an answer stops streaming and joins the history as a turn. */
-  const liveTurnEnd = useCallback(() => {
-    const cur = liveRow.current;
-    liveRow.current = null;
-    if (!cur) return;
-    if (cur.who === "user") { liveQ.current = cur.text; return; }
-    patch(cur.id, (i) => (i.kind === "answer" ? { ...i, streaming: false } : i));
-    const q = liveQ.current, a = cur.text, tools = liveTools.current;
-    liveQ.current = ""; liveTools.current = [];
-    setTurns((p) => [...p, { q, a, suggestions: [], at: Date.now() }]);
+  /** Records one finished voice turn: in the history (which seeds a resumed session) and in the server log. */
+  const liveCommit = useCallback((q: string, a: string) => {
+    const tools = liveTools.current;
+    liveTools.current = [];
+    if (a) setTurns((p) => [...p, { q, a, suggestions: [], at: Date.now() }]); // a question with no answer isn't a turn yet
     // into the server log too, so the dashboard and share links include voice turns
     void fetch("/api/voice/log", { method: "POST", headers: { "Content-Type": "application/json", ...adminHeaders() }, body: JSON.stringify({ sessionId: readSession(), user: q, agent: a, tools }) })
       .then((r) => r.json()).then((j: { sessionId?: string }) => { if (j.sessionId && j.sessionId !== readSession()) { writeSession(j.sessionId); setSessionId(j.sessionId); } })
       .catch(() => { /* the log is best-effort */ });
-  }, [patch]);
-  /** Appends live transcript text, opening a new row whenever the speaker changes. */
-  const liveText = useCallback((who: "user" | "agent", delta: string) => {
-    const cur = liveRow.current;
-    if (cur && cur.who === who) {
-      cur.text += delta;
-      const t = cur.text;
-      patch(cur.id, (i) => (i.kind === "user" || i.kind === "answer" ? { ...i, text: t } : i));
-      return;
+  }, []);
+  /** Applies the grouping's changes to the transcript: rows open, grow and close; answers stop streaming; turns log. */
+  const liveApply = useCallback((ops: TurnOp[]) => {
+    const ids = liveIds.current;
+    for (const op of ops) {
+      if (op.t === "open") ids[op.who] = add(op.who === "user" ? { kind: "user", text: op.text } : { kind: "answer", text: op.text, streaming: true });
+      else if (op.t === "text") {
+        const id = ids[op.who], t = op.text;
+        if (id !== undefined) patch(id, (i) => (i.kind === "user" || i.kind === "answer" ? { ...i, text: t } : i));
+      } else if (op.t === "close") {
+        const id = ids[op.who];
+        delete ids[op.who];
+        if (id !== undefined) patch(id, (i) => (i.kind === "answer" ? { ...i, streaming: false } : i));
+      } else liveCommit(op.q, op.a);
     }
-    liveTurnEnd();
-    const text = delta.replace(/^\s+/, "");
-    const id = add(who === "user" ? { kind: "user", text } : { kind: "answer", text, streaming: true });
-    liveRow.current = { who, id, text };
-  }, [add, patch, liveTurnEnd]);
+  }, [add, patch, liveCommit]);
+  /** Ends voice mode's open rows and logs what is left (voice mode stopped). Safe to call more than once. */
+  const liveTurnEnd = useCallback(() => liveApply(flushTurns(live.current)), [liveApply]);
+  /** Appends one live transcript delta to its speaker's row. */
+  const liveText = useCallback((who: Who, delta: string) => liveApply(feedDelta(live.current, who, delta, Date.now())), [liveApply]);
 
   /** Voice mode: one tool call from the live model. The server validates it (the same gate as typed chat); then it
    *  runs here at once and the result text goes back to the model. */

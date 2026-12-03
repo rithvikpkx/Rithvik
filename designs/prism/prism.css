@@ -65,11 +65,8 @@
 :root[data-design="prism"] .pr-about { border-top: 1px solid var(--pr-line); }
 :root[data-design="prism"] .pr-about::before { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 1px; background: var(--pr-spec); opacity: .55; }
 :root[data-design="prism"] .pr .pt::before { content: ""; position: absolute; left: var(--pt-x); top: var(--pt-y); width: var(--pt-w); aspect-ratio: 1; border-radius: 50%; background: var(--pr-ring); transform: scale(1.055); transition: rotate 1.4s var(--ease-in-out); }
-:root[data-design="prism"] .pr .pt-node { box-shadow: 0 10px 24px -14px rgba(22, 24, 44, .45); }
-:root[data-design="prism"] .pr .pt-node::after { background: var(--pr-ink); color: #FFFFFF; border-radius: 999px; padding: 5px 10px; font: 500 11px/1.2 var(--pr-mono); letter-spacing: .04em; }
 @media (hover: hover) and (pointer: fine) {
   :root[data-design="prism"] .pr .pt:hover::before { rotate: 180deg; }
-  :root[data-design="prism"] .pr .pt-node:hover { background: var(--pr-ink); color: #FFFFFF; border-color: var(--pr-ink); }
 }
 
 /* ───────── numbers ───────── */
