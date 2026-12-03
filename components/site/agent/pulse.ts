@@ -16,10 +16,9 @@ import { liveActive, liveSaid, type Phase } from "./live";
 const CSS_LOOKS = new Set(["classic"]);
 
 const LIVING_KEY = "rithvik-living";
-/** The rollout switch. false: only a browser that opted in sees the living site (`?living=1` once, kept as
- *  localStorage["rithvik-living"] = "1"; `?living=0` opts back out). Change this one line to true to turn it on for
- *  everyone. */
-const LIVING_FOR_ALL = false;
+/** The rollout switch. true: on for everyone (Rithvik's call, Dec 3); a browser can still opt out with `?living=0`
+ *  (kept as localStorage["rithvik-living"] = "0"; `?living=1` opts back in). false would make it opt-in only. */
+const LIVING_FOR_ALL = true;
 let living: boolean | undefined;
 
 /** True when the living site is switched on for this browser. Decided once per page load. */
