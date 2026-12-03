@@ -27,7 +27,7 @@ export const MIN_SPECIFIC = 0.5;
 
 const ID = /^[a-z0-9_-]{1,24}$/;
 /** The shape of a subject when the caller has no list to check against (the page re-parsing a server-built spec). */
-const SUBJECT = /^(?:(?:project|experience)-[a-z0-9-]{1,80}|site|rag)$/;
+const SUBJECT = /^(?:(?:project|experience)-[a-z0-9-]{1,80}|repo-[a-z0-9._-]{1,100}|site|rag)$/;
 
 /** `sub` is a second line under the label: only server-authored diagrams (X-ray's numbers) carry one. */
 export type DiagramNode = { id: string; label: string; kind?: NodeKind; say?: string; sub?: string };
@@ -64,7 +64,7 @@ export function parseDiagram(input: unknown, subjects?: readonly string[]): Pars
   if (typeof raw === "string") { try { raw = JSON.parse(raw); } catch { return fail("Arguments must be a JSON object."); } }
   if (!isObj(raw)) return fail("Arguments must be an object with subject, title, nodes and edges.");
   const subject = typeof raw.subject === "string" ? raw.subject.trim().toLowerCase() : "";
-  if (subjects ? !subjects.includes(subject) : !SUBJECT.test(subject)) return fail("subject must be one of the listed subjects: one of Rithvik's projects or roles, site, or rag.");
+  if (subjects ? !subjects.includes(subject) : !SUBJECT.test(subject)) return fail("subject must be one of the listed subjects: one of Rithvik's projects, roles or public GitHub repos, site, or rag.");
   const title = cutWords(plainText(raw.title, 200), MAX_TITLE);
   if (!title) return fail("title is required (a few words).");
   if (!DRAWN.test(title)) return fail("The title may use only letters, digits and simple punctuation.");

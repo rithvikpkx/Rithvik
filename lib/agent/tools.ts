@@ -14,6 +14,7 @@ import { clampMeter, cleanNames, xrayReply, type XrayNames } from "./xray.ts";
 import type { Meter } from "./session-meter.ts";
 import { checkSteps, cleanSteps, langOf, okPath, viewEnd, viewWindow, MAX_SAY as MAX_CODE_SAY, MAX_WALK_STEPS, type CodeStep, type CodeWalk } from "./code.ts";
 import { MAX_RESUME_RANGE, RESUME_SHOWN, RESUME_STEPS_HELP, screenResumeWalk, type ResumeStep } from "./resume-walk.ts";
+import { findRepo, type RepoEntry } from "./repos.ts";
 
 // The window names live with page awareness (context.ts), so the browser's page feed can allow-list them too.
 export { WINDOWS };
@@ -53,9 +54,9 @@ export type Allowed = {
   games: { id: string; name: string }[];
   looks: { id: string; name: string }[]; // design ids + palette slugs
   places: { key: string; city: string; tz: string }[];
-  repos?: string[]; // GitHub repos linked from project pages (read_code)
+  repos?: RepoEntry[]; // his public GitHub repos (read_code, show_code), each featured on the site or GitHub-only
   songs?: number; // records in the Play deck's crate (operate records track)
-  subjects?: string[]; // what the whiteboard may sketch (draw_diagram): project-<slug>, experience-<slug>, site, rag
+  subjects?: string[]; // what the whiteboard may sketch (draw_diagram): project-<slug>, experience-<slug>, repo-<name>, site, rag
 };
 
 /** `artifact` is set only for render_artifact: the rebuilt spec the route sends as an `artifact` frame (no tool row).
@@ -73,6 +74,10 @@ const fn = (name: string, description: string, properties: Record<string, unknow
   function: { name, description, parameters: { type: "object", properties, required, additionalProperties: false } },
 });
 const enumOf = (values: string[], description: string) => ({ type: "string", enum: values, description });
+/** The repo argument of read_code and show_code: the allowed names, or a plain string when there are none. */
+const repoArg = (a: Allowed) => a.repos?.length
+  ? enumOf(a.repos.map((r) => r.name), "One of his public GitHub repos; your instructions say which are featured on the site and which are only on GitHub")
+  : { type: "string", description: "Repository" };
 
 /** Function definitions for this turn. Enums carry the valid names so the model rarely guesses. `live` (voice mode's
  *  backend only, never /api/chat) adds the voice-only tools in LIVE_ONLY. */
@@ -81,7 +86,7 @@ export function toolDefs(a: Allowed, opts: { live?: boolean } = {}): ToolDef[] {
   const live: ToolDef[] = opts.live ? [
     // voice-only definitions go here (each name also in LIVE_ONLY)
     fn("set_copilot", "Turn your occasional unprompted remarks (co-pilot offers, like explaining what the visitor highlighted) off when the visitor says stop commenting or similar, or back on when they ask.", { state: enumOf(["on", "off"], "on or off") }, ["state"]),
-    fn("draw_diagram", "Sketch how one of Rithvik's projects or roles, this site (site) or you yourself (rag) fit together, on the Play window's whiteboard: boxes appear one by one as each box's say line is spoken. Only for those subjects, never anything else (another company's system, a flowchart for the visitor, a picture). Label boxes only with parts named in the Profile or in code you read with read_code; generic words like client, server, database or API are fine, but at least half the boxes must name something specific to the subject. You give a labelled graph only; the page lays it out and draws it.", {
+    fn("draw_diagram", "Sketch how one of Rithvik's projects or roles, one of his public GitHub repos that isn't on the site (repo-<name>), this site (site) or you yourself (rag) fit together, on the Play window's whiteboard: boxes appear one by one as each box's say line is spoken. Only for those subjects, never anything else (another company's system, a flowchart for the visitor, a picture). Label boxes only with parts named in the Profile or in code you read with read_code; generic words like client, server, database or API are fine, but at least half the boxes must name something specific to the subject. You give a labelled graph only; the page lays it out and draws it.", {
       subject: enumOf(a.subjects ?? [], "What to sketch"),
       title: { type: "string", description: `Max ${MAX_TITLE} chars` },
       nodes: { type: "array", minItems: MIN_BOXES, maxItems: MAX_BOXES, items: { type: "object", properties: {
@@ -96,7 +101,7 @@ export function toolDefs(a: Allowed, opts: { live?: boolean } = {}): ToolDef[] {
     }, ["subject", "title", "nodes", "edges"]),
     fn("show_xray", "X-ray: show how you (RAG) work. Draws your own pipeline on the whiteboard (a card on phones) with this conversation's live numbers: time live, tool calls, typical reply gap, estimated cost, and the models' names. Use it for \"how do you work?\", \"what powers you?\" or \"what model are you?\". You supply nothing: the page measures, the server writes the result.", {}),
     fn("show_code", "Open a code window on one file from Rithvik's GitHub and walk the visitor through it: each step's lines glow in turn while the page speaks that step's `say`. Use it when they ask how something works in the code or to see the code. Read the file with read_code first and take every line number from that reading. `say` is plain spoken words about what those lines do; never code, symbols or line numbers read aloud.", {
-      repo: a.repos?.length ? enumOf(a.repos, "Repository (from his project pages)") : { type: "string", description: "Repository" },
+      repo: repoArg(a),
       path: { type: "string", description: "File path inside the repo" },
       steps: { type: "array", minItems: 1, maxItems: MAX_WALK_STEPS, description: "The ranges to walk through, in order", items: { type: "object", properties: {
         from: { type: "integer", minimum: 1, description: "First line of the range" },
@@ -122,8 +127,8 @@ export function toolDefs(a: Allowed, opts: { live?: boolean } = {}): ToolDef[] {
       subject: { type: "string", description: "Short subject line" },
       body: { type: "string", description: "Draft message body, written as the visitor" },
     }, ["subject", "body"]),
-    fn("read_code", `Read Rithvik's public GitHub code to answer how a project works: its architecture, stack, structure or a specific function. With a repo and no path you get its README and file list; with a path, that file. With no repo, a list of his public repos. Read the README first, then at most one or two files that matter. Cite what you read ("in BoilerFrame's app.py…"); never invent code.`, {
-      ...(a.repos?.length ? { repo: enumOf(a.repos, "Repository (from his project pages)") } : {}),
+    fn("read_code", `Read Rithvik's public GitHub code to answer how one of his projects or public repos works: its architecture, stack, structure or a specific function. With a repo and no path you get its README and file list; with a path, that file. With no repo, a list of his public repos and where each lives. Read the README first, then at most one or two files that matter. Cite what you read ("in BoilerFrame's app.py…"); never invent code. A repo that is only on his GitHub is not one of the site's projects: say so when you talk about it, and never present it as a featured project.`, {
+      ...(a.repos?.length ? { repo: repoArg(a) } : {}),
       path: { type: "string", description: "A file path inside the repo, from its file list (optional)" },
       start: { type: "integer", minimum: 1, description: "First line to read, for the next part of a long file (optional)" },
     }),
@@ -259,18 +264,20 @@ export function validateToolCall(call: ToolCall, a: Allowed, now = new Date()): 
       return ok ? { id, name: call.name, args: { id: v } } : null;
     }
     case "read_code": {
-      const repo = typeof raw.repo === "string" ? raw.repo.trim() : "";
+      const named = typeof raw.repo === "string" ? raw.repo.trim() : "";
       const path = typeof raw.path === "string" ? raw.path.trim().replace(/^\/+/, "") : "";
-      if (repo && !a.repos?.includes(repo)) return null;
+      // only his allowed repos, by their own spelling (GitHub names are case-insensitive per owner)
+      const repo = named ? findRepo(a.repos, named)?.name : "";
+      if (repo === undefined) return null;
       if (path && (!repo || !okPath(path))) return null;
       const start = path && Number.isInteger(raw.start) && (raw.start as number) > 1 ? Math.min(raw.start as number, 1_000_000) : 0; // 0 = from the top
       return { id, name: call.name, args: { ...(repo ? { repo } : {}), ...(path ? { path } : {}), ...(start ? { start: String(start) } : {}) } };
     }
     case "show_code": {
-      const repo = typeof raw.repo === "string" ? raw.repo.trim() : "";
+      const repo = typeof raw.repo === "string" ? findRepo(a.repos, raw.repo.trim())?.name : undefined;
       const path = typeof raw.path === "string" ? raw.path.trim().replace(/^\/+/, "") : "";
       const steps = cleanSteps(raw.steps, plain);
-      if (!repo || !a.repos?.includes(repo) || !okPath(path) || !steps) return null;
+      if (!repo || !okPath(path) || !steps) return null;
       // the ranges are checked in screenCalls, once the file is fetched; until then the steps ride as the payload
       return { id, name: call.name, args: { repo, path }, payload: steps };
     }
