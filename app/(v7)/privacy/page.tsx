@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { pageMeta } from "@/lib/seo";
 import "@/components/agent-log/log.css";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
   title: "Privacy",
   description: "What rithvik.ai collects about visitors, why, for how long, and how to ask for deletion.",
-  alternates: { canonical: "/privacy" },
-};
+  path: "/privacy",
+});
 
 /** /privacy: the plain-language notice for visitor tracking, session recordings and the chat agent (linked from the site footer). */
 export default function Privacy() {
