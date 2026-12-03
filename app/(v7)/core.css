@@ -57,8 +57,8 @@ html.lite *, html.lite *::before, html.lite *::after { animation-duration: 0ms !
 /* The living site (components/site/agent/pulse.ts, behind its rollout gate): while RAG speaks in voice mode, <html>
    carries --rag-out (its voice, 0..1), --rag-mood (-1 thinking .. 1 excited) and data-rag-mood ("excited" |
    "thinking"). Shader looks hear the voice through u_voice instead; a look styled from CSS (listed in pulse.ts
-   CSS_LOOKS, today Classic) builds on these hooks: --rag-gain scales a glow with the mood, --rag-ease is how quickly
-   it follows. Calm zeroes all of it. */
+   CSS_LOOKS, today Classic) builds on these hooks, scoped to [data-rag-live] (set exactly while they are): --rag-gain
+   scales a glow with the mood, --rag-ease is how quickly it follows. Calm zeroes all of it. */
 :root { --rag-out: 0; --rag-mood: 0; --rag-gain: 1; --rag-ease: 160ms; }
 :root[data-rag-mood="excited"] { --rag-gain: 1.25; --rag-ease: 110ms; }
 :root[data-rag-mood="thinking"] { --rag-gain: .7; --rag-ease: 420ms; }

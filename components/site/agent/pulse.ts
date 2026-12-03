@@ -6,7 +6,8 @@ import { liveSaid, type Phase } from "./live";
  *  words, lib/agent/mood) tints how. This module is the DOM half. Voice.tsx's frame loop calls pulseTick() every frame
  *  of voice mode; it smooths the level, limits how fast anything may change (no strobes), and hands the result to
  *  - shader looks, as the built-in `u_voice` uniform (lib/shader/runtime setVoice; Corsa polls voiceLevel()), and
- *  - looks styled from CSS (CSS_LOOKS), as `--rag-out` (0..1) and `--rag-mood` (-1 thinking .. 1 excited) on <html>;
+ *  - looks styled from CSS (CSS_LOOKS), as `--rag-out` (0..1) and `--rag-mood` (-1 thinking .. 1 excited) on <html>,
+ *    with `data-rag-live` on <html> exactly while they are set, so such a look adds nothing to the page otherwise;
  *  `data-rag-mood` ("excited" | "thinking") is set on <html> for every look. Nothing moves in performance mode or under
  *  reduced motion. Only the output level and RAG's own transcript are read; nothing is stored or sent. */
 
@@ -62,15 +63,17 @@ function show(v: Four, mood: MoodLabel, now: number) {
   const out = (Math.round(v[0] * 50) / 50).toFixed(2), m = (Math.round((v[1] - v[2]) * 20) / 20).toFixed(2);
   if (out === "0.00" && m === "0.00") { clearCss(); return; } // rest is the stylesheet's default, never held back
   if ((out === cssOut && m === cssMood) || now - cssAt < CSS_MIN_MS) return;
+  if (!cssOut) html.dataset.ragLive = ""; // first write since rest: the look's voice styling switches on
   cssOut = out; cssMood = m; cssAt = now;
   html.style.setProperty("--rag-out", out);
   html.style.setProperty("--rag-mood", m);
 }
 
-/** Removes the CSS hooks (the stylesheet's zero defaults take over). */
+/** Removes the CSS hooks and their marker (the stylesheet's zero defaults take over). */
 function clearCss() {
   if (!cssOut) return;
   cssOut = cssMood = "";
+  delete document.documentElement.dataset.ragLive;
   document.documentElement.style.removeProperty("--rag-out");
   document.documentElement.style.removeProperty("--rag-mood");
 }
