@@ -44,9 +44,11 @@ async function pointAt(f: string | undefined, alive: () => boolean) {
 }
 
 /** Writes the design cookie back to `look` as the page goes away mid-demo: a reload must not keep the demo's look,
- *  and the switcher's own persist runs inside an async switch that a closing page never finishes. */
-function keepLook(look: string): () => void {
+ *  and the switcher's own persist runs inside an async switch that a closing page never finishes. Not once `mine`
+ *  says the visitor picked another look meanwhile: that pick is already saved, and theirs to keep. */
+function keepLook(look: string, mine: () => boolean): () => void {
   const onHide = () => {
+    if (mine()) return;
     document.cookie = `${DESIGN_KEY}=${look}; path=/; max-age=31536000; samesite=lax`;
     try { localStorage.setItem(DESIGN_KEY, look); } catch { /* the cookie is what the server reads */ }
   };
@@ -65,7 +67,9 @@ export function tourDemos(host: DemoHost, look: { id: string; name: string } | n
     if (d === "look") {
       const lk = host.looks?.();
       if (!lk || !look || lk.current === look.id || !lk.offered.some((o) => o.id === look.id) || !lookAllowed()) return false;
-      const from = lk.current, unhide = keepLook(from);
+      const from = lk.current;
+      // the look on screen is neither the demo's nor the one it replaced: the visitor picked it
+      const unhide = keepLook(from, () => { const c = host.looks?.()?.current; return !!c && c !== look.id && c !== from; });
       // restored only while the demo's look still shows: a look the visitor picked meanwhile is theirs to keep
       pending.set(d, async () => { unhide(); const now = host.looks?.(); if (now?.current === look.id) now.set(from); });
       lk.set(look.id);
@@ -73,10 +77,12 @@ export function tourDemos(host: DemoHost, look: { id: string; name: string } | n
     }
     // the visitor's own Play window (a drawing, their photo, a game) is never taken over
     if (registered("darkroom") || document.querySelector('[data-win="play"]')) return false;
-    const going = operate("darkroom", "preset", { name: TOUR_PRESET }, host);
+    let win: Element | null = null; // the Play window the demo opened, once it has
+    const going = operate("darkroom", "preset", { name: TOUR_PRESET }, host).then((r) => { win = document.querySelector('[data-win="play"]'); return r; });
     pending.set(d, async () => {
       await going; // a Darkroom still opening must not stay open after its undo
-      if (!registered("darkroom")) return; // the visitor moved the window on to another toy: theirs now
+      // the visitor closed the demo's window and opened Play again, or moved it on to another toy: theirs now
+      if (!win || document.querySelector('[data-win="play"]') !== win || !registered("darkroom")) return;
       // "on your photo" is stackLine's wording (lib/agent/controls.ts) once the visitor loaded their own picture
       if ((await operate("darkroom", "state", {}, host)).includes("on your photo")) return;
       host.closeLayer("play");
