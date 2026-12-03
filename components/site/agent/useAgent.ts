@@ -390,15 +390,19 @@ export function useAgent(host: Host) {
         return;
       }
       case "open_resume": act("resume", "Open resume", host.openResume); return;
-      case "open_recruiter_mode":
-        // always a button, in voice and cursor mode too: leaving the page is the visitor's call, never the model's
-        if (location.pathname !== "/recruiter") offer("recruiter", "Open recruiter mode", () => {
-          // mid-conversation by voice: let it finish the sentence, and have the next page resume the session
+      case "open_recruiter_mode": {
+        if (location.pathname === "/recruiter") return;
+        /** Leaves for recruiter mode; mid-conversation by voice it lets RAG finish the sentence and the next page resumes. */
+        const go = () => {
           if (!liveActive()) { toRecruiter(); return; }
           try { sessionStorage.setItem(RESUME_KEY, "1"); } catch { /* voice won't resume */ }
           void liveQuiet().then(toRecruiter);
-        });
+        };
+        // by voice RAG asked out loud and the visitor said yes, so it switches over (no button); typed chat and cursor
+        // mode keep the button, since leaving the page there is the visitor's click
+        if (now && liveActive()) go(); else offer("recruiter", "Open recruiter mode", go);
         return;
+      }
       case "operate": { // a toy, the open project or performance mode, through the toy bus (components/site/play/bus.ts)
         const label = operateLabel(a);
         if (!label) return now ? "Rejected: the page can't do that." : undefined; // never let the server's "done" stand

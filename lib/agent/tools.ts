@@ -37,6 +37,9 @@ const MAX_CALENDAR = 4;
 const SIDE_EFFECTS = new Set(["open_project", "show_section", "open_resume", "start_game", "switch_design", "draft_email", "request_meeting", "open_recruiter_mode", "operate", "start_tour"]);
 /** Never run without a click, even in voice or cursor mode: sending something, or leaving the page. */
 const ALWAYS_A_BUTTON = new Set(["request_meeting", "open_recruiter_mode"]);
+/** Waits for a click in this context. By voice, recruiter mode is the exception (Rithvik's call, Dec 3): RAG asks out
+ *  loud first, and the visitor's spoken yes is the go-ahead, so the page switches over without a button. */
+const needsButton = (name: string, ctx: ToolCtx) => ALWAYS_A_BUTTON.has(name) && !(name === "open_recruiter_mode" && ctx.live);
 /** arrange_window opening or closing a window is a side effect (a button outside voice/cursor mode, counted against the
  *  per-step cap); moving, resizing or raising one is layout and applies at once. */
 const isWindowToggle = (v: { name: string; args: Record<string, string> }) => v.name === "arrange_window" && (v.args.action === "open" || v.args.action === "close");
@@ -482,8 +485,10 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
     if ((SIDE_EFFECTS.has(v.name) || toggle) && ++effects > MAX_SIDE_EFFECTS) { replies.push({ id: c.id, content: "Rejected: too many actions this step." }); continue; }
     kept.push(v);
     // say what really happened: moving windows always applies at once; other screen actions (opening or closing a
-    // window too) do in voice/cursor mode; a meeting request and recruiter mode always wait for the visitor's click
-    const acted = (v.name === "arrange_window" && !toggle) || (ctx.immediate && !ALWAYS_A_BUTTON.has(v.name) && !(v.name === "operate" && needsClick(v.args)));
+    // window too) do in voice/cursor mode; a meeting request always waits for the visitor's click, and recruiter mode does
+    // except by voice
+    const acted = (v.name === "arrange_window" && !toggle) || (ctx.immediate && !needsButton(v.name, ctx) && !(v.name === "operate" && needsClick(v.args)));
+    if (v.name === "open_recruiter_mode" && acted) { replies.push({ id: c.id, content: "Switching to recruiter mode now. Say one short line like \"Switching you over now\"; the conversation carries on there." }); continue; }
     if (v.name === "start_tour" && acted) { replies.push({ id: c.id, content: TOUR_STARTED }); continue; }
     if (v.name === "tour_control") { replies.push({ id: c.id, content: "Sent to the tour on the visitor's screen; say so in a few words." }); continue; }
     const button = v.name === "open_recruiter_mode"

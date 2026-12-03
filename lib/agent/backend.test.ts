@@ -28,11 +28,15 @@ test("tools: arrange_window open/close are capped side effects and buttons; move
   assert.match(voice.replies[0].content, /Done/);
 });
 
-test("tools: recruiter mode is a button even in voice/cursor mode", async () => {
+test("tools: recruiter mode is a button in typed chat and cursor mode, and switches at once by voice", async () => {
   for (const ctx of [{}, { immediate: true }]) {
     const r = await screenCalls([call("open_recruiter_mode", {}, "r")], A, new Date(), undefined, ctx);
     assert.match(r.replies[0].content, /Open recruiter mode" button.*has not opened/);
   }
+  const v = await screenCalls([call("open_recruiter_mode", {}, "r")], A, new Date(), undefined, { immediate: true, live: true });
+  assert.match(v.replies[0].content, /Switching to recruiter mode now/);
+  const m = await screenCalls([call("request_meeting", { name: "A", email: "a@b.co", times: "Mon 3pm" }, "m")], A, new Date(), undefined, { immediate: true, live: true });
+  assert.doesNotMatch(m.replies[0]?.content ?? "", /Done: it happened/); // a meeting request still waits for a click
 });
 
 test("tools: valid names pass, normalised to the canonical value", () => {
