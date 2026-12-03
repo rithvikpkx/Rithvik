@@ -23,6 +23,12 @@ const headers = (raw = false): HeadersInit => ({
   ...(process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}),
 });
 const get = (url: string, raw = false) => fetch(url, { headers: headers(raw), next: { revalidate: 3600 }, signal: AbortSignal.timeout(8000) });
+/** A repo's own metadata, the one visibility gate before any of its files is fetched. With GITHUB_TOKEN set (which may
+ *  see private repos) it is never served from cache, so a repo made private is refused at once; without one GitHub
+ *  itself hides private repos, so the cached get() is enough. */
+const getMeta = (url: string) => process.env.GITHUB_TOKEN
+  ? fetch(url, { headers: headers(), cache: "no-store", signal: AbortSignal.timeout(8000) })
+  : get(url);
 
 let listed: { user: string; at: number; repos: GhRepo[] } | null = null;
 let listFailedAt = 0;
@@ -68,9 +74,10 @@ export function publicRepos(user: string, waitMs = 2000): Promise<GhRepo[] | nul
 type RepoMeta = { default_branch: string; description: string | null; language: string | null };
 
 /** A repo's metadata when it is public and `user`'s, else a sentence for the model. A repo made private after it was
- *  listed (within the hour's cache), or moved to another owner (GitHub follows with a redirect), is refused here. */
+ *  listed (fresh metadata when a token is set), or moved to another owner (GitHub follows with a redirect), is refused
+ *  here. */
 async function publicMeta(user: string, repo: string): Promise<RepoMeta | string> {
-  const r = await get(`${API}/repos/${user}/${encodeURIComponent(repo)}`);
+  const r = await getMeta(`${API}/repos/${user}/${encodeURIComponent(repo)}`);
   if (!r.ok) return `Repo ${repo} not reachable (${r.status}).`;
   const m: unknown = await r.json();
   return isPublicRepo(m, user) ? (m as RepoMeta) : `${repo} is not one of his public repos, so it can't be read.`;
@@ -95,8 +102,10 @@ export async function readFile(user: string, repo: string, path: string): Promis
   try {
     const where = path.split("/").map(encodeURIComponent).join("/");
     // the JSON form, not raw: it states the type, the real path (a symlink resolves to its target) and the byte size
-    const [meta, r] = await Promise.all([publicMeta(user, repo), get(`${API}/repos/${user}/${encodeURIComponent(repo)}/contents/${where}`)]);
+    // the visibility check first, never in parallel: with a token, a private repo's file is not even fetched
+    const meta = await publicMeta(user, repo);
     if (typeof meta === "string") return { ok: false, error: meta, summary: "repo unavailable" };
+    const r = await get(`${API}/repos/${user}/${encodeURIComponent(repo)}/contents/${where}`);
     if (!r.ok) return { ok: false, error: `No file ${path} in ${repo} (${r.status}).`, summary: "file not found" };
     const f = fileText(await r.json(), path, MAX_BYTES);
     if (!f.ok) return { ok: false, error: `${path} ${WHY[f.why]}.`, summary: f.why === "elsewhere" ? "not shown" : f.why };
