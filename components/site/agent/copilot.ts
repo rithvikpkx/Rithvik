@@ -45,11 +45,13 @@ export function useCopilot(): boolean {
  *  same rule as the chat's own "explain this" selection). */
 function pageSelection(): string {
   const s = document.getSelection();
-  const node = s?.anchorNode instanceof Element ? s.anchorNode : s?.anchorNode?.parentElement;
+  const el = (n: Node | null | undefined) => (n instanceof Element ? n : n?.parentElement);
   const text = s?.toString().trim() ?? "";
+  // both ends: a drag that starts on the page and ends in the chat still carries chat text
+  const ignored = [el(s?.anchorNode), el(s?.focusNode)].some((n) => n?.closest(IGNORE_SELECTOR));
   // Chrome and Safari report a focused field's selection here too: a field is not page text
   const active = document.activeElement;
-  if (!text || node?.closest(IGNORE_SELECTOR) || (active && (isTyping(active) || active.closest(IGNORE_SELECTOR)))) return "";
+  if (!text || ignored || (active && (isTyping(active) || active.closest(IGNORE_SELECTOR)))) return "";
   return text;
 }
 
@@ -71,13 +73,19 @@ export function startCopilot(content: () => Content): () => void {
     st.count++; st.lastAt = Date.now(); st.done.push(r.subject);
   };
 
-  const offLive = onLive((e) => { if (e.t === "in" && e.text.trim()) st.lastSpeechAt = Date.now(); });
+  const offLive = onLive((e) => {
+    if (e.t === "in" && e.text.trim()) st.lastSpeechAt = Date.now();
+    // the warm-up counts from the session being up, not from the click that started connecting (a voice swap keeps it)
+    else if (e.t === "ready" && !e.swap && st.count === 0) st.startedAt = Date.now();
+  });
   const seen = () => { activeAt = Date.now(); };
 
-  // Dwell: one project or role at the viewport centre for DWELL_MS, in a visible tab the visitor is using.
+  // Dwell: one project or role at the viewport centre for DWELL_MS, in a visible tab the visitor is using, with no
+  // window open over the page (the case sheet and the resume are windows: what is read then is the window, not the
+  // landmark behind it).
   const iv = setInterval(() => {
     const now = Date.now();
-    const id = document.visibilityState === "visible" && !document.querySelector(".sheet") ? collectContext({}).section ?? "" : "";
+    const id = document.visibilityState === "visible" && !document.querySelector(".win, .sheet") ? collectContext({}).section ?? "" : "";
     if (!/^(project|experience)-/.test(id)) { dwell = { id: "", since: now }; return; }
     if (id !== dwell.id) { dwell = { id, since: now }; return; }
     if (now - dwell.since >= DWELL_MS && now - activeAt <= ACTIVE_MS) deliver({ t: "dwell", target: id });
