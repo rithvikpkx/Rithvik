@@ -6,6 +6,7 @@ import { setSpeaker, setVoicePrefs, speak, stopSpeaking, useSpeaker } from "./sp
 import { RESUME_KEY, liveLevels, livePhase, startLive, stopLive, unmuteLive, useLive, type LiveHandlers, type Phase } from "./live";
 import { useVoice } from "./useVoice";
 import { escElsewhere } from "./keys";
+import { VOICE_START } from "./voiceHint";
 import "./voice.css";
 
 const STYLE_NAMES: Record<StyleId, string> = { natural: "Natural", upbeat: "Upbeat", calm: "Calm" };
@@ -86,6 +87,8 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
     try { resume = sessionStorage.getItem(RESUME_KEY) === "1"; sessionStorage.removeItem(RESUME_KEY); } catch { /* no carry-over */ }
     if (resume) beginRef.current();
   }, []);
+  // The dock's voice invite starts voice mode too: its click dispatches this synchronously, so the gesture carries over.
+  useEffect(() => { const go = () => beginRef.current(); window.addEventListener(VOICE_START, go); return () => window.removeEventListener(VOICE_START, go); }, []);
 
   // Space-hold in the empty prompt; Esc ends voice mode / silences speech / cancels recording before the dock's own Esc.
   useEffect(() => {
