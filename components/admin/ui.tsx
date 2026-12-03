@@ -89,15 +89,14 @@ export function ago(iso: string, now: number): string {
   return new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
-const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** "Today" / "Yesterday" / "Nov 7" for grouping a list by UTC day. */
-export function dayLabel(iso: string, now: number): string {
-  const d = Math.floor(Date.parse(iso) / 86_400_000), today = Math.floor(now / 86_400_000);
-  if (d === today) return "Today";
-  if (d === today - 1) return "Yesterday";
-  const t = new Date(d * 86_400_000);
-  return `${MON[t.getUTCMonth()]} ${t.getUTCDate()}`;
+/** "seen 3m ago", but "seen just now" and "seen Nov 3": ago() already says "now" or a date for those. */
+export function seen(iso: string, now: number): string {
+  const a = ago(iso, now);
+  return a === "now" ? "seen just now" : /^\d/.test(a) ? `seen ${a} ago` : `seen ${a}`;
 }
+
+// grouping by the owner's day (America/Indiana/Indianapolis), not UTC's; pure, so it lives with the tested helpers
+export { dayLabel } from "@/lib/analytics/shape";
 
 /** "2026-11-09 14:03 UTC". */
 export const stamp = (iso: string) => `${iso.slice(0, 16).replace("T", " ")} utc`;

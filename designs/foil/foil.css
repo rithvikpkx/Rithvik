@@ -83,7 +83,7 @@
 @media (hover: none), (pointer: coarse) { :root[data-design="foil"] .fo-hint-f { display: none; } :root[data-design="foil"] .fo-hint-c { display: inline; } }
 
 /* ───────── sections ───────── */
-:root[data-design="foil"] .fo-sec { position: relative; max-width: var(--fo-max); margin: 0 auto; padding: clamp(96px, 12vw, 168px) var(--fo-gut) 0; box-sizing: content-box; }
+:root[data-design="foil"] .fo-sec { position: relative; max-width: var(--fo-max); margin: 0 auto; padding: clamp(96px, 12vw, 168px) var(--fo-gut) 0; box-sizing: content-box; scroll-margin-top: calc(var(--ly-head-h) + 24px - clamp(96px, 12vw, 168px)); } /* heading under the header on an anchor jump, not below the whole top padding (see layout.css .ly-sec) */
 :root[data-design="foil"] .fo-h2 { margin: 20px 0 0; font: 400 clamp(32px, 3.8vw, 52px)/1.06 var(--fo-d); letter-spacing: -.035em; text-wrap: balance; }
 :root[data-design="foil"] .fo-sub { margin: 18px 0 0; max-width: 34em; font-size: 17px; line-height: 1.6; color: var(--fo-mut); }
 :root[data-design="foil"] .fo-c { margin-left: auto; margin-right: auto; text-align: center; justify-content: center; }

@@ -28,7 +28,7 @@ type Props = {
 export default function SiteLayout({ content: c, skin, rootRef, hero, portraitBackdrop, children }: Props) {
   return (
     <div className={`ly ${skin.rootClass ?? ""}`.trim()} data-skin={skin.id} ref={rootRef}>
-      <a className="skip" href="#work">Skip to content</a>
+      <a className="skip" href="#stage">Skip to content</a>{/* the main start: #work skipped Experience, which comes first */}
       <style dangerouslySetInnerHTML={{ __html: artTokens(skin) }} />
       {children /* first, so fixed layers (the shader) paint beneath the page at equal z-index */}
       <Header name={c.name} skin={skin} />
