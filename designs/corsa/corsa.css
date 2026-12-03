@@ -132,7 +132,7 @@
 :root[data-design="corsa"] .pt-photo { box-shadow: 0 0 0 var(--pt-ring-w) var(--pt-ring), 0 0 0 calc(var(--pt-ring-w) + 1.5px) rgba(244, 241, 234, .55), var(--pt-shadow); }
 
 /* ───────── sections: a sector marker on a livery stripe, then the title ───────── */
-:root[data-design="corsa"] .co-sec { position: relative; max-width: 1280px; margin: 0 auto; padding: clamp(112px, 13vw, 184px) clamp(20px, 5vw, 64px) 0; }
+:root[data-design="corsa"] .co-sec { position: relative; max-width: 1280px; margin: 0 auto; padding: clamp(112px, 13vw, 184px) clamp(20px, 5vw, 64px) 0; scroll-margin-top: calc(var(--ly-head-h) + 24px - clamp(112px, 13vw, 184px)); } /* heading under the header on an anchor jump, not below the whole top padding (see layout.css .ly-sec) */
 :root[data-design="corsa"] .co-sector { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
 :root[data-design="corsa"] .co-sector b { display: inline-grid; place-items: center; min-width: 40px; height: 22px; padding: 0 8px; background: var(--co-red); color: #fff; font: italic 700 12px/1 var(--co-mono); letter-spacing: .06em; transform: skewX(-14deg); }
 :root[data-design="corsa"] .co-livery { flex: 1; height: 9px; max-width: 360px; background: linear-gradient(180deg, var(--co-red) 0 44%, transparent 44% 58%, var(--co-fg) 58% 76%, transparent 76% 86%, var(--co-giallo) 86%); transform: skewX(-30deg); transform-origin: left; }
