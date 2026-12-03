@@ -72,7 +72,8 @@ export class Deck {
     comp.threshold.value = -14; comp.ratio.value = 5;
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 1024; analyser.smoothingTimeConstant = 0.78;
-    const vol = gain(), duck = gain();
+    // start at the settled values: easing up from 1 would let the first moments of a voice-started record past the live cap
+    const vol = gain(volumeGain(this.params.volume)), duck = gain(duckGain(this.params.volume, this.ducked.to, this.ducked.live));
     mix.connect(comp);
     comp.connect(analyser);
     comp.connect(vol).connect(duck).connect(ctx.destination);

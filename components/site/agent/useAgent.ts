@@ -4,7 +4,7 @@ import { cursorOn, perform } from "./cursor";
 import { RESUME_KEY, comment, liveActive, liveId, liveQuiet } from "./live";
 import { play } from "./sfx";
 import { LOOK_WAIT, lookAllowed, operate } from "../play/bus";
-import { needsClick, operateLabel } from "@/lib/agent/controls";
+import { needsClick, operateLabel } from "@/lib/agent/operate";
 import { adminHeaders } from "@/lib/admin-tab";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { historyMessages, loadHistory, pushHistory, saveHistory, stepHistory } from "@/lib/agent/history";
@@ -365,13 +365,23 @@ export function useAgent(host: Host) {
         return;
       case "operate": { // a toy, the open project or performance mode, through the toy bus (components/site/play/bus.ts)
         const label = operateLabel(a);
-        if (!label) return;
+        if (!label) return now ? "Rejected: the page can't do that." : undefined; // never let the server's "done" stand
         const run = () => { play("click"); return operate(a.target, a.action, a, host); };
-        const told = (r: string) => { if (r.startsWith("Rejected")) host.toast(r.replace(/^Rejected:\s*/, "")); };
+        const why = (r: string) => (r.startsWith("Rejected") ? r.replace(/^Rejected:\s*/, "") : "");
         // typed chat, and always for clearing the artboard or an export: a button, so nothing runs until the visitor clicks
-        if (!(now || cursor) || needsClick(a)) { offer(`op:${label}`, label, () => { void run().then(told); }); return; }
-        // voice (and cursor mode): at once; the toy's state line goes back to the voice model, and is offered as an aside
-        return new Promise<string>((done) => act(`op:${label}`, label, () => { void run().then((r) => { done(r); if (now && !r.startsWith("Rejected")) comment(r); }); }));
+        if (!(now || cursor) || needsClick(a)) { offer(`op:${label}`, label, () => { void run().then((r) => { if (why(r)) host.toast(why(r)); }); }); return; }
+        // voice (and cursor mode): at once. The row is added once the toy answers, so a refusal ("no project window is
+        // open") never shows as done; the toy's state line goes back to the voice model and is offered as an aside.
+        return new Promise<string>((done) => {
+          const go = () => {
+            void run().then((r) => {
+              add({ kind: "tool", name: tool.name, args: tool.args, result: why(r) || label });
+              done(r);
+              if (now && !why(r)) comment(r);
+            });
+          };
+          if (cursor) perform(e.name, a, go); else go();
+        });
       }
       case "start_game": {
         const g = GAMES.find((x) => x.id === a.id);

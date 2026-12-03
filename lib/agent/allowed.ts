@@ -21,8 +21,9 @@ export function allowedFor(content: Content, palettes: Theme[], songs = 0): Allo
   };
 }
 
-/** How many records the Play deck's crate holds (the songs table, through getSongs' 60 s cache). */
-export const songCount = async (): Promise<number> => (await getSongs()).length;
+/** How many records the Play deck's crate holds (the songs table, through getSongs' 60 s cache); 0 when it can't be
+ *  read, so a database hiccup only refuses track numbers instead of failing the whole chat or voice turn. */
+export const songCount = async (): Promise<number> => getSongs().then((s) => s.length, () => 0);
 
 /** read_code bound to the owner's GitHub account (from the profile link); absent when there is none. */
 export function codeReader(content: Content): Pick<ToolCtx, "readCode"> {
