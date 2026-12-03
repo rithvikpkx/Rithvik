@@ -206,7 +206,9 @@ export default function Voice({ onTranscript, live, reveal }: { onTranscript: (t
                 : lv.warning === "time" ? <span className="vo-phase vo-warn">About a minute left</span>
                 : hint && <span className="vo-phase vo-hint">{hint}</span>}</>}
           <Standby />
-          {reveal && <button type="button" className="vo-btn vo-reveal" aria-label="Show the conversation" title="Show chat" onClick={reveal}><Icon name="chevron-down" /></button>}
+          {reveal && <button type="button" className="vo-btn vo-reveal" aria-label="Show the conversation" title="Show chat"
+            // this button goes once the chat opens: keep keyboard focus in the dock rather than dropping it to <body>
+            onClick={() => { reveal(); liveBtn.current?.focus({ preventScroll: true }); }}><Icon name="chevron-down" /></button>}
         </span>
       ) : (
         <span className="vo-status" role="status" aria-live="polite" data-state={lv.message ? "error" : state}>{lv.message || message}</span>
