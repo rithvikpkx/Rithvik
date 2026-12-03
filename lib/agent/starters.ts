@@ -5,8 +5,14 @@ import type { Content } from "@/lib/content/types";
 /** The chip questions, in display order. */
 export const STARTER_QUESTIONS = ["What has he built?", "Where does he study?", "Is he open to internships?", "How do I reach him?"];
 
+/** The welcome chip that starts the quick tour (no answer text: the site narrates it). */
+export const TOUR_CHIP = "60-second tour";
+
 /** Lowercase and strip punctuation so a chip's text matches however it is typed. */
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim();
+
+/** True when `q` is the tour chip (clicked, or typed exactly). */
+export const isTourChip = (q: string): boolean => norm(q.replace(/-/g, " ")) === norm(TOUR_CHIP.replace(/-/g, " "));
 
 /** The answer (Markdown) for a starter question, or null when `q` is not one of them. */
 export function starterAnswer(c: Content, q: string): string | null {

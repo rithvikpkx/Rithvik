@@ -95,3 +95,9 @@ export function useSpeaker(): Snap {
     () => OFF,
   );
 }
+
+/** The visitor's speed pick (1 = normal), read outside React: how long a narrated line takes to say. */
+export function speechRate(): number {
+  load();
+  return snap.rate;
+}

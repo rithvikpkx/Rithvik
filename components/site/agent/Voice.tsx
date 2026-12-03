@@ -7,6 +7,7 @@ import { RESUME_KEY, liveActive, liveLevels, livePhase, startLive, stopLive, tun
 import { play, setSfx, useSfx } from "./sfx";
 import { useVoice } from "./useVoice";
 import { startPageFeed } from "./pageFeed";
+import { tourRunning } from "./tour";
 import Standby from "./Standby";
 import { escElsewhere } from "./keys";
 import { VOICE_START } from "./voiceHint";
@@ -145,7 +146,8 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       // (not while a window, the Artboard or a dialog has focus: those own their Esc)
-      if (e.key === "Escape" && (keys.current.busy || keys.current.speaking || keys.current.on) && !escElsewhere(e, pop.current?.closest(".agent") ?? null)) {
+      // (and not during a tour: its first Esc pauses it, the next stops it, and voice mode stays on)
+      if (e.key === "Escape" && !tourRunning() && (keys.current.busy || keys.current.speaking || keys.current.on) && !escElsewhere(e, pop.current?.closest(".agent") ?? null)) {
         e.stopPropagation(); stopSpeaking(); stop(true); setOpen(false);
         if (keys.current.on) stopLive();
         return;

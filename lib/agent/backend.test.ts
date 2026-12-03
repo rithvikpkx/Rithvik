@@ -112,7 +112,7 @@ test("tools: definitions carry enums from content", () => {
   const defs = toolDefs(A);
   const op = defs.find((d) => d.function.name === "open_project")!;
   assert.deepEqual((op.function.parameters as { properties: { slug: { enum: string[] } } }).properties.slug.enum, ["boilerframe", "qrify"]);
-  assert.equal(defs.length, 16); // + render_artifact, arrange_window, open_recruiter_mode, remember_visitor, read_code, forget_me
+  assert.equal(defs.length, 18); // + render_artifact, arrange_window, open_recruiter_mode, remember_visitor, read_code, forget_me, start_tour, tour_control
 });
 
 test("tools: { live: true } adds exactly the LIVE_ONLY tools; typed chat never sees them", () => {

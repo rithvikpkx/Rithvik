@@ -7,6 +7,7 @@ import { calendarTools, runCalendarTool } from "../calendar/tools.ts";
 import { validateMeeting } from "./meeting.ts";
 import { ARTIFACT_TYPES, MAX_COLS, MAX_HTML, MAX_POINTS, MAX_ROWS, MAX_SERIES, MAX_TEXT, parseArtifact, type ArtifactSpec } from "./artifacts.ts";
 import { WINDOWS } from "./context.ts";
+import { TOUR_CONTROLS, TOUR_KINDS, TOUR_STARTED, isTourKind } from "./tour.ts";
 
 // The window names live with page awareness (context.ts), so the browser's page feed can allow-list them too.
 export { WINDOWS };
@@ -27,7 +28,7 @@ export const SIZES = ["small", "medium", "large", "full"] as const;
 const MAX_ARTIFACTS = 1;
 /** At most this many calendar lookups per step; extras are rejected. */
 const MAX_CALENDAR = 4;
-const SIDE_EFFECTS = new Set(["open_project", "show_section", "open_resume", "start_game", "switch_design", "draft_email", "request_meeting", "open_recruiter_mode"]);
+const SIDE_EFFECTS = new Set(["open_project", "show_section", "open_resume", "start_game", "switch_design", "draft_email", "request_meeting", "open_recruiter_mode", "start_tour"]);
 /** Never run without a click, even in voice or cursor mode: sending something, or leaving the page. */
 const ALWAYS_A_BUTTON = new Set(["request_meeting", "open_recruiter_mode"]);
 /** arrange_window opening or closing a window is a side effect (a button outside voice/cursor mode, counted against the
@@ -116,6 +117,10 @@ html: for "make a visual / infographic / summary card / something cool", design 
       times: { type: "array", items: { type: "string" }, maxItems: 5, description: "1-5 proposed times, each with a date and time, ideally checked free" },
       notes: { type: "string", description: "Anything else the visitor wants Rithvik to know" },
     }, ["name", "email", "times"]),
+    fn("start_tour", "Start a narrated tour of the site when the visitor asks for a tour, a walkthrough or the highlights: the page scrolls and opens things while the site itself speaks (or captions) each stop. quick: the 60-second overview; engineer: projects in depth with their stacks; recruiter: roles, the resume and the numbers. Never narrate the stops yourself.", {
+      kind: enumOf([...TOUR_KINDS], "Which tour"), focus: enumOf(a.projects.map((p) => p.slug), "Optional project to centre an engineer tour on"),
+    }, ["kind"]),
+    fn("tour_control", "Pause, resume, skip forward or back, or stop the running tour when the visitor asks.", { action: enumOf([...TOUR_CONTROLS], "What to do") }, ["action"]),
     ...live,
   ];
 }
@@ -247,6 +252,15 @@ export function validateToolCall(call: ToolCall, a: Allowed, now = new Date()): 
       const args = Object.fromEntries(Object.entries({ name: v.name, email: v.email, company: v.company, role: v.role, times: v.times.join("\n"), notes: v.notes }).filter(([, x]) => x));
       return { id, name: call.name, args: args as Record<string, string> };
     }
+    case "start_tour": {
+      const kind = s("kind"), focus = s("focus");
+      if (!isTourKind(kind) || (focus && !a.projects.some((p) => p.slug === focus))) return null;
+      return { id, name: call.name, args: { kind, ...(focus ? { focus } : {}) } };
+    }
+    case "tour_control": {
+      const action = s("action");
+      return (TOUR_CONTROLS as readonly string[]).includes(action) ? { id, name: call.name, args: { action } } : null;
+    }
     case "local_time": {
       const v = s("place");
       const p = a.places.find((x) => x.city.toLowerCase() === v || x.key === v) ?? a.places.find((x) => v && v.startsWith(x.city.toLowerCase()));
@@ -329,6 +343,8 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
     // say what really happened: moving windows always applies at once; other screen actions (opening or closing a
     // window too) do in voice/cursor mode; a meeting request and recruiter mode always wait for the visitor's click
     const acted = (v.name === "arrange_window" && !toggle) || (ctx.immediate && !ALWAYS_A_BUTTON.has(v.name));
+    if (v.name === "start_tour" && acted) { replies.push({ id: c.id, content: TOUR_STARTED }); continue; }
+    if (v.name === "tour_control") { replies.push({ id: c.id, content: "Sent to the tour on the visitor's screen; say so in a few words." }); continue; }
     const button = v.name === "open_recruiter_mode"
       ? "Offered as an \"Open recruiter mode\" button in the chat; it has not opened. Tell the visitor they can tap it."
       : "Offered as a button the visitor may click. Do not claim it already happened.";

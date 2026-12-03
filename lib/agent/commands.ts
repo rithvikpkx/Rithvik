@@ -19,6 +19,7 @@ export const COMMANDS: [name: string, help: string][] = [
   ["/status", "Open the live status page"],
   ["/buffett", "Open the plain-HTML Warren Buffett page"],
   ["/now", "Where Rithvik is right now"],
+  ["/tour", "A narrated tour of the site: /tour [quick|engineer|recruiter]"],
   ["/share", "Copy a link to this conversation"],
   ["/copy", "Copy the transcript as Markdown"],
   ["/export", "Copy the transcript as Markdown"],
