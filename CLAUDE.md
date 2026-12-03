@@ -187,7 +187,7 @@ Temperature changes phrasing variety, **not** how much the model may extrapolate
 All in the Supabase public schema:
 
 - `projects`, `experience`, `education` (single-row Purdue today)
-- `site_content` — key/value: v7 keys `v7.{role,status,line,thesis,about,now,places,stack,faq,numbers}` (JSON as text), `profile.work_authorization` (shown only in resume fine print + the agent), `hero.name.{line1,line2}`, `contact.link.{github,linkedin,email}`, `rag.temperature`; legacy `hero.*`/`bento.*`/`contact.*` rows from the old site remain (embedded for the bot) and are harmless.
+- `site_content` — key/value: v7 keys `v7.{role,status,line,thesis,about,now,places,stack,faq,numbers}` (JSON as text), `profile.work_authorization` (shown only in resume fine print + the agent), `hero.name.{line1,line2}`, `contact.link.{github,linkedin,email}`, `rag.temperature`; legacy `hero.*`/`bento.*`/`contact.*` rows from the old site remain. `hero.*`/`bento.*` are never embedded (`skipEmbedding` in `lib/rag-settings.ts`: they outranked real projects in retrieval); `supabase/legacy_embeddings_cleanup.sql` clears rows embedded before that.
 - `themes` — `{ slug, name, tokens(JSONB), sort_order, published }`
 - `primary_embeddings` — pgvector for live content; auto-upserted on edits; respects `published` (except `site_content`). Service-role only.
 - `secondary_documents` — uploaded-file metadata.
