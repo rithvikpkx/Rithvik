@@ -44,7 +44,7 @@ void main(){
   float E = exp(-dot(e, e) * 1.1);
   float hand = exp(-dot(p - m, p - m) * 16.) * u_hover;
   col = mix(vec3(dot(col, vec3(.299, .587, .114))), col, 1.3); // the blend greys colours; push them back to vivid
-  col = max(col, 0.) * (E * 1.5 + hand * .45) + vec3(.9, .93, 1.) * (pow(E, 8.) * .08 + hand * .12 + ring * .25);
+  col = max(col, 0.) * (E * (1.5 + .22 * u_voice.x) + hand * .45) + vec3(.9, .93, 1.) * (pow(E, 8.) * .08 + hand * .12 + ring * .25); // RAG's voice lifts the light (the .22) by up to 15%
   col = 1. - exp(-col * 1.2); // soft shoulder: light, never clipped
   // fine grain, so the low-res canvas reads as a photograph of light rather than as banding
   col += (hash21(fc + fract(t * 7.) * 91.) - .5) * (3. / 255.);

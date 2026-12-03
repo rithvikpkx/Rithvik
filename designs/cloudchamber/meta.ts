@@ -38,7 +38,7 @@ void main(){
   c = mix(c, u_c2, lamp);
   // supersaturated vapour, only visible where the lamp lights it; it drifts slowly, like the real layer
   float v = vnoise(p * 1.4 + vec2(T * .018, -T * .011)) * .62 + vnoise(p * 3.6 - vec2(T * .027, T * .02)) * .38;
-  c += u_c2 * smoothstep(.35, .95, v) * (lamp * .55 + spill * .3 + .012);
+  c += u_c2 * smoothstep(.35, .95, v) * (lamp * .55 + spill * .3 + .012) * (1. + .15 * u_voice.x); // RAG's voice lights the vapour
   // the magnet's pole: a dashed ring and a small cross, fading in and out
   float age = T - u_mag.z, on = u_mag.w > .5 ? clamp(age / .35, 0., 1.) : 1. - clamp(age / .35, 0., 1.);
   on *= 1. - u_calm;
@@ -218,7 +218,7 @@ void main(){
   if (alpha < .002) { gl_Position = vec4(2., 2., 0., 1.); gl_PointSize = 1.; v_c = vec4(0.); v_k = vec3(1.); return; }
   gl_PointSize = clamp(2. * R * u_px, 1., 64.);
   gl_Position = vec4(P.x / asp, P.y, 0., 1.);
-  v_c = vec4(mix(u_c3, u_c2, .3 * a), alpha);
+  v_c = vec4(mix(u_c3, u_c2, .3 * a), alpha * (1. + .15 * u_voice.x)); // and the tracks
   v_k = vec3(sc / R, sh / R, mix(.035, .015, bead));
 }`;
 

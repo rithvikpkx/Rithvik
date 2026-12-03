@@ -1,6 +1,6 @@
 import type { ShaderSpec } from "@/lib/designs/types";
-import { GLSL_HEAD } from "./head";
-import { createScaleController, hexToVec3, pointBudget, pointSeeds, uniformFloats } from "./helpers";
+import { GLSL_HEAD } from "./head.ts"; // .ts: shader.test.ts loads this module under node
+import { SILENT, VOICE_MIN_MS, createScaleController, hexToVec3, pointBudget, pointSeeds, uniformFloats, voiceMoved, type VoiceValue } from "./helpers.ts";
 
 /** A per-design uniform value: float/int/bool as a number, vec2..vec4 as an array. A uniform array
  *  (`uniform vec4 u_a[40]`) takes a flat Float32Array or number[] of whole elements, addressed by its base name
@@ -9,7 +9,7 @@ export type UniformValue = number | [number, number] | [number, number, number] 
 
 const VS = "attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }";
 const HEAD_LINES = GLSL_HEAD.split("\n").length - 1; // so error lines point into the design's own source
-const BUILTINS = ["u_res", "u_time", "u_mouse", "u_scroll", "u_dark", "u_px", "u_c0", "u_c1", "u_c2", "u_c3"];
+const BUILTINS = ["u_res", "u_time", "u_mouse", "u_scroll", "u_dark", "u_px", "u_c0", "u_c1", "u_c2", "u_c3", "u_voice"];
 
 type Active = { loc: WebGLUniformLocation; type: number; size: number }; // size > 1: a uniform array
 
@@ -29,6 +29,8 @@ let cols: [number, number, number][] = [];
 let lost = false, visible = true, raf = 0, last = 0, tPrev = 0, lastDraw = 0;
 let t0 = 0, mouse = [0.5, 0.5], mouseS = [0.5, 0.5];
 const scale = createScaleController(0.5);
+// u_voice (the living site): the latest value, the one the last voice-driven frame drew, and when that frame was asked for
+let voice: VoiceValue = SILENT, voiceShown: VoiceValue = SILENT, voiceAt = 0;
 let cleanup: (() => void)[] = [];
 
 /** True when the page asked for calm: reduced motion or performance mode (`html.lite`). */
@@ -181,6 +183,7 @@ function draw(now: number) {
     set("u_dark", (l) => g.uniform1f(l, current?.dark ? 1 : 0));
     set("u_px", (l) => g.uniform1f(l, canvas!.width / Math.max(1, css.width)));
     cols.forEach((c, i) => set(`u_c${i}`, (l) => g.uniform3fv(l, c)));
+    set("u_voice", (l) => g.uniform4f(l, voice[0], voice[1], voice[2], voice[3]));
     user.forEach((v, n) => M[n] && upload(M[n], v));
   };
   g.useProgram(prog); builtins(U);
@@ -240,6 +243,26 @@ export function setUniform(name: string, value: UniformValue): boolean {
   kick(); // calm mode draws no loop, so ask for one fresh still
   return true;
 }
+
+/** Sets the built-in `u_voice` (RAG's voice: level, excitement, thinking, pulse; each 0..1), or null for silence. It
+ *  outlives a look switch and is uploaded with every frame. It asks for a frame of its own only when a component moved
+ *  by more than 0.01 and at most 30 times a second, so an on-demand look follows the voice without a free-running
+ *  loop; silence is never held back. Calm pages (performance mode, reduced motion) only ever get silence. Returns
+ *  true when the change counted as a new voice frame. */
+export function setVoice(v: VoiceValue | null): boolean {
+  // copied (the caller may reuse its array); all zeros is silence however it was spelled
+  const next: VoiceValue = v && v.some((x) => x !== 0) && !isStill() ? [v[0], v[1], v[2], v[3]] : SILENT;
+  voice = next;
+  if (!voiceMoved(voiceShown, next)) return false;
+  const now = performance.now();
+  if (next !== SILENT && now - voiceAt < VOICE_MIN_MS) return false; // the next call tries again
+  voiceShown = next; voiceAt = now;
+  if (visible && !document.hidden) kick(); // a running loop ignores this; off screen there is nothing to draw
+  return true;
+}
+
+/** RAG's voice level right now (u_voice.x, 0 in silence), for a look that draws without the shared shader (Corsa). */
+export const voiceLevel = () => voice[0];
 
 /** Updates u_dark without relinking. */
 export function setDark(dark: boolean) {

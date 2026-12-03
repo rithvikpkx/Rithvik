@@ -149,6 +149,12 @@ function onStandby(e: StandbyEvent) {
  *  it includes the visitor's own words; `gapMs` runs from their last transcribed words to that output. */
 export const wakeLatencies = (): readonly WakeSample[] => wakes;
 
+/** The last few words RAG said (its output transcript, newest last): a small ring the living site reads its mood
+ *  from (./pulse). It is only ever read on this page; nothing is stored or sent. */
+const SAID_MAX = 160;
+let said = "";
+export const liveSaid = (): string => said;
+
 type Item = { type?: string; call_id?: string; name?: string; arguments?: string };
 type Inner = { type?: string; item?: Item };
 const answered = new Set<string>(); // a call can surface in more than one event shape; answer it once
@@ -185,6 +191,7 @@ function onEvent(h: LiveHandlers, raw: string) {
     case "session.output_transcript.delta":
       if (s) s.thinking = false;
       if (text) h.transcript("agent", text);
+      if (text) said = (said + text).slice(-SAID_MAX);
       if (text) onStandby("output");
       touch();
       if (text) emit({ t: "out", text, ...ms });

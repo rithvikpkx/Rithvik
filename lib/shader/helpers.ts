@@ -83,3 +83,16 @@ export function uniformFloats(arity: number, size: number, n: number): number {
   if (size <= 1) return n === arity ? n : 0;
   return n % arity === 0 ? Math.min(n, arity * size) : 0;
 }
+
+/** `u_voice` as the runtime holds it: x level, y excitement, z thinking, w pulse, each 0..1 (GLSL_HEAD documents them). */
+export type VoiceValue = readonly [number, number, number, number];
+export const SILENT: VoiceValue = [0, 0, 0, 0];
+export const VOICE_STEP = 0.01; // a change smaller than this is not worth a frame
+export const VOICE_MIN_MS = 1000 / 30; // voice-driven frames come at most 30 times a second
+
+/** True when some component of `next` moved by more than VOICE_STEP from `shown` (the value the last voice-driven
+ *  frame drew), or when `next` is silence and `shown` is not: the last frame of a fade must always land on zero. */
+export function voiceMoved(shown: VoiceValue, next: VoiceValue): boolean {
+  if (next.every((v) => v === 0)) return shown.some((v) => v !== 0);
+  return next.some((v, i) => Math.abs(v - shown[i]) > VOICE_STEP);
+}

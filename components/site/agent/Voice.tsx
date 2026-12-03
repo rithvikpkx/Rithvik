@@ -10,6 +10,7 @@ import { startPageFeed } from "./pageFeed";
 import { tourRunning } from "./tour";
 import { setCopilot, startCopilot, useCopilot } from "./copilot";
 import { useSite } from "../SiteProvider";
+import { pulseEnd, pulseTick, pulseTool } from "./pulse";
 import Standby from "./Standby";
 import { escElsewhere } from "./keys";
 import { VOICE_START } from "./voiceHint";
@@ -87,6 +88,7 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
     let raf = 0, mic = 0, out = 0, last: Phase | "" = "";
     const tick = () => {
       const l = liveLevels(), ph = livePhase();
+      pulseTick(l.out, ph); // the living site: the page breathes with RAG's voice (./pulse; this loop is its only clock)
       mic += (l.mic - mic) * 0.35; out += (l.out - out) * 0.35; // smoothed, so the orb breathes instead of flickering
       if (!still && bar) { bar.style.setProperty("--lvl", mic.toFixed(3)); bar.style.setProperty("--out", out.toFixed(3)); }
       if (ph !== last) {
@@ -97,7 +99,7 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
       raf = requestAnimationFrame(tick);
     };
     tick();
-    return () => { cancelAnimationFrame(raf); bar?.removeAttribute("data-live"); bar?.style.removeProperty("--lvl"); bar?.style.removeProperty("--out"); };
+    return () => { cancelAnimationFrame(raf); pulseEnd(); bar?.removeAttribute("data-live"); bar?.style.removeProperty("--lvl"); bar?.style.removeProperty("--out"); };
   }, [on]);
 
   // While voice mode is on, the page feed keeps the session told what the visitor is looking at.
@@ -125,7 +127,7 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
   const begin = () => {
     stopSpeaking(); stop(true);
     void startLive(
-      { transcript: (w, d) => handlers.current.transcript(w, d), turnEnd: () => handlers.current.turnEnd(), tool: (n, a) => handlers.current.tool(n, a),
+      { transcript: (w, d) => handlers.current.transcript(w, d), turnEnd: () => handlers.current.turnEnd(), tool: (n, a) => handlers.current.tool(n, a).then((r) => pulseTool(n, r)),
         history: () => handlers.current.history?.() ?? "", refreshUsage: () => handlers.current.refreshUsage?.(),
         context: () => handlers.current.context?.() ?? {} }, // read per call: a voice swap needs the latest
       { voice: sp.voice, style: sp.style, rate: sp.rate },
