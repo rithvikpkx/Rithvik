@@ -8,6 +8,7 @@ import { getPalettes } from "@/lib/designs/server";
 import { isOwner } from "@/lib/track/owner";
 import { rememberVisitor } from "@/lib/track/store";
 import { visitorIdFromCookie } from "@/lib/track/schema";
+import { readJsonObject } from "@/lib/json-body";
 
 const PER_KEY = 120; // tool calls per IP per hour (a voice conversation makes a handful)
 const GLOBAL = 3000;
@@ -16,9 +17,8 @@ const GLOBAL = 3000;
  *  /api/chat (names checked against published content, arguments rebuilt, calendar tools run here) and returns the
  *  validated call for the browser to carry out, plus the result text for the model. `call` is null when rejected. */
 export async function POST(req: Request) {
-  let body: { name?: unknown; arguments?: unknown; timeZone?: unknown };
-  try { body = (await req.json()) as typeof body; } catch { return Response.json({ error: "Invalid request." }, { status: 400 }); }
-  if (typeof body.name !== "string" || body.name.length > 64) return Response.json({ error: "Invalid request." }, { status: 400 });
+  const body = await readJsonObject(req); // null for bad JSON and for `null`/array bodies: 400, not a TypeError 500
+  if (!body || typeof body.name !== "string" || body.name.length > 64) return Response.json({ error: "Invalid request." }, { status: 400 });
   const args = typeof body.arguments === "string" ? body.arguments.slice(0, 40_000) : "{}";
 
   const limited = await agentLimit(req, "live-tool", clientKey(req), PER_KEY, GLOBAL);

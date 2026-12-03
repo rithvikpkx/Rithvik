@@ -4,7 +4,8 @@ import { track } from "@/lib/track/bus";
 import Window from "../windows/Window";
 import { useSite } from "../SiteProvider";
 import { useEditMode } from "@/components/EditModeProvider";
-import { resumeSyncing, syncResumeNow, uploadResume } from "@/app/admin/resume-actions";
+import { resumeSyncing, syncResumeNow } from "@/app/admin/resume-actions";
+import { uploadResumeFile } from "@/lib/resume/upload-client";
 
 type Meta = { sha: string | null; syncedAt?: string; source?: "gdoc" | "upload"; pinned?: boolean };
 
@@ -40,9 +41,7 @@ function ResumeAdmin({ pinned, onChanged }: { pinned: boolean; onChanged: () => 
         const f = e.target.files?.[0];
         e.target.value = ""; // allow re-picking the same file
         if (!f) return;
-        const fd = new FormData();
-        fd.set("file", f);
-        run(() => uploadResume(fd));
+        run(() => uploadResumeFile(f)); // signed-URL upload: a FormData body over 1 MB never reached the action
       }} />
       <span className="win-fine" role="status">{pinned && !status ? "Pinned upload: daily sync is paused" : status}</span>
     </div>
