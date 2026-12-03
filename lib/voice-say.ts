@@ -52,8 +52,13 @@ export function spokenDone(samples: readonly SaySample[], now: number, est: numb
   return now - lastLoud >= SILENT_MS && now - lastOut >= NO_DELTA_MS && age >= est / 2 ? "done" : null;
 }
 
-/** A line made safe to wrap in <say>…</say>: angle brackets and control characters become spaces (page or model text
- *  can never close the tag or smuggle markup), whitespace collapses, and it is cut to fit MAX_APPEND with the tags. */
+/** Angle brackets and their look-alikes (fullwidth, small, CJK, math and single guillemets), control characters (C0,
+ *  DEL, C1), line and paragraph separators, and bidi controls: anything that could close a tag or hide text. */
+const UNSAFE = /[<>\uFF1C\uFF1E\uFE64\uFE65\u3008\u3009\u27E8\u27E9\u2039\u203A\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g;
+
+/** A line made safe to wrap in <say>…</say>: angle brackets (and look-alikes) and control characters become spaces
+ *  (page or model text can never close the tag or smuggle markup), whitespace collapses, and it is cut to fit
+ *  MAX_APPEND with the tags. */
 export function sayContent(text: string): string {
-  return text.replace(/[<>\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_APPEND - SAY_WRAP).trim();
+  return text.replace(UNSAFE, " ").replace(/\s+/g, " ").trim().slice(0, MAX_APPEND - SAY_WRAP).trim();
 }
