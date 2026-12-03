@@ -1,7 +1,7 @@
 "use client";
 import { speak, stopSpeaking } from "./speech";
 import { cursorOn, perform } from "./cursor";
-import { RESUME_KEY, liveActive, liveQuiet } from "./live";
+import { RESUME_KEY, liveActive, liveId, liveQuiet } from "./live";
 import { adminHeaders } from "@/lib/admin-tab";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { historyMessages, loadHistory, pushHistory, saveHistory, stepHistory } from "@/lib/agent/history";
@@ -693,7 +693,7 @@ export function useAgent(host: Host) {
     try {
       const res = await fetch("/api/voice/tool", {
         method: "POST", headers: { "Content-Type": "application/json", ...adminHeaders() },
-        body: JSON.stringify({ name, arguments: args, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+        body: JSON.stringify({ name, arguments: args, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, lid: liveId() }), // lid: this conversation's budgets
       });
       j = await res.json();
     } catch { return "Rejected: the action could not run."; }

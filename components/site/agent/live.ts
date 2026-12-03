@@ -59,6 +59,8 @@ type Media = {
   mic: MediaStream; audio: HTMLAudioElement; ac: AudioContext; inA: AnalyserNode; outA: AnalyserNode; out?: AudioNode; until: number;
   /** Appends sent so far, per kind: like `until`, the budget carries over a voice swap. */
   used: Record<AppendKind, number>;
+  /** The server-minted live id that keys this conversation's tool budgets; a swap sends it back to keep them. */
+  lid?: string;
 };
 type Session = {
   m: Media; pc: RTCPeerConnection; dc: RTCDataChannel; timers: ReturnType<typeof setTimeout>[]; idle?: ReturnType<typeof setTimeout>;
@@ -277,10 +279,11 @@ export async function startLive(h: LiveHandlers, prefs: LivePrefs) {
     const history = prefs.history ?? h.history?.(); // read late, so a swap's just-flushed turn is in it
     const page = h.context?.();
     const context = page ? { ...page, selection: undefined, windows: openWindows() } : undefined; // the server allow-lists it again
-    const res = await fetch("/api/voice/live", { method: "POST", headers: { "Content-Type": "application/json", ...adminHeaders() }, body: JSON.stringify({ sdp: pc.localDescription?.sdp, ...prefs, history, context }) });
-    const data = (await res.json().catch(() => ({}))) as { sdp?: string; error?: string };
+    const res = await fetch("/api/voice/live", { method: "POST", headers: { "Content-Type": "application/json", ...adminHeaders() }, body: JSON.stringify({ sdp: pc.localDescription?.sdp, ...prefs, history, context, lid: md.lid }) });
+    const data = (await res.json().catch(() => ({}))) as { sdp?: string; error?: string; lid?: unknown };
     if (!res.ok || !data.sdp) throw new Error(data.error ?? "Voice mode could not start.");
     if (mine !== gen) throw new Error("");
+    if (typeof data.lid === "string") md.lid = data.lid;
     await pc.setRemoteDescription({ type: "answer", sdp: data.sdp });
     // the budget carries over a swap, so switching voices never buys extra minutes
     const cur: Session = { m: md, pc, dc, timers: [setTimeout(() => stopLive("Voice mode ended after 10 minutes."), Math.max(0, md.until - Date.now()))], thinking: false, h, tune: tuneOf(prefs), sb: standby() };
@@ -465,6 +468,10 @@ export function waitSpoken(est: number, signal?: AbortSignal): Promise<SpokenRes
     if (signal?.aborted) abort(); else signal?.addEventListener("abort", abort, { once: true });
   });
 }
+
+/** This voice conversation's live id (sent with each tool call so /api/voice/tool can count its budgets), or null
+ *  outside voice mode. It survives a voice swap. */
+export const liveId = (): string | null => s?.m.lid ?? null;
 
 /** True while a session is connecting, live or swapping voices. */
 export const liveActive = () => !!s || snap.phase === "connecting" || snap.phase === "switching";
