@@ -91,7 +91,7 @@ export default function Corsa({ content }: DesignProps) {
     <>
       <div className="co-stage" id="co-stage" aria-hidden="true">
         <img className="co-still" src="/v7/corsa/sp3-still-1600.webp" srcSet="/v7/corsa/sp3-still-900.webp 900w, /v7/corsa/sp3-still-1600.webp 1600w" sizes="(max-width: 860px) 100vw, 64vw" width={1600} height={720} alt="" decoding="async" fetchPriority="high" />
-        <div className="co-load"><span>Warming tyres</span><i /></div>
+        <div className="co-load" aria-hidden="true"><span>Warming tyres</span><i /></div>{/* visual only: it stayed in the a11y tree after load */}
       </div>
       <div className="co-hud" aria-hidden="true">
         <span className="co-revs">{Array.from({ length: LEDS }, (_, i) => <i key={i} style={{ "--i": i } as CSSProperties} />)}</span>
