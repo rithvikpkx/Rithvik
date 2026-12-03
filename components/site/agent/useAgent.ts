@@ -4,7 +4,10 @@ import { cursorOn, perform } from "./cursor";
 import { RESUME_KEY, liveActive, liveQuiet } from "./live";
 import { adminHeaders } from "@/lib/admin-tab";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { loadHistory, pushHistory, saveHistory, stepHistory } from "@/lib/agent/history";
+import { historyMessages, loadHistory, pushHistory, saveHistory, stepHistory } from "@/lib/agent/history";
+import { IGNORE_SELECTOR } from "@/lib/agent/ask";
+import { isTyping } from "./keys";
+import { panelCoversPage } from "./highlight";
 import { resolveTarget } from "@/lib/agent/targets";
 import { parseArtifact } from "@/lib/agent/artifacts";
 import { collectContext } from "@/lib/agent/context";
@@ -44,8 +47,16 @@ export type Host = {
 
 type Cooldown = { until: number; status: 429 | 503 };
 type Run = { ctl: AbortController; answered: boolean };
-/** A proposed action waiting to become a button: nothing runs until the visitor clicks it. */
-type Offer = { key: string; label: string; go: () => void; detail?: string[]; once?: boolean };
+/** A proposed action waiting to become a button: nothing runs until the visitor clicks it. A `go` that resolves to
+ *  false failed (the meeting send), and its button becomes clickable again. */
+type Offer = { key: string; label: string; go: () => void | Promise<boolean>; detail?: string[]; once?: boolean };
+
+/** A page selection older than this is no longer what the next question is about (ms). */
+const SELECTION_TTL = 2 * 60_000;
+/** What the opening and closing buttons of arrange_window call each window. */
+const WINDOW_NAMES: Record<string, string> = { chat: "the chat", email: "the email window", resume: "the resume", play: "Play", project: "the project" };
+/** arrange_window "open" keys match the other tools' keys for the same window, so one button covers both. */
+const OPEN_KEYS: Record<string, string> = { email: "compose", resume: "resume", play: "play" };
 
 const SESSION_KEY = "rithvik-agent-session";
 /** The server-issued conversation id for this tab, or null (no storage, or no turn answered yet). */
@@ -66,12 +77,14 @@ const LOG_KEY = "rithvik-agent-log";
 // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- crosses root layouts
 const toRecruiter = () => location.assign("/recruiter");
 
-/** The tab's saved conversation, minus action rows (their buttons can't survive a reload) and with streaming stopped. */
+/** The tab's saved conversation, minus action rows (their buttons can't survive a reload), with streaming stopped and
+ *  Undo keys dropped (their callbacks are gone with the old page). */
 function restoreLog(): { items: Item[]; turns: Turn[] } | null {
   try {
     const j = JSON.parse(sessionStorage.getItem(LOG_KEY) || "null") as { items?: Item[]; turns?: Turn[] } | null;
     if (!j?.items?.length) return null;
-    const items = j.items.filter((i) => i.kind !== "actions").map((i) => (i.kind === "answer" ? { ...i, streaming: false } : i));
+    const items = j.items.filter((i) => i.kind !== "actions").map((i): Item =>
+      i.kind === "answer" ? { ...i, streaming: false } : i.kind === "tool" && i.undo ? { ...i, undo: false } : i);
     return { items, turns: j.turns ?? [] };
   } catch { return null; }
 }
@@ -101,21 +114,28 @@ export function useAgent(host: Host) {
   const run = useRef<Run | null>(null);
   const hIdx = useRef(-1);
   const offers = useRef<Offer[]>([]); // this turn's proposals, turned into one row of buttons when the turn ends
-  const presses = useRef(new Map<number, () => void>()); // button id → its action (held here so rows stay plain data)
+  const presses = useRef(new Map<number, Offer["go"]>()); // button id → its action (held here so rows stay plain data)
   const shown = useRef<{ row: number | null; keys: string[] }>({ row: null, keys: [] }); // this turn's button row, so the late fallback offers join it
+  const meeting = useRef<{ row: number; id: number } | null>(null); // the live "Send meeting request" button; a newer request replaces it
   const undos = useRef(new Map<number, () => void>());
-  const selection = useRef(""); // last text the visitor selected on the page (not in the dock)
+  const selection = useRef({ text: "", at: 0 }); // last text the visitor selected on the page (not in the dock or a field)
 
-  // Remember the page selection so "explain this" still has it after focus moves to the prompt.
+  // Remember the page selection so "explain this" still has it after focus moves to the prompt. A press anywhere
+  // outside the dock starts over (a deselected quote must not tag along), and so does time.
   useEffect(() => {
     const onSel = () => {
       const s = document.getSelection();
       const node = s?.anchorNode instanceof Element ? s.anchorNode : s?.anchorNode?.parentElement;
       const text = s?.toString().trim() ?? "";
-      if (text && !node?.closest(".agent")) selection.current = text.slice(0, 500);
+      // Chrome and Safari report a focused field's selection here too: the composer or a login field is not page text
+      const active = document.activeElement;
+      if (!text || node?.closest(IGNORE_SELECTOR) || (active && (isTyping(active) || active.closest(IGNORE_SELECTOR)))) return;
+      selection.current = { text: text.slice(0, 500), at: Date.now() };
     };
+    const onPress = (e: PointerEvent) => { if (!(e.target instanceof Element && e.target.closest(".agent"))) selection.current = { text: "", at: 0 }; };
     document.addEventListener("selectionchange", onSel);
-    return () => document.removeEventListener("selectionchange", onSel);
+    document.addEventListener("pointerdown", onPress, true);
+    return () => { document.removeEventListener("selectionchange", onSel); document.removeEventListener("pointerdown", onPress, true); };
   }, []);
 
   /** Appends a row. `undo` (tool rows only) is held in a ref so state stays plain data and the
@@ -129,8 +149,23 @@ export function useAgent(host: Host) {
   const patch = useCallback((id: number, f: (i: Item) => Item) => setItems((p) => p.map((i) => (i.id === id ? f(i) : i))), []);
 
   /** Records a proposed action; it becomes a button at the end of the turn and never runs by itself. */
-  const offer = useCallback((key: string, label: string, go: () => void, extra?: Pick<Offer, "detail" | "once">) => {
+  const offer = useCallback((key: string, label: string, go: Offer["go"], extra?: Pick<Offer, "detail" | "once">) => {
     offers.current.push({ key, label, go, ...extra });
+  }, []);
+
+  /** Removes the live meeting button unless it was already sent (a row left with no buttons goes too). */
+  const retireMeeting = useCallback(() => {
+    const old = meeting.current;
+    meeting.current = null;
+    if (!old) return;
+    presses.current.delete(old.id);
+    setItems((p) => p.flatMap((i): Item[] => {
+      if (i.id !== old.row || i.kind !== "actions") return [i];
+      const b = i.buttons.find((x) => x.id === old.id);
+      if (!b || b.clicked) return [i];
+      const rest = i.buttons.filter((x) => x !== b);
+      return rest.length ? [{ ...i, buttons: rest, detail: undefined }] : [];
+    }));
   }, []);
 
   /** Shows the pending proposals as buttons under the answer: a new row, or appended to this turn's row when the
@@ -147,23 +182,32 @@ export function useAgent(host: Host) {
     });
     t.keys.push(...fresh.map((o) => o.key));
     const detail = fresh.find((o) => o.detail)?.detail;
+    // a newer meeting request (the visitor corrected the time) retires the old, unsent button and the details it listed
+    const m = buttons.find((b) => b.key === "meeting");
+    if (m && meeting.current?.row !== t.row) retireMeeting(); // same row: deduped by key already
     if (t.row === null) t.row = add({ kind: "actions", buttons, detail });
     else patch(t.row, (i) => (i.kind === "actions" ? { ...i, buttons: [...i.buttons, ...buttons], detail: i.detail ?? detail } : i));
-  }, [add, patch]);
+    if (m) meeting.current = { row: t.row, id: m.id };
+  }, [add, patch, retireMeeting]);
 
-  /** Runs a button's action. Buttons stay live (until /clear) so a visitor can come back to an older answer. */
+  /** Runs a button's action. Buttons stay live (until /clear) so a visitor can come back to an older answer; a send
+   *  that failed (its action resolves to false) is clickable again so it can be retried. */
   const press = useCallback((rowId: number, buttonId: number) => {
     const go = presses.current.get(buttonId);
     if (!go) return;
-    patch(rowId, (i) => (i.kind === "actions" ? { ...i, buttons: i.buttons.map((b) => (b.id === buttonId ? { ...b, clicked: true } : b)) } : i));
-    go();
+    const mark = (clicked: boolean) => patch(rowId, (i) => (i.kind === "actions" ? { ...i, buttons: i.buttons.map((b) => (b.id === buttonId ? { ...b, clicked } : b)) } : i));
+    mark(true);
+    const r = go();
+    if (r instanceof Promise) void r.then((ok) => { if (!ok) mark(false); });
   }, [patch]);
 
+  /** Scrolls the page to the first id that exists. On a phone the open panel covers the page, so it closes first. */
   const scroll = useCallback((ids: string[]) => {
     const el = ids.map((id) => document.getElementById(id)).find(Boolean);
+    if (el && panelCoversPage()) host.close();
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     el?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
-  }, []);
+  }, [host]);
 
   /** A scroll target's display name for its button. */
   const sectionName = useCallback((target: string) => {
@@ -177,7 +221,7 @@ export function useAgent(host: Host) {
 
   /** Turns a fallback server action (a record name, never a URL the model wrote) into an offer. */
   const offerAction = useCallback((a: ChatAction) => {
-    if (a.type === "open_link") return offer(`link:${a.url}`, a.label.includes("↗") ? a.label : `${a.label} ↗`, () => window.open(a.url, "_blank", "noopener,noreferrer"));
+    if (a.type === "open_link") return offer(`link:${a.url}`, a.label.includes("↗") ? a.label : `${a.label} ↗`, () => { window.open(a.url, "_blank", "noopener,noreferrer"); });
     if (a.type === "open_composer") return offer("compose", "Draft email", () => compose(""));
     const r = resolveTarget(a.target);
     if (r.kind === "case") {
@@ -187,8 +231,9 @@ export function useAgent(host: Host) {
     offer(`scroll:${a.target}`, `↓ Go to ${sectionName(a.target)}`, () => scroll(r.kind === "scroll" ? r.ids : ["work", "top"]));
   }, [offer, compose, host, scroll, sectionName]);
 
-  /** Sends a meeting request the visitor just clicked Send on; the row shows the outcome. Only ever called from that button. */
-  const sendMeeting = useCallback(async (m: Record<string, string>) => {
+  /** Sends a meeting request the visitor just clicked Send on; the row shows the outcome. Only ever called from that
+   *  button. Resolves to whether it went, so a failed send leaves the button clickable for a retry. */
+  const sendMeeting = useCallback(async (m: Record<string, string>): Promise<boolean> => {
     const rid = add({ kind: "tool", name: "Meeting", args: m.email });
     const done = (result: string) => patch(rid, (i) => (i.kind === "tool" ? { ...i, result } : i));
     try {
@@ -198,15 +243,18 @@ export function useAgent(host: Host) {
         body: JSON.stringify({ ...m, times: (m.times ?? "").split("\n"), sessionId: readSession() }),
       });
       const j = (await res.json().catch(() => ({}))) as { error?: string };
-      done(res.ok ? `Sent. Rithvik will reply to ${m.email}` : j.error || "Could not send right now.");
+      done(res.ok ? `Sent. Rithvik will reply to ${m.email}` : `${j.error || "Could not send right now."} The button above still works.`);
+      return res.ok;
     } catch {
-      done("Could not send right now.");
+      done("Could not send right now. The button above still works.");
+      return false;
     }
   }, [add, patch]);
 
   /** Handles a model tool call the server already validated; the client re-checks names against content.
    *  Typed chat: side effects only become buttons, so nothing happens until the visitor clicks. Voice mode (`now`):
-   *  the visitor asked out loud, so they happen at once with a tool row, except a meeting request, which still waits. */
+   *  the visitor asked out loud, so they happen at once with a tool row, except a meeting request and recruiter mode
+   *  (it leaves the page), which still wait for a click. */
   const runTool = useCallback((e: Extract<AgentEvent, { t: "tool" }>, now = false) => {
     const a = e.args ?? {};
     const tool = { name: pascal(e.name), args: Object.values(a).map((v) => clip(String(v), 40)).join(", ") };
@@ -224,7 +272,14 @@ export function useAgent(host: Host) {
       case "remember_visitor": // saved on the server; the row keeps it visible that the agent noted it
         add({ kind: "tool", name: "Noted", args: Object.keys(a).join(", "), result: e.result ?? "Noted for Rithvik" });
         return;
-      case "arrange_window": // window layout only: no navigation or data, so it applies at once in typed chat too
+      case "arrange_window":
+        // opening or closing a window is a side effect like the others: a button (at once in voice/cursor mode)
+        if (a.action === "open" || a.action === "close") {
+          const key = a.action === "close" ? `close:${a.window}` : OPEN_KEYS[a.window] ?? `open:${a.window}`;
+          act(key, `${a.action === "open" ? "Open" : "Close"} ${WINDOW_NAMES[a.window] ?? a.window}`, () => { host.arrange?.(a); });
+          return;
+        }
+        // moving, resizing or raising what is already open is layout only: no navigation or data, so it applies at once
         add({ kind: "tool", name: tool.name, args: tool.args, result: host.arrange?.(a) ?? "Not available here" });
         return;
       case "local_time":
@@ -262,12 +317,13 @@ export function useAgent(host: Host) {
         if (!a.name || !a.email || !a.times) return;
         const detail = [`To: Rithvik`, `Name: ${a.name}`, `Email: ${a.email}`, a.company && `Company: ${a.company}`, a.role && `Role: ${a.role}`,
           `Times: ${a.times.split("\n").join(" · ")}`, a.notes && `Notes: ${a.notes}`].filter((x): x is string => !!x);
-        act("meeting", "Send meeting request", () => void sendMeeting(a), { detail, once: true });
+        act("meeting", "Send meeting request", () => sendMeeting(a), { detail, once: true });
         return;
       }
       case "open_resume": act("resume", "Open resume", host.openResume); return;
       case "open_recruiter_mode":
-        if (location.pathname !== "/recruiter") act("recruiter", "Open recruiter mode", () => {
+        // always a button, in voice and cursor mode too: leaving the page is the visitor's call, never the model's
+        if (location.pathname !== "/recruiter") offer("recruiter", "Open recruiter mode", () => {
           // mid-conversation by voice: let it finish the sentence, and have the next page resume the session
           if (!liveActive()) { toRecruiter(); return; }
           try { sessionStorage.setItem(RESUME_KEY, "1"); } catch { /* voice won't resume */ }
@@ -290,22 +346,44 @@ export function useAgent(host: Host) {
     }
   }, [add, offer, compose, host, scroll, sectionName, sendMeeting]);
 
-  const copy = useCallback((text: string, msg: string) => {
-    navigator.clipboard?.writeText(text).then(() => host.toast(msg), () => {});
+  /** Copies text and says how it went (a toast either way). Resolves to whether the clipboard took it. */
+  const copy = useCallback(async (text: string, msg: string): Promise<boolean> => {
+    try {
+      await navigator.clipboard.writeText(text); // throws when there is no clipboard API (insecure context) or it is refused
+      host.toast(msg);
+      return true;
+    } catch {
+      host.toast("Could not copy: the browser blocked the clipboard");
+      return false;
+    }
   }, [host]);
 
-  /** Copies a read-only link to this conversation (the server mints it for the session this tab holds). */
-  const share = useCallback(async () => {
+  /** Copies a read-only link to this conversation (the server mints it for the session this tab holds). Where the
+   *  browser won't take it, the link goes into the chat as a row to copy by hand. `log` (from /share) always adds the row. */
+  const share = useCallback(async (log = false) => {
     if (!sessionId) return;
+    const row = (result: string) => add({ kind: "tool", name: "Share", args: "link", result });
+    // Started while the click is still the current gesture: Safari only allows clipboard writes then, and the link
+    // needs a server round trip first, so the clipboard is handed a promise of the text instead of the text.
+    const link = createShareLink(sessionId).then((r) => { if (!r.ok) throw new Error(r.error); return location.origin + r.path; });
+    let copied = false;
     try {
-      const r = await createShareLink(sessionId);
-      if (!r.ok) return host.toast(r.error);
-      await navigator.clipboard.writeText(location.origin + r.path);
-      host.toast("Link copied · expires in 30 days");
+      if (typeof ClipboardItem === "undefined" || !navigator.clipboard.write) throw new Error("no ClipboardItem");
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": link.then((u) => new Blob([u], { type: "text/plain" })) })]);
+      copied = true;
     } catch {
-      host.toast("Could not copy the link");
+      try { await navigator.clipboard.writeText(await link); copied = true; } catch { /* shown in the chat below instead */ }
     }
-  }, [host, sessionId]);
+    let url: string;
+    try { url = await link; } catch (e) {
+      const why = e instanceof Error && e.message ? e.message : "Could not create a link";
+      host.toast(why);
+      if (log) row(why);
+      return;
+    }
+    if (copied) { host.toast("Link copied · expires in 30 days"); if (log) row("Link copied · expires in 30 days"); }
+    else { host.toast("Copy the link from the chat"); row(`Copy this link (expires in 30 days): ${url}`); }
+  }, [add, host, sessionId]);
 
   // The export reads the latest rows through a ref, so the callbacks below stay stable.
   const itemsRef = useRef(items);
@@ -380,8 +458,10 @@ export function useAgent(host: Host) {
     setBusySince(Date.now());
     const gone = () => run.current !== me; // interrupted or cleared: stop touching the transcript
     const at = Date.now();
-    const context = collectContext({ design: host.design?.current, caseSlug: host.caseSlug ?? undefined, selection: selection.current || undefined });
-    selection.current = ""; // a quote applies to one question
+    const sel = selection.current;
+    const quote = sel.text && Date.now() - sel.at < SELECTION_TTL ? sel.text : undefined;
+    const context = collectContext({ design: host.design?.current, caseSlug: host.caseSlug ?? undefined, selection: quote });
+    selection.current = { text: "", at: 0 }; // a quote applies to one question
     let sources: Source[] = [];
     let answer = "";
     const finish = () => {
@@ -404,8 +484,9 @@ export function useAgent(host: Host) {
         signal: me.ctl.signal,
         body: JSON.stringify({
           message: q,
-          // Same slice the server keeps (5 messages); only completed exchanges, no notices or interrupted turns.
-          messages: turns.flatMap((t) => [{ role: "user", content: t.q }, { role: "assistant", content: t.a }]).slice(-5),
+          // Whole exchanges only (6 messages), so the oldest answer never arrives without its question; completed
+          // turns only, no notices or interrupted turns.
+          messages: historyMessages(turns),
           offered: turns.slice(-2).flatMap((t) => t.suggestions),
           context,
           sessionId: readSession() ?? undefined,
@@ -511,6 +592,8 @@ export function useAgent(host: Host) {
     run.current = null;
     r?.ctl.abort();
     offers.current = [];
+    shown.current = { row: null, keys: [] }; // the old button row is gone: later buttons start a new one
+    meeting.current = null;
     presses.current.clear();
     undos.current.clear();
     setBusySince(null);
@@ -541,13 +624,14 @@ export function useAgent(host: Host) {
         add, clear, scroll, copy, turns, exportMd, usage: showUsage, history: next,
         content: host.content, design: host.design, toggleFull: host.toggleFull, close: host.close,
         openCase: host.openCase, openResume: host.openResume, openComposer: compose,
-        openPlay: host.openPlay, lite: host.lite, setLite: host.setLite, share, canShare: !!sessionId && turns.length > 0, download: downloadChat,
+        openPlay: host.openPlay, lite: host.lite, setLite: host.setLite, share: () => void share(true), canShare: !!sessionId && turns.length > 0, download: downloadChat,
+        canExport: items.some((i) => i.kind === "user"), // the same test as the header's Copy/Download buttons
       });
     }
     // Starter chips answer instantly from content, with no /api/chat call.
     else if (!answerStarter(q, host.content, add, (a) => setTurns((p) => [...p, { q, a, suggestions: [], at: Date.now() }]))) void converse(q);
     return true;
-  }, [add, clear, compose, converse, cooldown, copy, exportMd, downloadChat, history, host, interrupt, scroll, sessionId, share, showUsage, turns]);
+  }, [add, clear, compose, converse, cooldown, copy, exportMd, downloadChat, history, host, interrupt, items, scroll, sessionId, share, showUsage, turns]);
 
   /** ↑/↓ through prompt history; returns the text to put in the input, or null when there is none. */
   const recall = useCallback((dir: 1 | -1): string | null => {
@@ -556,6 +640,8 @@ export function useAgent(host: Host) {
     hIdx.current = r.idx;
     return r.value;
   }, [history]);
+  /** Ends a history walk (the recalled line was edited or cleared): the next ↑ starts from the newest prompt again. */
+  const resetRecall = useCallback(() => { hIdx.current = -1; }, []);
 
   const undo = useCallback((id: number) => {
     const f = undos.current.get(id);
@@ -614,6 +700,9 @@ export function useAgent(host: Host) {
     const c = j.call;
     liveTools.current.push({ name, result: j.reply ?? "" });
     if (c) {
+      // each voice action gets its own button row: the last typed turn's row (and its cap) belongs to that turn
+      offers.current = [];
+      shown.current = { row: null, keys: [] };
       if (c.artifact) { const p = parseArtifact(c.artifact); if (p.ok) add({ kind: "artifact", spec: p.spec }); }
       else runTool({ t: "tool", id: c.id, name: c.name, args: c.args, result: c.result }, true);
       flushOffers();
@@ -621,5 +710,5 @@ export function useAgent(host: Host) {
     return j.reply ?? "Rejected.";
   }, [add, runTool, flushOffers]);
 
-  return { refreshUsage, liveText, liveTurnEnd, liveTool, items, turns, usage, canExport: items.some((i) => i.kind === "user"), copyChat, downloadChat, canShare: !!sessionId && turns.length > 0, share, history, busySince, cooldown, submit, interrupt, press, recall, undo, clear, copy };
+  return { refreshUsage, liveText, liveTurnEnd, liveTool, items, turns, usage, canExport: items.some((i) => i.kind === "user"), copyChat, downloadChat, canShare: !!sessionId && turns.length > 0, share, history, busySince, cooldown, submit, interrupt, press, recall, resetRecall, undo, clear, copy };
 }

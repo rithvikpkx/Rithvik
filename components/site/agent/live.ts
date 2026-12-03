@@ -29,6 +29,8 @@ export const RESUME_KEY = "rithvik-live-resume";
 
 const MAX_MS = 10 * 60_000;
 const IDLE_MS = 2 * 60_000;
+/** How long a "disconnected" connection gets to recover before the session ends. */
+const RECOVER_MS = 5000;
 const OFF: LiveSnap = { phase: "off", message: "" };
 const subs = new Set<() => void>();
 let snap: LiveSnap = OFF;
@@ -152,23 +154,23 @@ export async function startLive(h: LiveHandlers, prefs: LivePrefs) {
   if (s || snap.phase === "connecting") return;
   const mine = ++gen;
   set({ phase: "connecting", message: "Connecting…" });
-  let mic: MediaStream | undefined, pc: RTCPeerConnection | undefined;
+  let mic: MediaStream | undefined, pc: RTCPeerConnection | undefined, ac: AudioContext | undefined;
   try {
     mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     pc = new RTCPeerConnection();
     const audio = new Audio();
     audio.autoplay = true;
-    const ac = new AudioContext();
-    void ac.resume();
-    const inA = ac.createAnalyser(), outA = ac.createAnalyser();
+    const ctx = (ac = new AudioContext()); // also held outside, so a failed start can close it
+    void ctx.resume();
+    const inA = ctx.createAnalyser(), outA = ctx.createAnalyser();
     inA.fftSize = outA.fftSize = 256;
-    ac.createMediaStreamSource(mic).connect(inA);
+    ctx.createMediaStreamSource(mic).connect(inA);
     pc.ontrack = (ev) => {
       const stream = ev.streams[0] ?? new MediaStream([ev.track]);
       audio.srcObject = stream;
       // after a page load (resumed session) the browser may block sound until a tap: say so, and the orb unmutes
       audio.play().catch(() => set({ muted: true }));
-      ac.createMediaStreamSource(stream).connect(outA); // listen only; playback stays on the <audio> element
+      ctx.createMediaStreamSource(stream).connect(outA); // listen only; playback stays on the <audio> element
     };
     mic.getAudioTracks().forEach((t) => pc!.addTrack(t, mic!));
     const dc = pc.createDataChannel("oai-events");
@@ -184,14 +186,24 @@ export async function startLive(h: LiveHandlers, prefs: LivePrefs) {
     if (!res.ok || !data.sdp) throw new Error(data.error ?? "Voice mode could not start.");
     if (mine !== gen) throw new Error("");
     await pc.setRemoteDescription({ type: "answer", sdp: data.sdp });
-    s = { pc, dc, mic, audio, ac, inA, outA, timers: [setTimeout(() => stopLive("Voice mode ended after 10 minutes."), MAX_MS)], thinking: false, h, sb: standby() };
+    s = { pc, dc, mic, audio, ac: ctx, inA, outA, timers: [setTimeout(() => stopLive("Voice mode ended after 10 minutes."), MAX_MS)], thinking: false, h, sb: standby() };
     dc.onmessage = (m) => onEvent(h, String(m.data));
-    pc.onconnectionstatechange = () => { if (pc?.connectionState === "failed" || pc?.connectionState === "disconnected") stopLive("Voice mode disconnected."); };
+    const conn = pc;
+    let drop: ReturnType<typeof setTimeout> | undefined;
+    conn.onconnectionstatechange = () => {
+      const st = conn.connectionState;
+      clearTimeout(drop);
+      if (s?.pc !== conn) return; // already stopped (stopLive closes the connection itself)
+      if (st === "failed" || st === "closed") stopLive("Voice mode disconnected.");
+      // "disconnected" is often a blip WebRTC recovers from on its own: end only if it lasts
+      else if (st === "disconnected") drop = setTimeout(() => { if (s?.pc === conn && conn.connectionState !== "connected") stopLive("Voice mode disconnected."); }, RECOVER_MS);
+    };
     set({ phase: "ready", message: "" });
     touch();
   } catch (err) {
     mic?.getTracks().forEach((t) => t.stop());
     pc?.close();
+    void ac?.close().catch(() => {}); // one AudioContext per attempt: a failed or refused start must not leak it
     if (mine !== gen) return;
     const denied = (err as Error).name === "NotAllowedError";
     set({ phase: "error", message: denied ? "Microphone blocked. Allow it in your browser." : (err as Error).message || "Voice mode could not start." });

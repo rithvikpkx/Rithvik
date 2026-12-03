@@ -6,6 +6,7 @@ import type { CSSProperties } from "react";
 import { UptimeStrip } from "@/components/site/charts/Figures";
 import { delta, PERIOD_LABEL } from "@/lib/analytics/shape";
 import type { Dashboard as D } from "@/lib/analytics/types";
+import { toMs } from "@/lib/charts/scale";
 import { fmtInt, fmtMs, fmtRate, fmtUptime, fmtUsd, healthState } from "@/lib/status/format";
 import AiSummary from "./AiSummary";
 import Globe from "./Globe";
@@ -32,7 +33,7 @@ export default function Dashboard({ d, base = "/admin", write, sample }: { d: D;
   const totalVisitors = d.countries.reduce((s, c) => s + c.value, 0);
   const used = d.features.filter((f) => f.visitors > 0).slice(0, 10);
   const untouched = d.features.filter((f) => f.visitors === 0);
-  const health = healthState(d.system.uptime.recent);
+  const health = healthState(d.system.uptime.recent, toMs(d.generatedAt)); // as of the read, so a stopped pinger shows
   const pctUp = (f: number | null) => fmtUptime(f === null ? null : f * 100);
   const big: { l: string; v: number | null; kind: "int" | "dur"; d: number | null }[] = [
     { l: "visits", v: k.visits, kind: "int", d: delta(k.visits, p?.visits) },

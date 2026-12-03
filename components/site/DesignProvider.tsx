@@ -102,7 +102,8 @@ async function switchLook(live: { current: Live }, id: string, opts: Opts = {}) 
     persist(id);
   };
   running?.skipTransition(); // the old sweep jumps to its end; the new one starts from that frame
-  if (opts.instant || !document.startViewTransition) go();
+  // performance mode (`html.lite`) skips the 900ms sweep too: it is the most expensive frame work a switch does
+  if (opts.instant || !document.startViewTransition || html.classList.contains("lite")) go();
   else {
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const cls = reduce ? "vt-fade" : "vt-reveal";
@@ -164,7 +165,13 @@ export default function DesignProvider({ initial, palettes, children }: { initia
     if (deep) { url.searchParams.delete("theme"); history.replaceState(history.state, "", url); }
     const fromDom = html.dataset.theme;
     if (fromDom && fromDom !== live.current.current && live.current.entries.some((e) => e.id === fromDom)) void apply(fromDom, { instant: true, silent: true });
-    else if (deep) persist(live.current.current);
+    else {
+      if (deep) persist(live.current.current);
+      // The layout set color-scheme from the cookie's look; a `?theme=` page renders another one, so match it here
+      // (dark Glyph under a light cookie had light scrollbars and form controls).
+      const entry = live.current.entries.find((e) => e.id === live.current.current);
+      if (entry) html.style.colorScheme = (entry.kind === "design" ? entry.meta.dark : entry.dark) ? "dark" : "light";
+    }
     if (designById(live.current.current)) ensureFonts(designById(live.current.current));
 
     const onClick = (e: MouseEvent) => {

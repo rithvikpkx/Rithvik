@@ -9,22 +9,27 @@ import Pulse from "@/components/admin/Pulse";
 import { Empty, Panel, Ranks } from "@/components/admin/ui";
 import { DayRing } from "@/components/admin/viz";
 import { toMs } from "@/lib/charts/scale";
-import { bucketLabel, fmtInt, fmtMs, fmtRate, fmtStamp, fmtUptime, fmtUsd, healthState } from "@/lib/status/format";
+import { bucketLabel, fmtAge, fmtInt, fmtMs, fmtRate, fmtStamp, fmtUptime, fmtUsd, healthState } from "@/lib/status/format";
 import { loadStatus, loadTraffic } from "@/lib/status/load";
+import { pageMeta } from "@/lib/seo";
+import { serverNow } from "@/lib/analytics/server";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
   title: "Status",
   description: "Live uptime, visitors, response times, errors and cost for rithvik.ai and its chat agent.",
-  alternates: { canonical: "/status" },
-};
+  path: "/status",
+});
+
+// Rendered per request (it reads ?range anyway); the data reads are cached 60s and re-read when stale (lib/status/load.ts).
+export const dynamic = "force-dynamic";
 
 /** /status: the public, condensed version of the admin dashboard in the same dark instrument language. Counts and
  *  timings only: no IPs, organisations, emails, questions or cities, and countries with fewer than three visitors
  *  are grouped as "other". Server-rendered; the 24h / 7d switch is a link. */
 export default async function StatusPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const range = (await searchParams).range === "7d" ? "7d" : "24h";
-  const [data, traffic] = await Promise.all([loadStatus(), loadTraffic()]);
-  const state = data ? healthState(data.uptime.recent) : null;
+  const [data, traffic, now] = await Promise.all([loadStatus(), loadTraffic(), serverNow()]);
+  const state = data ? healthState(data.uptime.recent, now) : null;
   const w = data?.windows[range];
   const t = traffic[range];
   const span = range === "24h" ? "last 24 hours" : "last 7 days";
@@ -54,7 +59,7 @@ export default async function StatusPage({ searchParams }: { searchParams: Promi
       <main className="d-main">
         <section className="d-hero" aria-label="Current status">
           <div className="d-hero-l">
-            <p className="d-kicker">{data ? `updated ${fmtStamp(data.generatedAt).toLowerCase()}` : "status"}</p>
+            <p className="d-kicker">{data ? `updated ${fmtStamp(data.generatedAt).toLowerCase()} · ${fmtAge(data.generatedAt, now)}` : "status"}</p>
             <h1 className={`d-state ${state?.tone ?? "none"}`}><i aria-hidden="true" />{state ? state.text : "Status data is unavailable right now."}</h1>
             {data ? (
               <ul className="d-big">
