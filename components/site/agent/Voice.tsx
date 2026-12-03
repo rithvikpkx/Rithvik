@@ -78,6 +78,7 @@ export default function Voice({ onTranscript, live, reveal }: { onTranscript: (t
   const pop = useRef<HTMLSpanElement>(null);
   const orb = useRef<HTMLSpanElement>(null);
   const label = useRef<HTMLSpanElement>(null);
+  const liveBtn = useRef<HTMLButtonElement>(null);
   const handlers = useRef(live);
   useEffect(() => { handlers.current = live; });
   const busy = state === "listening" || state === "transcribing";
@@ -89,6 +90,8 @@ export default function Voice({ onTranscript, live, reveal }: { onTranscript: (t
   useEffect(() => {
     if (!on) return;
     const bar = orb.current?.closest<HTMLElement>(".agent-bar");
+    // the stage hides the prompt: focus left in it would swallow keys (T for the next look) into a field nobody sees
+    if (document.activeElement?.classList.contains("ab-input") && bar?.contains(document.activeElement)) liveBtn.current?.focus({ preventScroll: true });
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let raf = 0, mic = 0, out = 0, last: Phase | "" = "";
     const tick = () => {
@@ -209,7 +212,7 @@ export default function Voice({ onTranscript, live, reveal }: { onTranscript: (t
         <span className="vo-status" role="status" aria-live="polite" data-state={lv.message ? "error" : state}>{lv.message || message}</span>
       )}
       <span className="vo-cap">
-      <button type="button" className="vo-btn vo-live" aria-pressed={on} onClick={toggleLive} disabled={lv.phase === "connecting"}
+      <button type="button" ref={liveBtn} className="vo-btn vo-live" aria-pressed={on} onClick={toggleLive} disabled={lv.phase === "connecting"}
         aria-label={on ? "End voice mode" : "Voice mode"} data-tip={on ? "End voice (Esc)" : "Talk with RAG"}>
         {on ? <Icon name="x" /> : <i className="vo-seed" aria-hidden="true" />}
       </button>
