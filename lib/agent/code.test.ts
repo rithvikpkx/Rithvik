@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blockedPath, checkSteps, cleanSteps, langOf, numberLines, okPath, parseWalk, rangeHeader, splitLines, viewEnd, viewWindow, MAX_LINE, MAX_RANGE, VIEW_LINES, type CodeWalk } from "./code.ts";
+import { blockedPath, checkSteps, cleanSteps, fileHref, fileText, langOf, numberLines, okPath, parseWalk, rangeHeader, splitLines, viewEnd, viewWindow, MAX_LINE, MAX_RANGE, VIEW_LINES, type CodeWalk } from "./code.ts";
 import { screenCalls, validateToolCall, type Allowed, type ToolCtx } from "./tools.ts";
 
 const file = (n: number, line = (i: number) => `line ${i}`) => Array.from({ length: n }, (_, i) => line(i + 1)).join("\n") + "\n";
@@ -34,6 +34,11 @@ test("code: numberLines prefixes each line and cuts at a whole line", () => {
   assert.equal(numberLines("x".repeat(5000), 100).to, 1, "one over-long line still comes back");
   assert.deepEqual(numberLines(body, 2000, 999), { text: "", from: 0, to: 0, total: 640 });
   assert.equal(numberLines("", 100).total, 0);
+  // odd start values: NaN and anything below 1 read from the top, Infinity is past the end
+  assert.equal(numberLines(body, 2000, NaN).from, 1);
+  assert.equal(numberLines(body, 2000, -5).from, 1);
+  assert.equal(numberLines(body, 2000, 2.7).from, 2);
+  assert.equal(numberLines(body, 2000, Infinity).to, 0);
 });
 
 test("code: viewWindow shows a whole small file, and a window around the first step of a long one", () => {
@@ -53,6 +58,13 @@ test("code: viewWindow shows a whole small file, and a window around the first s
   // the character cap ends the window early, at a whole line
   const wide = viewWindow(file(300, () => "x".repeat(200)));
   assert.ok(wide.lines.length < 300 && wide.lines.length * 201 <= 24_000 + 201);
+  // fewer than VIEW_LINES lines but over the character cap: a step near the end must still be in view
+  const late = viewWindow(file(300, () => "x".repeat(100)), 280);
+  assert.equal(viewEnd(late), 300);
+  assert.ok(late.start > 1 && late.start <= 277 && checkSteps([{ from: 280, to: 290, say: "x" }], late));
+  assert.ok(late.lines.join("\n").length <= 24_000);
+  assert.deepEqual(viewWindow("", 5), { start: 1, lines: [], total: 0 });
+  assert.equal(viewWindow(long, NaN).start, 1);
 });
 
 test("code: checkSteps keeps every range inside the shown lines", () => {
@@ -95,9 +107,30 @@ test("code: blockedPath refuses env files, keys and anything named secret or cre
     assert.ok(blockedPath(p), p);
     assert.ok(!okPath(p), p);
   }
-  for (const p of ["app.py", "src/env.ts", "docs/keyboard.md", "lib/keys.ts", "environment.yml"]) assert.ok(!blockedPath(p), p);
+  for (const p of ["app.py", "src/env.ts", "docs/keyboard.md", "lib/keys.ts", "environment.yml", "ssh/id_rsa.pub", "npmrc.md"]) assert.ok(!blockedPath(p), p);
+  // keystores, SSH private keys and credential dotfiles; case, trailing slashes and padding change nothing
+  for (const p of ["certs/server.pem/", "a/b.KEY ", "android/release.jks", "cert.p12", "ssh/id_ed25519", ".npmrc", "home/.netrc", "x/.Env "]) assert.ok(blockedPath(p), p);
   assert.ok(okPath("src/pages/Home page.jsx"));
-  for (const p of ["../etc/passwd", "a/../../b", "a?b", "a#L1", "x".repeat(201), ""]) assert.ok(!okPath(p), p);
+  for (const p of ["../etc/passwd", "a/../../b", "a?b", "a#L1", "x".repeat(201), "", "a%2e%2e/b", "a\\..\\b"]) assert.ok(!okPath(p), p);
+  // every segment must be a real name: GitHub could normalise these to a path that was never checked
+  for (const p of ["certs/", "a//b", "./x.py", "a/./b", "a/ x.py", "a/x.py ", " a/x.py"]) assert.ok(!okPath(p), p);
+});
+
+test("code: fileText decodes a contents reply and refuses folders, links, big and binary files", () => {
+  const b64 = (s: string) => Buffer.from(s, "utf8").toString("base64").replace(/(.{60})/g, "$1\n"); // GitHub wraps at 60
+  const reply = (body: string, extra: Record<string, unknown> = {}) => ({ type: "file", path: "src/app.py", encoding: "base64", size: Buffer.byteLength(body), content: b64(body), ...extra });
+  const text = "def f():\n    return \"héllo ✓\"\n".repeat(20);
+  assert.deepEqual(fileText(reply(text), "src/app.py", 200_000), { ok: true, body: text });
+  const why = (raw: unknown) => { const r = fileText(raw, "src/app.py", 200_000); return r.ok ? "ok" : r.why; };
+  assert.equal(why([{ type: "file", path: "src/app.py" }]), "not a file", "a folder lists as an array");
+  assert.equal(why(reply(text, { type: "symlink", target: "../.env" })), "not a file");
+  assert.equal(why(reply(text, { type: "submodule" })), "not a file");
+  assert.equal(why(reply(text, { path: ".env" })), "elsewhere", "a link GitHub resolved to another file");
+  assert.equal(why(reply(text, { size: 200_001 })), "too large", "GitHub's byte count decides, before decoding");
+  assert.equal(why(reply("", { size: 5_000_000, encoding: "none", content: "" })), "too large");
+  assert.equal(why(reply("PNG\u0000\u0001")), "binary");
+  assert.equal(why(reply(text, { content: "%%%" })), "not a file");
+  assert.equal(why(null), "not a file");
 });
 
 const WALK: CodeWalk = {
@@ -115,6 +148,10 @@ test("code: parseWalk rebuilds a walk and rejects a tampered one", () => {
     { ...WALK, href: "https://evil.example/rithvikpkx/BoilerFrame/blob/HEAD/app.py" },
     { ...WALK, href: "javascript:alert(1)" },
     { ...WALK, href: `${WALK.href}?x=1` },
+    { ...WALK, href: "https://github.com/rithvikpkx/BoilerFrame/blob/HEAD/../../attacker/repo" },
+    { ...WALK, href: "https://github.com/rithvikpkx/Other/blob/HEAD/server/app.py" }, // not the repo on show
+    { ...WALK, href: "https://github.com/rithvikpkx/BoilerFrame/blob/HEAD/server/other.py" },
+    { ...WALK, href: "https://github.com.evil.example/rithvikpkx/BoilerFrame/blob/HEAD/server/app.py" },
     { ...WALK, path: ".env" },
     { ...WALK, lines: [] },
     { ...WALK, lines: ["a", 2] },
@@ -124,6 +161,10 @@ test("code: parseWalk rebuilds a walk and rejects a tampered one", () => {
     { ...WALK, steps: [] },
   ];
   for (const b of bad) assert.equal(parseWalk(b), null, JSON.stringify(b)?.slice(0, 80));
+  // a path with a space: each segment encoded the same way on both ends
+  const spaced = { ...WALK, path: "src/Home page.jsx", href: fileHref("rithvikpkx", "BoilerFrame", "src/Home page.jsx") };
+  assert.equal(spaced.href, "https://github.com/rithvikpkx/BoilerFrame/blob/HEAD/src/Home%20page.jsx");
+  assert.deepEqual(parseWalk(spaced), spaced);
 });
 
 // ---- the show_code tool: validation, and the server-side screen with a stubbed file reader ----

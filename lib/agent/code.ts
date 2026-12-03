@@ -34,7 +34,7 @@ export function splitLines(body: string): string[] {
  *  always at least one). `from`..`to` is what was kept (0..0 for an empty file or a start past the end). */
 export function numberLines(body: string, maxChars: number, start = 1): { text: string; from: number; to: number; total: number } {
   const lines = splitLines(body), total = body ? lines.length : 0;
-  const from = Math.max(1, Math.floor(start));
+  const from = Number.isNaN(start) ? 1 : Math.max(1, Math.floor(start)); // NaN would make every comparison false
   const out: string[] = [];
   let used = 0;
   for (let n = from; n <= total; n++) {
@@ -54,15 +54,14 @@ export const rangeHeader = (r: { from: number; to: number; total: number }): str
 export function viewWindow(body: string, from = 1): CodeView {
   const all = splitLines(body), total = body ? all.length : 0;
   const fits = total <= VIEW_LINES && body.length <= VIEW_CHARS;
-  const start = fits || from > total ? 1 : Math.max(1, Math.min(from - VIEW_LEAD, total - VIEW_LINES + 1));
-  const lines: string[] = [];
-  let used = 0;
-  for (let n = start; n <= total && lines.length < VIEW_LINES; n++) {
-    used += all[n - 1].length + 1;
-    if (lines.length && used > VIEW_CHARS) break;
-    lines.push(all[n - 1]);
-  }
-  return { start, lines, total };
+  let start = fits || !(from <= total) ? 1 : Math.max(1, Math.floor(from) - VIEW_LEAD);
+  let end = start - 1, used = 0; // lines start..end are in the window, `used` characters with their newlines
+  const room = (n: number) => end - start + 1 < VIEW_LINES && used + all[n - 1].length + 1 <= VIEW_CHARS;
+  while (end < total && (end < start || room(end + 1))) used += all[end++].length + 1; // always at least one line
+  // reached the end with room to spare: take lines from above instead, so a step near the end isn't on a near-empty
+  // page. Counted in characters too, or a short file of long lines would start at line 1 and lose its last steps.
+  while (end === total && start > 1 && room(start - 1)) used += all[--start - 1].length + 1;
+  return { start, lines: all.slice(start - 1, end), total };
 }
 
 /** The last line number a view shows. */
@@ -108,24 +107,58 @@ export function langOf(path: string): string {
 }
 
 /** Paths never read or shown even from a public repo, in case a secret was committed by accident: .env files, private
- *  keys (*.pem, *.key), and anything whose path says secret or credential. */
+ *  keys (*.pem, *.key, keystores, SSH keys), package-manager and login credential files, and anything whose path says
+ *  secret or credential. Judged per segment, so a trailing slash or padding can't slip a key past an end anchor. */
 export function blockedPath(path: string): boolean {
   const p = path.toLowerCase();
-  return /secret|credential/.test(p) || p.split("/").some((seg) => seg.startsWith(".env")) || /\.(pem|key)$/.test(p);
+  return /secret|credential/.test(p) || p.split("/").map((seg) => seg.trim()).some((seg) =>
+    seg.startsWith(".env") || /\.(pem|key|p12|pfx|jks|keystore)$/.test(seg)
+    || /^id_(rsa|dsa|ecdsa|ed25519)$/.test(seg) || /^\.(npmrc|pypirc|netrc|pgpass|htpasswd)$/.test(seg));
 }
 
 const NAME = /^[\w.\-]{1,100}$/;
-/** A repo path as read_code accepts it: plain characters only, no "..", never a blocked path. */
-export const okPath = (path: string): boolean => /^[\w.\-/ ]{1,200}$/.test(path) && !path.includes("..") && !blockedPath(path);
+/** A repo path as read_code accepts it: plain characters only, every segment a real name (no empty, "." or ".."
+ *  segment and no padding spaces, so the path GitHub resolves is the path that was checked), never a blocked path. */
+export const okPath = (path: string): boolean => /^[\w.\-/ ]{1,200}$/.test(path)
+  && path.split("/").every((seg) => seg && seg === seg.trim() && seg !== "." && seg !== "..") && !blockedPath(path);
+
+/** A file's text from GitHub's contents API reply (JSON, base64 content), or why it can't be read. */
+export type FileText = { ok: true; body: string } | { ok: false; why: "not a file" | "elsewhere" | "too large" | "binary" };
+
+/** Checks a contents API reply for `path` before decoding it: a directory (an array), a submodule or an unresolved
+ *  symlink is not a file; a symlink GitHub resolved to another file is refused (its target never passed blockedPath);
+ *  over `maxBytes` (GitHub's own byte count, so before any decoding) is too large; a NUL byte means binary. */
+export function fileText(raw: unknown, path: string, maxBytes: number): FileText {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, why: "not a file" };
+  const f = raw as Record<string, unknown>;
+  if (f.type !== "file") return { ok: false, why: "not a file" };
+  if (f.path !== path) return { ok: false, why: "elsewhere" };
+  if (typeof f.size !== "number" || f.size > maxBytes) return { ok: false, why: "too large" };
+  // files over 1 MB come with encoding "none" and no content; the size check above already refused those
+  if (f.encoding !== "base64" || typeof f.content !== "string") return { ok: false, why: "too large" };
+  let bytes: Uint8Array;
+  try { bytes = Uint8Array.from(atob(f.content.replace(/\s/g, "")), (c) => c.charCodeAt(0)); } catch { return { ok: false, why: "not a file" }; }
+  if (bytes.includes(0)) return { ok: false, why: "binary" };
+  return { ok: true, body: new TextDecoder().decode(bytes) };
+}
+
+/** The GitHub page of `path` in `user`'s `repo` on its default branch, each segment encoded. The server builds a
+ *  walk's link with it from allow-listed names; the page checks a walk's link against it. */
+export const fileHref = (user: string, repo: string, path: string): string =>
+  `https://github.com/${user}/${encodeURIComponent(repo)}/blob/HEAD/${path.split("/").map(encodeURIComponent).join("/")}`;
 
 /** Rebuilds a walk that crossed the network (the page trusts no frame): every field re-checked, the link accepted only
- *  as a github.com file page, the lines re-capped, the steps re-validated against them. Null when anything is off. */
+ *  as the github.com page of this very repo and path, the lines re-capped, the steps re-validated against them. Null
+ *  when anything is off. */
 export function parseWalk(raw: unknown): CodeWalk | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
   const str = (v: unknown) => (typeof v === "string" ? v : "");
   const repo = str(r.repo), path = str(r.path), href = str(r.href), lang = str(r.lang);
-  if (!NAME.test(repo) || !okPath(path) || !/^https:\/\/github\.com\/[\w.\-]+\/[\w.\-]+\/blob\/[\w.\-/%]+$/.test(href)) return null;
+  if (!NAME.test(repo) || !okPath(path)) return null;
+  // the owner is the one part the page can't know; the rest must be the file on show, so no "../" can lead elsewhere
+  const user = href.match(/^https:\/\/github\.com\/([A-Za-z0-9-]{1,39})\//)?.[1];
+  if (!user || href !== fileHref(user, repo, path)) return null;
   if (!Array.isArray(r.lines) || !r.lines.length || r.lines.length > VIEW_LINES || !r.lines.every((l) => typeof l === "string" && l.length <= MAX_LINE + 1)) return null;
   const start = r.start, total = r.total;
   if (!Number.isInteger(start) || (start as number) < 1 || !Number.isInteger(total) || (total as number) < (start as number) + r.lines.length - 1) return null;
