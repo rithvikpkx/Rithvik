@@ -257,7 +257,8 @@ export function setVoice(v: VoiceValue | null): boolean {
   const now = performance.now();
   if (next !== SILENT && now - voiceAt < VOICE_MIN_MS) return false; // the next call tries again
   voiceShown = next; voiceAt = now;
-  if (visible && !document.hidden) kick(); // a running loop ignores this; off screen there is nothing to draw
+  // a running loop ignores this; off screen, or a look that never reads u_voice, there is nothing new to draw
+  if (visible && !document.hidden && (U.u_voice || PU.u_voice)) kick();
   return true;
 }
 
