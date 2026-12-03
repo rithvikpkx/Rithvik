@@ -1,0 +1,22 @@
+/* Chladni name + portrait effects. */
+
+/* a letter near the pointer rings: two ghosts at the ends of its swing along the line to the pointer, a shiver
+   (--jx/--jy, a fresh pair per frame from name-fx.tsx), and brass warming through the sand-white */
+[data-kn="chladni"] .kn-g {
+  --a: calc(var(--k) * .042em); --g: color-mix(in srgb, #E4C68E calc(var(--k) * 60%), transparent);
+  transform: translate3d(calc(var(--x) + var(--jx, 0) * var(--k) * .012em), calc(var(--y) + var(--jy, 0) * var(--k) * .012em), 0);
+  text-shadow: calc(var(--px) * var(--a)) calc(var(--py) * var(--a)) 0 var(--g), calc(var(--px) * var(--a) * -1) calc(var(--py) * var(--a) * -1) 0 var(--g);
+}
+[data-kn="chladni"] .ly-first .kn-g { color: color-mix(in srgb, #E4C68E calc(var(--k) * 55%), #F4ECDD); }
+[data-kn="chladni"] .ly-last .kn-g { color: color-mix(in srgb, #E4C68E calc(var(--k) * 55%), #E2D3B6); }
+/* sand finds the still line under a ringing letter: a row of grains gathers at its foot */
+[data-kn="chladni"] .kn-l::after { content: ""; position: absolute; left: 6%; right: 6%; bottom: .04em; height: 3px; pointer-events: none;
+  background: radial-gradient(circle, #ECE0C4 0 .8px, transparent 1px) 0 0 / 4px 3px, radial-gradient(circle, rgba(236, 224, 196, .7) 0 .7px, transparent .9px) 2px 1px / 7px 3px;
+  opacity: clamp(0, calc(var(--k) * 1.8 - .25), 1); }
+
+/* portrait: a sand figure, shaken outward from the centre */
+[data-pfx="chladni"] { --pfx-off: circle(0% at 50% 50%); --pfx-on: circle(75% at 50% 50%); --pfx-t: 760ms; --pfx-cap-bg: rgba(23, 19, 15, .82); --pfx-cap-fg: #ECE0C4; }
+[data-pfx="chladni"] .pfx-scan { display: none; }
+[data-pfx="chladni"] .pfx-cap b { font-family: var(--ch-mono, ui-monospace, monospace); font-weight: 400; letter-spacing: .14em; }
+/* the plate shows through at the rim, where the sand thins out */
+.ch-pfx-rim { border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 230, 190, .25), inset 0 0 26px 6px rgba(23, 19, 15, .7); }

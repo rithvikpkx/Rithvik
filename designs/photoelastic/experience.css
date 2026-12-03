@@ -1,0 +1,38 @@
+/* Photoelastic Experience: black stations with a steel bezel that light up in fringe colours once the strip reaches
+   them, the strip itself, and the Purdue P cut from acrylic and clamped in the polariscope. The calm still is the base
+   state (no loops at all: the only motion is the pointer and the press). */
+:root[data-design="photoelastic"] .ly-xp { --xp-w: 10px; }
+:root[data-design="photoelastic"] .ly-st-node { background: #0B0C10; color: var(--pe-mut); font: 500 11.5px/1 var(--pe-mono); box-shadow: 0 0 0 1px rgba(255, 255, 255, .14), 0 0 0 4px #08090B, 0 0 0 5px rgba(255, 255, 255, .06); }
+:root[data-design="photoelastic"] .ly-st[data-lit] .ly-st-node { color: #fff; border: 2px solid transparent;
+  background: linear-gradient(#0B0C10, #0B0C10) padding-box, conic-gradient(from 200deg, #F8F3BE, #E4D170, #935558, #4F60E6, #6DA4FF, #C3F4D0, #F1EC45, #F8F3BE) border-box;
+  box-shadow: 0 0 26px -8px rgba(241, 201, 77, .55); }
+:root[data-design="photoelastic"] .ly-st-role { font: 600 clamp(1.4rem, 2.2vw, 1.9rem)/1.12 var(--pe-display); font-stretch: 112%; letter-spacing: -.015em; }
+:root[data-design="photoelastic"] .ly-st-when { font-family: var(--pe-mono); }
+:root[data-design="photoelastic"] .ly-st-pts li::before { width: 6px; height: 2px; top: .72em; background: linear-gradient(90deg, #F1C94D, #4F60E6); }
+:root[data-design="photoelastic"] .ly-edu-cap h3 { font-stretch: 112%; font-weight: 600; letter-spacing: -.015em; }
+
+/* the strip: a dark groove, the fringe orders lighting down it in bands as you scroll */
+:root[data-design="photoelastic"] .px-groove { background: linear-gradient(90deg, #050506, #1C1F24 45%, #2A2E35 55%, #050506) center / 4px 100% no-repeat; }
+:root[data-design="photoelastic"] .px-beam { background: var(--pe-ramp-v) center top / 2px 360px repeat-y; filter: drop-shadow(0 0 4px rgba(241, 201, 77, .45)); }
+:root[data-design="photoelastic"] .px-contact { width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff, #F8F3BE 45%, #C09B00); box-shadow: 0 0 0 3px rgba(255, 255, 255, .08), 0 0 16px 3px rgba(241, 201, 77, .5); }
+
+/* the acrylic P: the contact (and the brightest fringes) follow the pointer; a press squeezes the jaws in */
+:root[data-design="photoelastic"] .px-obj { --cx: calc(46% + var(--px) * 22%); --cy: calc(30% + var(--py) * 16%); --sq: 0; }
+:root[data-design="photoelastic"] .ly-edu-obj:active .px-obj { --sq: 1; }
+:root[data-design="photoelastic"] .px-obj > * { position: absolute; display: block; inset: 3%; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
+/* the light box behind the specimen, showing through the clear plastic */
+:root[data-design="photoelastic"] .px-glow { --m: var(--p-sil); inset: -2%; filter: blur(22px); opacity: .5; background: radial-gradient(circle at var(--cx) var(--cy), #F8F3BE, #6DA4FF 40%, transparent 72%); }
+:root[data-design="photoelastic"] .px-sil { --m: var(--p-sil); background: radial-gradient(circle at var(--cx) var(--cy), #1E2433, #0B0C10 60%); }
+:root[data-design="photoelastic"] .px-ring { --m: var(--p-ring); background: linear-gradient(170deg, #F4F6FA, #AEB6C4 36%, #4A505A 60%, #DDE3EC); }
+/* the face: fringes from the contact, more of them under the press */
+:root[data-design="photoelastic"] .px-face { --m: var(--p-face);
+  background: radial-gradient(ellipse calc(62% - var(--sq) * 18%) calc(120% - var(--sq) * 34%) at var(--cx) var(--cy), var(--pe-contact)); }
+/* a sliver of the light box's reflection across the face */
+:root[data-design="photoelastic"] .px-spec { --m: var(--p-face); background: linear-gradient(110deg, transparent 40%, rgba(255, 255, 255, .35) 47%, transparent 54%) calc(30% - var(--px) * 40%) 0 / 260% 100% no-repeat; mix-blend-mode: screen; }
+/* the jaws: steel bars bearing on the P's top edge and on the foot of its stem (unmasked; the P spans 24.85% to
+   75.15% of the box: contain-fitted into the 94% square at its 1.87:1 aspect) */
+:root[data-design="photoelastic"] .px-obj > .px-jaw { -webkit-mask: none; mask: none; inset: auto; height: 7%; border-radius: 1px;
+  background: linear-gradient(180deg, #4A4F57, #24272D 55%, #121418); box-shadow: 0 10px 18px -10px #000;
+  transition: translate 520ms var(--xp-spring, ease); }
+:root[data-design="photoelastic"] .px-jaw-t { left: 36%; width: 30%; top: calc(24.85% - 7%); box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .55), 0 -10px 18px -10px #000; translate: 0 calc(var(--sq) * 4px); }
+:root[data-design="photoelastic"] .px-jaw-b { left: 8%; width: 30%; top: 75.15%; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 10px 18px -10px #000; translate: 0 calc(var(--sq) * -4px); }

@@ -1,0 +1,243 @@
+/* Chladni: a bowed bronze plate on a dark bench, and the sand that finds its silence. Three materials only: turned
+   bronze (surfaces, lit from the top left), pale sand (type, figures, anything gathered), brass (what is live or
+   current). Tokens first, then the bench and the plate, the header, the sections, the shared bodies, the chrome, and
+   the calm still. The Contact garden lives in garden.css. */
+:root[data-design="chladni"] {
+  --ch-bg: #110F0C; --ch-bg2: #17130F; --ch-plate1: #3A3026; --ch-plate2: #231D17; --ch-plate3: #18140F;
+  --ch-fg: #F2E9D8; --ch-soft: #D8CBB2; --ch-mut: #BCAE96; --ch-dim: #A99B84;
+  --ch-sand: #ECE0C4; --ch-gold: #E4C68E; --ch-brass: #D9B77E; --ch-bronze: #8C6B3F; --ch-ink: #1F170F;
+  --ch-line: rgba(217, 183, 126, .16); --ch-line2: rgba(217, 183, 126, .3);
+  --ch-serif: "Fraunces", Georgia, "Times New Roman", serif; --ch-sans: "Instrument Sans", "Helvetica Neue", Arial, sans-serif;
+  --ch-mono: "Fragment Mono", ui-monospace, Menlo, Consolas, monospace;
+  /* a plate: bronze with a bevel, lit from the top left */
+  --ch-metal: linear-gradient(145deg, var(--ch-plate1), var(--ch-plate2) 55%, var(--ch-plate3));
+  --ch-bevel: inset 0 1px 0 rgba(255, 226, 180, .26), inset 1px 0 0 rgba(255, 226, 180, .1), inset 0 -1px 0 rgba(0, 0, 0, .55), inset -1px 0 0 rgba(0, 0, 0, .35);
+  /* fine speckle, rasterised once per tile: brown on sand (the garden), pale on the bench */
+  --ch-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .32 0 0 0 0 .24 0 0 0 0 .12 0 0 0 -1.5 .98'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  --ch-noise-pale: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .93 0 0 0 0 .8 0 0 0 -.5 .29'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* chrome */
+  --ui-bg: #1A1611; --ui-fg: var(--ch-fg); --ui-muted: var(--ch-mut); --ui-accent: var(--ch-gold); --ui-accent-fg: var(--ch-ink);
+  --ui-line: rgba(217, 183, 126, .26); --ui-field: rgba(242, 233, 216, .06); --ui-font: var(--ch-sans); --ui-mono: var(--ch-mono);
+  --ui-r: 8px; --ui-blur: none; --ui-shadow: var(--ch-bevel), 0 30px 70px -26px rgba(0, 0, 0, .9);
+  --agent-text-font: var(--ch-sans); --agent-r: 10px;
+  --warp: .55; --warp-line: var(--ch-line2); /* bronze plate is stiff: the tiles barely bow */
+  /* portrait: the bolt that clamps the plate, in a turned washer (.pt::before); the buttons are bronze knobs */
+  --pt-ring: #120E0A; --pt-ring-w: 2px; --pt-photo-bg: var(--ch-plate2); --pt-photo-r: 50%; --pt-shadow: 0 10px 22px rgba(0, 0, 0, .6);
+  --pt-node-bg: radial-gradient(circle at 34% 30%, #6E5B41, #3E3122 52%, #1E1812); --pt-node-fg: var(--ch-fg); --pt-node-line: rgba(255, 230, 190, .26); --pt-node-r: 50%; --pt-node-size: 12%;
+  /* cable: a dark wire with a brass core; the pulse runs sand to white to brass */
+  --pt-sheath: #2A2117; --pt-sheath-w: 3px; --pt-body: .55; --pt-edge: rgba(255, 230, 190, .35); --pt-edge-w: 1px; --pt-sheen: rgba(255, 236, 200, .3);
+  --pt-core: #ECE0C4; --pt-glow: #E4C68E; --pt-head: #FFFFFF; --pt-halo: .18; --pt-pulse-a: #ECE0C4; --pt-pulse-m: #FFFFFF; --pt-pulse-b: #D9B77E;
+  /* knowledge graph */
+  --kg-edge: rgba(217, 183, 126, .2); --kg-edge-lit: var(--ch-gold); --kg-label: var(--ch-soft); --kg-font: var(--ch-mono); --kg-me: var(--ch-gold);
+  --kg-field: var(--ch-sand); --kg-project: #FFFFFF; --kg-role: var(--ch-brass); --kg-school: #CFB991; --kg-place: var(--ch-bronze); --kg-skill: rgba(236, 224, 196, .45);
+  --kg-card-bg: var(--ch-plate2); --kg-card-fg: var(--ch-fg);
+  /* the shared layout */
+  --ly-head-bg: rgba(17, 15, 12, .88); --ly-line: var(--ch-line); --ly-soft: var(--ch-bg2); --ly-display: var(--ch-serif); --ly-head-font: var(--ch-mono);
+  --ly-name-font: var(--ch-serif); --ly-name-weight: 560; --ly-name-track: -.018em;
+  --qz-r: 6px; --qz-tail: 6px;
+  scrollbar-color: #3A3026 var(--ch-bg);
+}
+:root[data-design="chladni"] body { background: var(--ch-bg); color: var(--ch-fg); font-synthesis-weight: none; } /* Fragment Mono has one weight: no smeared faux bold where shared chrome asks for 600 */
+:root[data-design="chladni"] ::selection { background: var(--ch-sand); color: var(--ch-ink); }
+:root[data-design="chladni"] :focus-visible { outline: 2px solid var(--ch-gold); outline-offset: 3px; }
+
+/* ───────── base ───────── */
+:root[data-design="chladni"] .ch { font: 400 16px/1.6 var(--ch-sans); color: var(--ch-fg); background: var(--ch-bg); -webkit-font-smoothing: antialiased; }
+:root[data-design="chladni"] .ch a { color: inherit; }
+
+/* ───────── header: engraved labels, a brass underline for where you are ───────── */
+:root[data-design="chladni"] .ly-head { font: 400 11.5px/1 var(--ch-mono); letter-spacing: .14em; text-transform: uppercase; }
+:root[data-design="chladni"] .ly-head[data-past] { -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 1px 0 rgba(255, 226, 180, .05), 0 16px 30px -22px rgba(0, 0, 0, .9); }
+:root[data-design="chladni"] .ly-brand-n { color: var(--ch-fg); }
+:root[data-design="chladni"] .ly-brand .ly-mk { color: var(--ch-gold); }
+:root[data-design="chladni"] .ly-nav { gap: clamp(4px, 1.4vw, 20px); }
+:root[data-design="chladni"] .ly-nav a { position: relative; padding: 9px 2px; border-radius: 0; color: var(--ch-mut); transition: color 200ms ease; }
+:root[data-design="chladni"] .ly-nav a:hover, :root[data-design="chladni"] .ly-nav a[aria-current="true"] { background: none; color: #F7EFE0; }
+:root[data-design="chladni"] .ly-nav a::after { content: ""; position: absolute; left: 2px; right: 2px; bottom: 3px; height: 1px; background: var(--ch-brass); transform: scaleX(0); transform-origin: left; transition: transform 320ms var(--ease-out); }
+:root[data-design="chladni"] .ly-nav a[aria-current="true"]::after { transform: scaleX(1); }
+/* "I am Rithvik": a turned knob */
+:root[data-design="chladni"] .ly-iam { height: 36px; border: 0; background: radial-gradient(120% 140% at 30% 0%, #6E5B41, #3E3122 50%, #211A13); color: var(--ch-fg); letter-spacing: .12em;
+  box-shadow: var(--ch-bevel), 0 0 0 1px rgba(0, 0, 0, .6), 0 8px 16px -8px rgba(0, 0, 0, .8); transition: filter 160ms ease, transform 160ms ease; }
+:root[data-design="chladni"] .ly-iam .iam-ic { color: var(--ch-gold); }
+@media (hover: hover) and (pointer: fine) { :root[data-design="chladni"] .ly-iam:hover { border: 0; background: radial-gradient(120% 140% at 30% 0%, #7C6749, #473827 50%, #251D15); filter: brightness(1.08); } }
+:root[data-design="chladni"] .ly-iam:active { transform: scale(.97); }
+
+/* ───────── hero: the bench under one lamp ───────── */
+:root[data-design="chladni"] .ch-bench { position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--ch-noise-pale) 0 0 / 160px 160px, radial-gradient(80% 90% at 8% 0%, rgba(205, 150, 80, .17), rgba(205, 150, 80, .04) 45%, transparent 70%), radial-gradient(50% 60% at 74% 50%, rgba(120, 90, 55, .18), transparent 70%),
+    linear-gradient(180deg, #17130F 0%, var(--ch-bg) 62%); }
+:root[data-design="chladni"] .ly-hero { cursor: default; }
+:root[data-design="chladni"] .ly-name { font-variation-settings: "opsz" 144; font-size: clamp(3.1rem, 7.4vw, 7rem); line-height: .98; color: #F4ECDD; }
+:root[data-design="chladni"] .ly-last { font-style: italic; font-weight: 400; color: #E2D3B6; }
+:root[data-design="chladni"] .ly-status { font: 400 13px/1.5 var(--ch-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ch-gold); }
+:root[data-design="chladni"] .ly-line { color: var(--ch-soft); }
+:root[data-design="chladni"] .ly-recruit { border-radius: 6px; border-color: var(--ch-line2); background: rgba(26, 22, 17, .8); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* the plate behind the portrait: the shader's host (the canvas is exactly this box), its bevel and cast shadow in CSS */
+:root[data-design="chladni"] .ch-rig { position: absolute; inset: -18%; z-index: -1; pointer-events: none; }
+@media (min-width: 1400px) { :root[data-design="chladni"] .ch-rig { inset: -25%; } } /* the gutter is wide enough for a bigger plate */
+:root[data-design="chladni"] .ch-plate { position: absolute; inset: 0; overflow: hidden; border-radius: 1.4%; box-shadow: 6px 18px 40px rgba(0, 0, 0, .72), 0 0 0 1px rgba(0, 0, 0, .55);
+  /* until the shader is up (and when WebGL is missing): the same turned bronze, drawn in CSS */
+  background: conic-gradient(from -50deg at 50% 50%, rgba(255, 214, 150, .2), rgba(255, 214, 150, .08) 3%, transparent 10%, transparent 40%, rgba(255, 214, 150, .08) 47%, rgba(255, 214, 150, .2) 50%, rgba(255, 214, 150, .08) 53%, transparent 60%, transparent 90%, rgba(255, 214, 150, .08) 97%, rgba(255, 214, 150, .2)),
+    repeating-radial-gradient(circle at 50% 50%, rgba(255, 225, 180, .04) 0 1.35px, rgba(0, 0, 0, .06) 1.35px 2.7px), linear-gradient(135deg, #43382C, #29221B 55%, #1A1510); }
+:root[data-design="chladni"] .ch-plate canvas { display: block; }
+/* figures drawn as sand: every grain a zero-length stroke with a round cap (modes.ts nodalDots) */
+:root[data-design="chladni"] .ch-fig { display: block; overflow: visible; }
+:root[data-design="chladni"] .ch-fig path { fill: none; stroke: var(--ch-sand); stroke-linecap: round; stroke-width: 2.6; }
+:root[data-design="chladni"] .ch-plate .ch-fig { position: absolute; inset: 0; width: 100%; height: 100%; }
+:root[data-design="chladni"] .ch-plate .ch-fig path { stroke-width: .34; }
+/* the bolt: the photo in a turned washer, pressing a shadow onto the plate */
+:root[data-design="chladni"] .pt::before { content: ""; position: absolute; left: calc(var(--pt-x) - 3.5%); top: calc(var(--pt-y) - 3.5%); width: calc(var(--pt-w) + 7%); aspect-ratio: 1; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(from 25deg, #A68D66, #5E4C33 11%, #2A2117 24%, #6B573C 37%, #A68D66 50%, #5E4C33 61%, #2A2117 74%, #6B573C 87%, #A68D66);
+  box-shadow: 0 0 0 1px rgba(255, 230, 190, .2), 0 14px 26px rgba(0, 0, 0, .7), inset 0 -2px 3px rgba(0, 0, 0, .5), inset 0 1px 1px rgba(255, 240, 210, .4); }
+:root[data-design="chladni"] .pt .cl-orbit::before { display: none; } /* no glow on bronze: the lamp is the light */
+:root[data-design="chladni"] .pt .cl-orbit { color: var(--ch-gold); }
+:root[data-design="chladni"] .pt .cl-orbit .cl-node { font: 400 10px/1 var(--ch-mono); letter-spacing: .06em; box-shadow: var(--ch-bevel), 0 0 0 1px rgba(0, 0, 0, .55), 4px 9px 14px -4px rgba(0, 0, 0, .8); }
+@media (hover: hover) and (pointer: fine) { :root[data-design="chladni"] .pt .cl-orbit .cl-node:hover { background: radial-gradient(circle at 34% 30%, #F1D9A6, #C9A66B 50%, #8C6B3F); box-shadow: 0 0 0 1px rgba(30, 22, 14, .7), 0 0 0 6px rgba(228, 198, 142, .16), 6px 12px 18px -4px rgba(0, 0, 0, .8); } }
+/* the bow at the plate's edge, while it is held: hair against the bronze, the stick behind it */
+:root[data-design="chladni"] .ch-bow { position: absolute; left: calc(100% + 3px); top: 20%; width: 14px; height: 60%; opacity: 0; transition: opacity 260ms ease; }
+:root[data-design="chladni"] .ch-bow::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: rgba(240, 228, 205, .85); }
+:root[data-design="chladni"] .ch-bow b { position: absolute; left: 0; top: -3%; bottom: -3%; width: 12px; border-right: 3px solid #6B3E1F; border-radius: 0 50% 50% 0 / 0 50% 50% 0; }
+:root[data-design="chladni"] .ch[data-bow] .ch-bow { opacity: 1; animation: ch-bow 350ms ease-in-out infinite alternate; }
+@keyframes ch-bow { from { translate: 0 -9%; } to { translate: 0 9%; } }
+/* a bowed plate hums through the bench: the name shivers by a fraction of a pixel (on the inner .kn: swapping the
+   h1's own animation would replay its entrance on release) */
+:root[data-design="chladni"] .ch[data-bow] .ly-name .kn { animation: ch-hum 90ms steps(1) infinite; }
+@keyframes ch-hum { 0% { translate: .3px -.2px; } 33% { translate: -.3px .25px; } 66% { translate: .15px .3px; } }
+/* the pitch dial under the plate, one tick per mode, and the mode's readout */
+:root[data-design="chladni"] .ch-dial { position: absolute; left: 0; right: 0; top: calc(100% + 16px); display: flex; justify-content: space-around; height: 10px; }
+:root[data-design="chladni"] .ch-dial i { width: 1px; height: 5px; background: rgba(228, 198, 142, .34); transition: height 200ms ease, background-color 200ms ease; }
+:root[data-design="chladni"] .ch-dial i[data-on] { height: 10px; background: var(--ch-gold); box-shadow: 0 0 0 .25px var(--ch-gold); }
+:root[data-design="chladni"] .ch-read { position: absolute; left: 0; top: calc(100% + 38px); font: 400 12px/1 var(--ch-mono); letter-spacing: .08em; color: var(--ch-gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+:root[data-design="chladni"] .ch-read b { margin-right: .7em; font-weight: 400; letter-spacing: .14em; text-transform: uppercase; color: var(--ch-dim); }
+
+/* ───────── sections: each under its own small plate ───────── */
+:root[data-design="chladni"] .ch-sec { position: relative; }
+:root[data-design="chladni"] .ch-h2 { font: 560 clamp(2.75rem, 6vw, 5.4rem)/.98 var(--ch-serif); font-variation-settings: "opsz" 144; letter-spacing: -.018em; color: #F4ECDD; }
+:root[data-design="chladni"] .ch-orn { display: flex; align-items: center; gap: 14px; margin-bottom: clamp(30px, 4vw, 48px); }
+:root[data-design="chladni"] .ch-orn .ch-fig { flex: none; width: 46px; height: 46px; border-radius: 2px; background: var(--ch-metal); box-shadow: var(--ch-bevel), 0 0 0 1px rgba(0, 0, 0, .55), 3px 8px 14px -4px rgba(0, 0, 0, .8); }
+:root[data-design="chladni"] .ch-orn .ch-fig path { transition: stroke-width 1100ms cubic-bezier(.3, .7, .2, 1), opacity 900ms ease; }
+:root[data-design="chladni"] .ch-orn-v { flex: none; font: 400 11.5px/1 var(--ch-mono); letter-spacing: .1em; color: var(--ch-gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+:root[data-design="chladni"] .ch-orn-rule { flex: 1; height: 1px; background: linear-gradient(90deg, var(--ch-line2), var(--ch-line) 40%, transparent); }
+/* until its section arrives a plate's sand is still loose (fat, faint grains); armed only when motion is allowed */
+:root[data-design="chladni"] .ch[data-ch-armed] .ch-orn:not([data-in]) .ch-fig path { stroke-width: 9; opacity: .16; transition: none; }
+
+/* ───────── figures (work): the art disc on a bolt ───────── */
+:root[data-design="chladni"] .wk-disc { filter: drop-shadow(8px 22px 26px rgba(0, 0, 0, .6)); }
+:root[data-design="chladni"] .wk-hub { background: radial-gradient(circle at 34% 30%, #9C8460, #5E4C33 40%, #2A2117); color: #FFF6E2; box-shadow: 0 0 0 1px rgba(255, 230, 190, .22), inset 0 -2px 3px rgba(0, 0, 0, .45), inset 0 1px 1px rgba(255, 240, 210, .35); }
+:root[data-design="chladni"] .wk-notch { border-right-color: var(--ch-gold); }
+:root[data-design="chladni"] .wk-list { border-top-color: var(--ch-line2); }
+:root[data-design="chladni"] .wk-t { font-family: var(--ch-serif); font-weight: 560; letter-spacing: -.012em; }
+:root[data-design="chladni"] .wk-item::before { background: var(--ch-gold); }
+:root[data-design="chladni"] .wk-kind { font-family: var(--ch-mono); letter-spacing: .08em; color: var(--ch-gold); }
+
+/* ───────── timbre (about): bronze plates ───────── */
+:root[data-design="chladni"] .ab-tile, :root[data-design="chladni"] .ab-play { border-radius: 6px; background: var(--ch-metal); box-shadow: var(--ch-bevel), 0 0 0 1px rgba(0, 0, 0, .55), 6px 22px 34px -22px rgba(0, 0, 0, .9); }
+/* the main plate is turned, like the hero's: faint lathe rings and a fixed highlight */
+:root[data-design="chladni"] .ab-now.wide { background: repeating-radial-gradient(circle at 100% 0%, rgba(255, 225, 180, .035) 0 1.5px, rgba(0, 0, 0, .05) 1.5px 3px), radial-gradient(90% 130% at 100% 0%, rgba(255, 214, 150, .14), transparent 60%), var(--ch-metal); }
+:root[data-design="chladni"] .ab-k { font-family: var(--ch-mono); font-weight: 400; letter-spacing: .14em; color: var(--ch-mut); }
+:root[data-design="chladni"] .ab-k .ic { color: var(--ch-gold); }
+:root[data-design="chladni"] .ab-v, :root[data-design="chladni"] .ab-big { font-family: var(--ch-serif); font-weight: 560; letter-spacing: -.015em; }
+:root[data-design="chladni"] .ab-clock { font-family: var(--ch-mono); font-weight: 400; color: var(--ch-fg); }
+:root[data-design="chladni"] .ab-place[data-key="now"] .ab-clock { color: var(--ch-gold); }
+:root[data-design="chladni"] .ab-seg, :root[data-design="chladni"] .ab-go { border-radius: 5px; background: #120F0B; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .8), 0 1px 0 rgba(255, 226, 180, .1); }
+:root[data-design="chladni"] .ab-seg button { border-radius: 3px; }
+:root[data-design="chladni"] .ab-seg button[aria-pressed="true"] { background: var(--ch-sand); color: var(--ch-ink); }
+:root[data-design="chladni"] .ab-go .ic { color: var(--ch-gold); }
+/* the stack: brass tokens lying on the plate */
+:root[data-design="chladni"] .ab-chip { border-radius: 5px; background: linear-gradient(160deg, #4A3D2D, #2A221A); box-shadow: inset 0 1px 0 rgba(255, 226, 180, .22), 0 0 0 1px rgba(0, 0, 0, .55), 2px 6px 10px -4px rgba(0, 0, 0, .8); }
+:root[data-design="chladni"] .ab-play[data-loose] .ab-chip[data-held] { box-shadow: inset 0 1px 0 rgba(255, 226, 180, .3), 0 0 0 1px var(--ch-gold), 4px 12px 18px -4px rgba(0, 0, 0, .85); }
+:root[data-design="chladni"] .ab-play[data-mode="text"] .ab-chip { font-family: var(--ch-mono); }
+
+/* ───────── bench (play field): tools on dark wood, in the plate's three materials ───────── */
+:root[data-design="chladni"] .pf-wrap {
+  --pf-bg: radial-gradient(70% 60% at 12% 0%, rgba(205, 150, 80, .12), transparent 70%), #15110D; --pf-fog: #15110D; --pf-grid: rgba(217, 183, 126, .14);
+  --pf-face: linear-gradient(150deg, #4A3D2D, #2A221A); --pf-edge: #120E0A; --pf-ink: var(--ch-fg); --pf-line: rgba(217, 183, 126, .28);
+  --pf-a: var(--ch-gold); --pf-b: var(--ch-sand); --pf-c: var(--ch-bronze); --pf-label: radial-gradient(circle, #ECE0C4 0 28%, #D9B77E 29% 58%, #5E4630 59%);
+  --pf-tag: #120F0B; --pf-r: 6px; --pf-shadow: 6px 24px 34px -22px rgb(0 0 0 / .9); --pf-font: var(--ch-mono); --pf-pod: #0E0B08;
+}
+
+/* ───────── soundings (questions): a bronze plate asks; turned over, the answer is written in sand ───────── */
+:root[data-design="chladni"] .qz-face { border-color: rgba(0, 0, 0, .55); background: var(--ch-metal); box-shadow: var(--ch-bevel), 6px 22px 34px -22px rgba(0, 0, 0, .9); }
+:root[data-design="chladni"] .qz-tile { --warp-line: var(--ch-line2); }
+:root[data-design="chladni"] .qz-tile[data-warp] .qz-face { box-shadow: var(--ch-bevel), 6px 22px 34px -22px transparent; }
+:root[data-design="chladni"] .qz-n { font-weight: 400; letter-spacing: .12em; color: var(--ch-gold); }
+:root[data-design="chladni"] .qz-q { font-family: var(--ch-serif); font-weight: 560; letter-spacing: -.012em; }
+:root[data-design="chladni"] .qz-back { background: var(--ch-noise) 0 0 / 160px 160px, radial-gradient(90% 90% at 18% 8%, rgba(255, 248, 230, .5), transparent 60%), #DDD0B2; color: #2B2114; border-color: rgba(60, 40, 10, .4); box-shadow: inset 0 2px 5px rgba(60, 40, 10, .35), 6px 22px 34px -22px rgba(0, 0, 0, .9); }
+:root[data-design="chladni"] .qz-back :is(.qz-n, .qz-flipback) { color: #5A3F1A; }
+:root[data-design="chladni"] .qz-back :focus-visible, :root[data-design="chladni"] .qz-back:focus-visible { outline-color: #2B2114; }
+:root[data-design="chladni"] .qz-ask .qz-front { border: 1px dashed var(--ch-line2); }
+:root[data-design="chladni"] .qz-input { font: 400 17px/1.45 var(--ch-serif); color: var(--ch-fg); }
+:root[data-design="chladni"] .qz-go { background: radial-gradient(circle at 34% 30%, #F1D9A6, #C9A66B 50%, #8C6B3F); color: var(--ch-ink); box-shadow: 0 0 0 1px rgba(30, 22, 14, .7), 0 4px 8px rgba(0, 0, 0, .6); }
+:root[data-design="chladni"] .qz-row .qz-hint kbd { border-radius: 3px; }
+
+/* ───────── footer: one engraved line ───────── */
+:root[data-design="chladni"] .ly-foot-mini { font: 400 11px/1.5 var(--ch-mono); letter-spacing: .08em; }
+:root[data-design="chladni"] .ly-foot-mini .ly-mk { color: var(--ch-gold); }
+
+/* ───────── chrome: instrument cases ───────── */
+:root[data-design="chladni"] .agent { --agent-prompt: "~"; --agent-dot: "●"; --agent-dot-live: "○"; --agent-caret: #E4C68E; }
+:root[data-design="chladni"] .agent-bar { min-height: 52px; border-radius: 10px; background: linear-gradient(160deg, #2E261D, #1A1611); border-color: rgba(0, 0, 0, .6); box-shadow: var(--ch-bevel), 0 24px 50px -22px rgba(0, 0, 0, .95); }
+:root[data-design="chladni"] .agent-bar:focus-within { border-color: var(--ch-line2); }
+:root[data-design="chladni"] .ab-prompt { color: var(--ch-gold); }
+:root[data-design="chladni"] .ab-input { font: 400 15.5px/1.4 var(--ch-sans); caret-color: var(--ch-gold); }
+:root[data-design="chladni"] .ab-input:focus-visible { outline: 0; }
+:root[data-design="chladni"] .ab-send { border-radius: 50%; background: radial-gradient(circle at 34% 30%, #F1D9A6, #C9A66B 50%, #8C6B3F); color: var(--ch-ink); }
+:root[data-design="chladni"] .ab-send.busy { background: var(--ch-bronze); }
+:root[data-design="chladni"] .ab-kbd { border-radius: 3px; }
+:root[data-design="chladni"] .agent-panel { border-color: rgba(0, 0, 0, .6); }
+:root[data-design="chladni"] .agent-head, :root[data-design="chladni"] .agent-status { background: #1F1A14; letter-spacing: .04em; }
+:root[data-design="chladni"] .at-mark { color: var(--ch-gold); }
+:root[data-design="chladni"] .t-chip, :root[data-design="chladni"] .t-key, :root[data-design="chladni"] .agent-palette button { border-radius: 5px; }
+:root[data-design="chladni"] .t-key.primary { background: var(--ch-sand); color: var(--ch-ink); border-color: var(--ch-sand); }
+:root[data-design="chladni"] .win { border-color: rgba(0, 0, 0, .6); background: #1A1611; }
+:root[data-design="chladni"] .win-bar { background: linear-gradient(160deg, #2E261D, #211B15); border-bottom: 1px solid var(--ch-line); }
+:root[data-design="chladni"] .win-title { font: 400 11.5px/1 var(--ch-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ch-soft); }
+:root[data-design="chladni"] .ui-btn { border-radius: 6px; }
+:root[data-design="chladni"] .ui-btn.primary { background: var(--ch-sand); color: var(--ch-ink); border-color: var(--ch-sand); }
+:root[data-design="chladni"] input.field, :root[data-design="chladni"] textarea.field { border-radius: 6px; background: #120F0B; font: 400 15px/1.45 var(--ch-sans); }
+:root[data-design="chladni"] :is(input, textarea).field:focus-visible { outline: 0; border-color: var(--ch-gold); }
+:root[data-design="chladni"] .win-foot { font-family: var(--ch-mono); }
+:root[data-design="chladni"] .pdf-viewport { background: #0E0B08; }
+:root[data-design="chladni"] .sheet-scrim { background: rgba(8, 6, 4, .74); -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-design="chladni"] .sheet-body { border-radius: 10px 10px 0 0; background: linear-gradient(180deg, #1F1A14, #17130F 30%); box-shadow: inset 0 1px 0 rgba(255, 226, 180, .22); }
+:root[data-design="chladni"] .case h1 { font: 560 clamp(2.4rem, 5.6vw, 4.2rem)/1 var(--ch-serif); font-variation-settings: "opsz" 144; letter-spacing: -.018em; }
+:root[data-design="chladni"] .case h2 { font: 400 11.5px/1 var(--ch-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ch-mut); }
+:root[data-design="chladni"] .case-kind, :root[data-design="chladni"] .case-meta dt { font: 400 11.5px/1.2 var(--ch-mono); letter-spacing: .1em; text-transform: uppercase; }
+:root[data-design="chladni"] .case-kind { color: var(--ch-gold); }
+:root[data-design="chladni"] .case .chip, :root[data-design="chladni"] .ch .chip { border-radius: 4px; background: transparent; box-shadow: inset 0 0 0 1px var(--ch-line2); font-family: var(--ch-mono); }
+:root[data-design="chladni"] .case-bullets { color: var(--ch-soft); }
+:root[data-design="chladni"] .toast { border-radius: 6px; font: 400 12.5px/1.3 var(--ch-mono); }
+:root[data-design="chladni"] .toast button { border-radius: 4px; font-family: var(--ch-mono); }
+:root[data-design="chladni"] .play-win { --btn-r: 6px; --r-sm: 5px; --r-xs: 3px; --chip-bg: rgba(242, 233, 216, .08); --font-d: var(--ch-serif);
+  --rec-pill-bg: #231D17; --rec-pill-fg: #F2E9D8; --rec-pill-muted: #BCAE96; --rec-label: #ECE0C4; --rec-label-ink: #1F170F; }
+:root[data-design="chladni"] .play-tabs button, :root[data-design="chladni"] .play-win .btn { border-radius: 5px; font-family: var(--ch-mono); }
+:root[data-design="chladni"] .play-tabs button[aria-selected="true"] { background: var(--ch-sand); color: var(--ch-ink); }
+:root[data-design="chladni"] .play-body { background: radial-gradient(70% 60% at 12% 0%, rgba(205, 150, 80, .1), transparent 70%), #120F0B; }
+:root[data-design="chladni"] .tr-text { font-family: var(--ch-mono); }
+:root[data-design="chladni"] .sw-ic { border-radius: 5px; }
+:root[data-design="chladni"] .sw-ic[aria-pressed="true"] { background: var(--ch-sand); color: var(--ch-ink); }
+
+/* ───────── responsive ───────── */
+@media (max-width: 860px) {
+  /* one column: the plate sits under the copy, a little wider than the portrait's figure, with room for its dial */
+  :root[data-design="chladni"] .ch-rig { inset: -11%; }
+  :root[data-design="chladni"] .ly-hero-pt { margin-block: 9% 21%; }
+  :root[data-design="chladni"] .ch-bow { display: none; }
+  :root[data-design="chladni"] .ch-dial { top: calc(100% + 12px); }
+  :root[data-design="chladni"] .ch-read { top: calc(100% + 30px); font-size: 11px; }
+  :root[data-design="chladni"] .ly-nav a { padding: 9px 1px; }
+}
+@media (max-width: 480px) {
+  :root[data-design="chladni"] .ly-head { letter-spacing: .06em; }
+  :root[data-design="chladni"] .ch-orn .ch-fig { width: 38px; height: 38px; }
+}
+
+/* ───────── performance mode + reduced motion: the figure at rest, every plate settled, nothing humming ───────── */
+:root.lite[data-design="chladni"] .ch-bow, :root.lite[data-design="chladni"] .ch .ly-name .kn { animation: none; }
+:root.lite[data-design="chladni"] .wk-disc { filter: none; }
+:root.lite[data-design="chladni"] .ch-orn .ch-fig path { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design="chladni"] .ch-bow, :root[data-design="chladni"] .ch .ly-name .kn { animation: none; }
+  :root[data-design="chladni"] :is(.ch-orn .ch-fig path, .ch-dial i, .ly-nav a::after) { transition: none; }
+}

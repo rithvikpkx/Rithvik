@@ -1,0 +1,227 @@
+/* Cloud Chamber: a diffusion cloud chamber seen from above, lit by one raking lamp. White droplet light on black felt,
+   a cold lamp tint for what is lit, and one small amber (the source's warning colour) for what is live. A serif for
+   the hand labels of chamber photographs, a plain sans to read, a mono for the instrument. Tokens first, then the
+   chamber (hero), the sections, the shared bodies, the chrome, and the calm still. */
+:root[data-design="cloudchamber"] {
+  --cc-bg: #06080B; --cc-felt: #0C1016; --cc-s1: #0E1319; --cc-s2: #131A22;
+  --cc-fg: #E9EEF2; --cc-soft: #C3CED8; --cc-mut: #97A5B2; --cc-drop: #F4F8FC; --cc-ice: #A9CBEA; --cc-lamp: #96B4D2; --cc-amber: #F2B36B;
+  --cc-line: rgba(200, 220, 240, .11); --cc-line2: rgba(200, 220, 240, .22);
+  --cc-serif: "Instrument Serif", Georgia, "Times New Roman", serif; --cc-sans: "IBM Plex Sans", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --cc-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  /* glass and felt: a lit rim on top, the chamber's dark below */
+  --cc-glass: inset 0 0 0 1px rgba(170, 195, 220, .12), inset 0 18px 30px -22px rgba(170, 200, 230, .16), inset 0 -40px 50px -40px rgba(0, 0, 0, .7);
+  /* chrome */
+  --ui-bg: var(--cc-s1); --ui-fg: var(--cc-fg); --ui-muted: var(--cc-mut); --ui-accent: #CFE4F5; --ui-accent-fg: #06080B;
+  --ui-line: var(--cc-line2); --ui-field: rgba(200, 220, 240, .06); --ui-font: var(--cc-sans); --ui-mono: var(--cc-mono);
+  --ui-r: 14px; --ui-blur: none;
+  --ui-shadow: 0 0 0 1px rgba(200, 220, 240, .1), inset 0 1px 0 rgba(200, 220, 240, .08), 0 30px 70px -26px #000;
+  --agent-font: var(--cc-mono); --agent-text-font: var(--cc-sans); --agent-r: 16px;
+  --warp: .9; --warp-line: var(--cc-line2); /* chamber glass: it gives a little */
+  /* portrait: the source disc in its holder; the strings carry a cold pulse with an amber tail */
+  --pt-ring: rgba(200, 220, 240, .16); --pt-ring-w: 1px; --pt-photo-bg: #10151B; --pt-photo-r: 50%; --pt-shadow: 0 30px 60px -26px #000;
+  --pt-node-bg: #10151B; --pt-node-fg: var(--cc-fg); --pt-node-line: var(--cc-line2); --pt-node-r: 50%; --pt-node-size: 12%;
+  --pt-sheath: #1A222B; --pt-sheath-w: 3px; --pt-body: .55; --pt-edge: rgba(200, 220, 240, .3); --pt-edge-w: 1px; --pt-sheen: rgba(244, 248, 252, .25);
+  --pt-core: #DCE8F2; --pt-glow: #A9CBEA; --pt-head: #FFFFFF; --pt-halo: .2; --pt-pulse-a: #A9CBEA; --pt-pulse-m: #FFFFFF; --pt-pulse-b: #F2B36B; --pt-beam: #DCE8F2;
+  /* knowledge graph */
+  --kg-edge: rgba(200, 220, 240, .14); --kg-edge-lit: var(--cc-drop); --kg-label: var(--cc-soft); --kg-font: var(--cc-mono);
+  --kg-me: var(--cc-amber); --kg-field: var(--cc-ice); --kg-project: var(--cc-drop); --kg-role: #B9C6FF; --kg-school: var(--cc-amber); --kg-place: #9FE0D0;
+  --kg-skill: rgba(200, 220, 240, .4); --kg-card-bg: var(--cc-s1); --kg-card-fg: var(--cc-fg);
+  /* the shared layout */
+  --ly-head-bg: rgba(6, 8, 11, .78); --ly-line: var(--cc-line); --ly-soft: var(--cc-s1); --ly-display: var(--cc-serif); --ly-head-font: var(--cc-mono);
+  --ly-name-font: var(--cc-serif); --ly-name-weight: 400; --ly-name-track: -.012em;
+  --qz-r: 14px; --qz-tail: 14px;
+  scrollbar-color: #232C36 var(--cc-bg);
+}
+:root[data-design="cloudchamber"] body { background: var(--cc-bg); color: var(--cc-fg); }
+:root[data-design="cloudchamber"] ::selection { background: var(--cc-drop); color: var(--cc-bg); }
+:root[data-design="cloudchamber"] :focus-visible { outline: 1.5px solid var(--cc-drop); outline-offset: 3px; }
+
+/* ───────── base ───────── */
+:root[data-design="cloudchamber"] .cc { font: 400 16px/1.6 var(--cc-sans); color: var(--cc-fg); background: var(--cc-bg); }
+:root[data-design="cloudchamber"] .cc a { color: inherit; }
+
+/* ───────── header: an instrument strip ───────── */
+:root[data-design="cloudchamber"] .ly-head { font: 500 12px/1 var(--cc-mono); letter-spacing: .1em; text-transform: uppercase; }
+:root[data-design="cloudchamber"] .ly-head[data-past] { box-shadow: inset 0 -1px 0 var(--cc-line), 0 16px 30px -24px #000; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+:root[data-design="cloudchamber"] .ly-brand-n { font: 400 19px/1 var(--cc-serif); letter-spacing: 0; text-transform: none; }
+:root[data-design="cloudchamber"] .ly-nav a { position: relative; border-radius: 0; color: var(--cc-mut); transition: color 160ms ease; }
+:root[data-design="cloudchamber"] .ly-nav a[aria-current="true"] { background: transparent; color: var(--cc-drop); }
+/* the current page condenses a short track under its label, with the source's amber at its start */
+:root[data-design="cloudchamber"] .ly-nav a::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 2px; height: 1px; transform: scaleX(0); transform-origin: left; transition: transform 320ms cubic-bezier(.23, 1, .32, 1);
+  background: linear-gradient(90deg, var(--cc-amber) 0 4px, var(--cc-drop) 4px); box-shadow: 0 0 8px rgba(169, 203, 234, .7); }
+:root[data-design="cloudchamber"] .ly-nav a[aria-current="true"]::after { transform: scaleX(1); }
+@media (hover: hover) and (pointer: fine) { :root[data-design="cloudchamber"] .ly-nav a:hover { color: var(--cc-fg); } }
+:root[data-design="cloudchamber"] .ly-iam { height: 34px; border-radius: 999px; border: 1px solid var(--cc-line2); background: rgba(14, 19, 25, .6); color: var(--cc-fg); box-shadow: inset 0 1px 0 rgba(200, 220, 240, .1); }
+:root[data-design="cloudchamber"] .ly-iam .iam-ic { color: var(--cc-amber); }
+@media (hover: hover) and (pointer: fine) { :root[data-design="cloudchamber"] .ly-iam:hover { border-color: rgba(244, 248, 252, .5); box-shadow: inset 0 1px 0 rgba(200, 220, 240, .1), 0 0 22px -6px rgba(169, 203, 234, .6); } }
+
+/* ───────── hero: the chamber ───────── */
+:root[data-design="cloudchamber"] .cc-world { position: absolute; inset: 0; z-index: -1; pointer-events: none; font: 500 11px/1 var(--cc-mono); letter-spacing: .1em; color: var(--cc-mut); }
+/* the shader host; its own background is the chamber without WebGL (html.no-gl) */
+:root[data-design="cloudchamber"] .cc-gl { position: absolute; inset: 0; overflow: hidden;
+  background: radial-gradient(95% 80% at 98% 0%, rgba(150, 180, 210, .2), rgba(150, 180, 210, .05) 40%, transparent 64%), radial-gradient(70% 55% at 72% 70%, rgba(60, 80, 100, .16), transparent 70%), linear-gradient(180deg, #080A0E, #0A0D11 55%, #050608); }
+:root[data-design="cloudchamber"] .cc-gl canvas { display: block; }
+/* the glass lid: a faint lit rim inset from the hero's edge */
+:root[data-design="cloudchamber"] .cc-glass { position: absolute; inset: calc(var(--ly-head-h) + 8px) 14px 14px; border-radius: 18px; box-shadow: var(--cc-glass); }
+/* an event's hand label, placed by motion.ts */
+:root[data-design="cloudchamber"] .cc-tag { position: absolute; left: 0; top: 0; padding-left: 12px; font-size: 11.5px; letter-spacing: .06em; color: var(--cc-drop); white-space: nowrap; opacity: 0; transition: opacity 450ms ease; text-shadow: 0 0 8px #05070A; }
+:root[data-design="cloudchamber"] .cc-tag::before { content: ""; position: absolute; left: 0; top: 50%; width: 8px; height: 1px; background: currentColor; opacity: .7; }
+:root[data-design="cloudchamber"] .cc-tag[data-on] { opacity: 1; }
+/* the scale bar: 1 cm is the alpha range over 3.9, set by motion.ts */
+:root[data-design="cloudchamber"] .cc-scale { position: absolute; right: clamp(24px, 4vw, 48px); bottom: 34px; display: flex; align-items: center; gap: 8px; text-shadow: 0 0 8px #05070A; }
+:root[data-design="cloudchamber"] .cc-scale i { display: block; width: var(--cc-cm, 15px); height: 6px; border: 1px solid rgba(200, 215, 228, .6); border-top: 0; }
+:root[data-design="cloudchamber"] .cc-hint { position: absolute; right: clamp(24px, 4vw, 48px); bottom: 56px; text-transform: uppercase; letter-spacing: .14em; font-size: 10.5px; text-shadow: 0 0 8px #05070A; }
+:root[data-design="cloudchamber"] .cc-hint-touch { display: none; }
+@media (hover: none) { :root[data-design="cloudchamber"] .cc-hint-fine { display: none; } :root[data-design="cloudchamber"] .cc-hint-touch { display: inline; } }
+@media (hover: hover) and (pointer: fine) { :root[data-design="cloudchamber"] .ly-hero { cursor: crosshair; } :root[data-design="cloudchamber"] .ly-hero-copy { cursor: auto; } }
+:root[data-design="cloudchamber"] .ly-name { font-size: clamp(3.6rem, 9vw, 8.4rem); line-height: .92; color: #F1F5F8; text-shadow: 0 0 22px #05070A, 0 0 6px #05070A; }
+:root[data-design="cloudchamber"] .ly-last { font-style: italic; color: #C9D7E3; }
+:root[data-design="cloudchamber"] .ly-status { display: inline-flex; align-items: center; gap: 10px; font: 500 13px/1.45 var(--cc-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--cc-ice); text-shadow: 0 0 10px #05070A; }
+/* the source's lamp: a small amber dot, live */
+:root[data-design="cloudchamber"] .ly-status::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--cc-amber); box-shadow: 0 0 10px rgba(242, 179, 107, .8); }
+:root[data-design="cloudchamber"] .ly-line { color: var(--cc-soft); text-shadow: 0 0 10px #05070A; }
+:root[data-design="cloudchamber"] .ly-recruit { border-color: var(--cc-line2); background: rgba(10, 13, 17, .7); font-family: var(--cc-sans); }
+/* the portrait is the source disc: a metal holder ring round the photo, and its label under it */
+:root[data-design="cloudchamber"] .ly-hero .pt-photo { box-shadow: 0 0 0 1px rgba(200, 220, 240, .18), 0 0 0 7px rgba(10, 13, 17, .92), 0 0 0 8px rgba(200, 220, 240, .1), 0 0 40px 8px rgba(150, 180, 210, .1), var(--pt-shadow); }
+:root[data-design="cloudchamber"] .ly-hero .pt::after { content: "²¹⁰Po · α source"; position: absolute; left: 0; right: 0; top: calc(var(--pt-y, 22%) + var(--pt-w, 56%) + 18px); text-align: center; pointer-events: none;
+  font: 500 10.5px/1 var(--cc-mono); letter-spacing: .14em; color: var(--cc-mut); text-shadow: 0 0 8px #05070A; }
+
+/* ───────── sections: dark felt; each opens on one muon track ───────── */
+:root[data-design="cloudchamber"] .cc-sec { position: relative; }
+:root[data-design="cloudchamber"] .cc-h2 { font: 400 clamp(3rem, 6.6vw, 6rem)/.95 var(--cc-serif); letter-spacing: -.012em; }
+:root[data-design="cloudchamber"] .cc-trk { position: relative; height: 28px; margin-bottom: clamp(24px, 3.6vw, 44px); }
+:root[data-design="cloudchamber"] .cc-trk i { position: absolute; left: -2%; right: -2%; top: 50%; height: 12px; translate: 0 -50%; rotate: calc(-.7deg + var(--i) * .28deg); }
+/* ::before is the fresh track (continuous, bright), ::after the beaded trail it leaves; the trail is the resting state */
+:root[data-design="cloudchamber"] .cc-trk i::before, :root[data-design="cloudchamber"] .cc-trk i::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(var(--cc-drop), var(--cc-drop)) center / 100% 1px no-repeat, linear-gradient(transparent, rgba(150, 180, 210, .2), transparent) center / 100% 12px no-repeat; }
+:root[data-design="cloudchamber"] .cc-trk i::before { opacity: 0; }
+:root[data-design="cloudchamber"] .cc-trk i::after { opacity: .5;
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 7px), linear-gradient(90deg, transparent, #000 10%, #000 85%, transparent); -webkit-mask-composite: source-in;
+  mask: repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 7px), linear-gradient(90deg, transparent, #000 10%, #000 85%, transparent); mask-composite: intersect; }
+/* armed (motion allowed): the trail waits; once seen, the particle crosses, the line blooms and beads into the trail */
+:root[data-design="cloudchamber"] .cc[data-cc-armed] .cc-trk:not([data-seen]) i::after { opacity: 0; }
+:root[data-design="cloudchamber"] .cc[data-cc-armed] .cc-trk[data-seen] i::before { animation: cc-fresh 2.8s cubic-bezier(.2, .7, .3, 1) both; }
+:root[data-design="cloudchamber"] .cc[data-cc-armed] .cc-trk[data-seen] i::after { animation: cc-rest 2.8s ease both; }
+@keyframes cc-fresh { 0% { opacity: 1; clip-path: inset(0 100% 0 0); } 7% { opacity: 1; clip-path: inset(0 0 0 0); } 100% { opacity: 0; transform: scaleY(2.6); } }
+@keyframes cc-rest { 0%, 25% { opacity: 0; } 100% { opacity: .5; } }
+
+/* work: the disc of events, lit from the lamp's side */
+:root[data-design="cloudchamber"] .wk-disc { filter: drop-shadow(0 30px 50px rgba(0, 0, 0, .8)); }
+:root[data-design="cloudchamber"] .wk-hub { background: var(--cc-bg); box-shadow: inset 0 0 0 1px var(--cc-line2); color: var(--cc-fg); }
+:root[data-design="cloudchamber"] .wk-notch { border-right-color: var(--cc-amber); }
+:root[data-design="cloudchamber"] .wk-list { border-top-color: var(--cc-line2); }
+:root[data-design="cloudchamber"] .wk-t { font: 400 clamp(1.6rem, 2.4vw, 2.1rem)/1.05 var(--cc-serif); letter-spacing: -.005em; }
+:root[data-design="cloudchamber"] .wk-item::before { background: linear-gradient(90deg, var(--cc-amber) 0 4px, var(--cc-drop) 4px); box-shadow: 0 0 8px rgba(169, 203, 234, .6); }
+:root[data-design="cloudchamber"] .wk-kind { font-family: var(--cc-mono); color: var(--cc-ice); }
+
+/* about: instrument panels of chamber glass */
+:root[data-design="cloudchamber"] .ab-tile, :root[data-design="cloudchamber"] .ab-play { border-radius: 14px; background: radial-gradient(120% 90% at 100% 0%, rgba(150, 180, 210, .08), transparent 55%), linear-gradient(180deg, #10151B, #0A0D11); box-shadow: var(--cc-glass), 0 20px 40px -26px #000; }
+:root[data-design="cloudchamber"] .ab-now.wide { background: radial-gradient(90% 120% at 100% 0%, rgba(150, 180, 210, .2), transparent 60%), radial-gradient(40% 60% at 90% 90%, rgba(242, 179, 107, .08), transparent 70%), #0C1016; }
+:root[data-design="cloudchamber"] .ab-k { font-family: var(--cc-mono); letter-spacing: .12em; color: var(--cc-mut); }
+:root[data-design="cloudchamber"] .ab-k .ic { color: var(--cc-ice); }
+:root[data-design="cloudchamber"] .ab-v { font: 400 clamp(1.6rem, 2.4vw, 2.2rem)/1.08 var(--cc-serif); }
+:root[data-design="cloudchamber"] .wide .ab-v { font-size: clamp(2.2rem, 4.4vw, 3.9rem); }
+:root[data-design="cloudchamber"] .ab-big { font: 400 clamp(3.4rem, 6.4vw, 5.8rem)/.88 var(--cc-serif); }
+:root[data-design="cloudchamber"] .ab-clock { font-family: var(--cc-mono); color: var(--cc-fg); }
+:root[data-design="cloudchamber"] .ab-place[data-key="now"] .ab-clock { color: var(--cc-drop); }
+:root[data-design="cloudchamber"] .ab-place[data-key="now"] .ab-k::after { background: var(--cc-amber); box-shadow: 0 0 8px var(--cc-amber); }
+:root[data-design="cloudchamber"] .ab-seg, :root[data-design="cloudchamber"] .ab-go { background: var(--cc-bg); }
+:root[data-design="cloudchamber"] .ab-seg button[aria-pressed="true"] { background: var(--cc-drop); color: var(--cc-bg); }
+:root[data-design="cloudchamber"] .ab-chip { background: #131A22; box-shadow: 0 0 0 1px var(--cc-line2), 0 8px 18px -10px #000; }
+:root[data-design="cloudchamber"] .ab-play[data-mode="text"] .ab-chip { font-family: var(--cc-mono); }
+:root[data-design="cloudchamber"] .ab-play[data-loose] .ab-chip[data-held] { box-shadow: 0 0 0 1px var(--cc-drop), 0 0 26px -4px rgba(169, 203, 234, .7); }
+:root[data-design="cloudchamber"] .ab-go .ic { color: var(--cc-amber); }
+
+/* field (play): the chamber floor, toys in metal and droplet white */
+:root[data-design="cloudchamber"] .pf-wrap {
+  --pf-bg: radial-gradient(80% 70% at 95% 0%, rgba(150, 180, 210, .14), transparent 65%), #090C10; --pf-fog: #090C10; --pf-grid: rgba(200, 220, 240, .1);
+  --pf-face: linear-gradient(160deg, #1B232C, #11171E); --pf-edge: #2A333D; --pf-a: var(--cc-drop); --pf-b: var(--cc-ice); --pf-c: var(--cc-amber); --pf-ink: var(--cc-fg);
+  --pf-line: rgba(200, 220, 240, .14); --pf-tag: #06080B; --pf-label: radial-gradient(circle, #F4F8FC 0 22%, #A9CBEA 23% 52%, #1B232C 53%);
+  --pf-r: 16px; --pf-shadow: 0 28px 46px -26px #000; --pf-font: var(--cc-mono); --pf-pod: #06080B;
+}
+
+/* questions: plates of chamber glass; the answer side is the lit exposure */
+:root[data-design="cloudchamber"] .qz-face { background: linear-gradient(180deg, #10151B, #0A0D11); border-color: var(--cc-line2); box-shadow: var(--cc-glass), 0 24px 46px -30px #000; }
+:root[data-design="cloudchamber"] .qz-tile[data-warp] .qz-face { box-shadow: var(--cc-glass), 0 24px 46px -30px transparent; }
+:root[data-design="cloudchamber"] .qz-back { background: radial-gradient(110% 80% at 100% 0%, rgba(150, 180, 210, .24), transparent 60%), radial-gradient(circle, rgba(244, 248, 252, .07) 0 1px, transparent 1.5px) 0 0 / 9px 9px, #0C1016; border-color: rgba(200, 220, 240, .3); }
+:root[data-design="cloudchamber"] .qz-n { font-family: var(--cc-mono); color: var(--cc-ice); }
+:root[data-design="cloudchamber"] .qz-q { font: 400 clamp(1.5rem, 2vw, 1.85rem)/1.1 var(--cc-serif); }
+:root[data-design="cloudchamber"] .qz-ask .qz-front { border-style: dashed; border-color: rgba(200, 220, 240, .36); }
+:root[data-design="cloudchamber"] .qz-input { font: 400 16px/1.4 var(--cc-mono); color: var(--cc-fg); caret-color: var(--cc-amber); }
+:root[data-design="cloudchamber"] .qz-go { background: var(--cc-drop); color: var(--cc-bg); }
+:root[data-design="cloudchamber"] .qz-sent { color: var(--cc-drop); }
+
+/* ───────── contact: a chamber window; a pressed button fires a pair ───────── */
+:root[data-design="cloudchamber"] .cc-win { position: relative; isolation: isolate; overflow: hidden; padding: clamp(30px, 5vw, 70px) clamp(20px, 5vw, 70px) clamp(12px, 2vw, 24px); border-radius: 22px;
+  background: radial-gradient(80% 90% at 100% 0%, rgba(150, 180, 210, .16), rgba(150, 180, 210, .03) 45%, transparent 66%), linear-gradient(180deg, #0B0E13, #07090C); box-shadow: var(--cc-glass), 0 40px 80px -40px #000; }
+:root[data-design="cloudchamber"] .cc-win-trk { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; opacity: .4; }
+:root[data-design="cloudchamber"] .cc-win-trk path { fill: none; stroke: var(--cc-drop); stroke-width: 2; stroke-linecap: round; stroke-dasharray: .01 6; vector-effect: non-scaling-stroke; }
+:root[data-design="cloudchamber"] .cc-pair { position: absolute; z-index: -1; left: var(--x, 50%); top: var(--y, 50%); width: 168px; height: 104px; pointer-events: none;
+  translate: -50% -88.46%; transform-origin: 50% 88.46%; rotate: var(--r, 0deg); opacity: 0; } /* the svg origin (the node) sits at 84 / 92 of its box */
+:root[data-design="cloudchamber"] .cc-pair svg { display: block; width: 100%; height: 100%; }
+:root[data-design="cloudchamber"] .cc-pair path { fill: none; stroke: var(--cc-drop); stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; filter: drop-shadow(0 0 3px rgba(169, 203, 234, .8)); }
+:root[data-design="cloudchamber"] .cc-pair[data-fire] { animation: cc-pair 2.6s ease-out both; }
+:root[data-design="cloudchamber"] .cc-pair[data-fire] path { animation: cc-pair-draw 2.6s cubic-bezier(.2, .8, .3, 1) both; }
+@keyframes cc-pair { 0% { opacity: 1; } 55% { opacity: .7; } 100% { opacity: 0; } }
+@keyframes cc-pair-draw { 0% { stroke-dashoffset: 1; } 12%, 100% { stroke-dashoffset: 0; } }
+:root[data-design="cloudchamber"] .ly-contact-k { display: inline-flex; align-items: center; gap: 10px; font: 500 12px/1.3 var(--cc-mono); letter-spacing: .16em; text-transform: uppercase; color: var(--cc-ice); }
+:root[data-design="cloudchamber"] .ly-contact-k::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--cc-amber); box-shadow: 0 0 10px rgba(242, 179, 107, .8); }
+:root[data-design="cloudchamber"] .ly-contact-h { font: 400 clamp(2.4rem, 5vw, 4.4rem)/.98 var(--cc-serif); letter-spacing: -.01em; }
+:root[data-design="cloudchamber"] .ly-contact-s { color: var(--cc-soft); }
+:root[data-design="cloudchamber"] .ly .cl-node { background: rgba(12, 16, 22, .86); font-family: var(--cc-mono); box-shadow: 0 0 0 1px var(--cc-line2), 0 0 0 6px rgba(6, 8, 11, .7), 0 18px 34px -16px #000; }
+@media (hover: hover) and (pointer: fine) { :root[data-design="cloudchamber"] .ly .cl-node:hover { background: var(--cc-drop); color: var(--cc-bg); box-shadow: 0 0 0 1px var(--cc-drop), 0 0 36px -4px rgba(169, 203, 234, .75); } }
+:root[data-design="cloudchamber"] .cl::before { background: radial-gradient(closest-side, rgba(150, 180, 210, .1), transparent); }
+
+/* footer: one quiet line */
+:root[data-design="cloudchamber"] .ly-foot-mini { font: 500 11px/1.4 var(--cc-mono); letter-spacing: .08em; color: var(--cc-mut); }
+
+/* ───────── chrome: agent, windows, sheet, toast ───────── */
+:root[data-design="cloudchamber"] .agent-bar { min-height: 52px; border-radius: 16px; background: #0D1218; border-color: var(--cc-line2); box-shadow: var(--cc-glass), 0 24px 50px -24px #000; }
+:root[data-design="cloudchamber"] .agent-bar:focus-within { border-color: rgba(244, 248, 252, .4); }
+:root[data-design="cloudchamber"] .ab-prompt { color: var(--cc-amber); }
+:root[data-design="cloudchamber"] .ab-input { font: 400 15.5px/1.4 var(--cc-sans); caret-color: var(--cc-drop); }
+:root[data-design="cloudchamber"] .ab-input:focus-visible { outline: 0; }
+:root[data-design="cloudchamber"] .ab-send { border-radius: 50%; background: var(--cc-drop); color: var(--cc-bg); }
+:root[data-design="cloudchamber"] .ab-send.busy { background: var(--cc-amber); }
+:root[data-design="cloudchamber"] .agent-panel { border-color: var(--cc-line2); background: radial-gradient(90% 60% at 100% 0%, rgba(150, 180, 210, .08), transparent 60%), #0A0D11; }
+:root[data-design="cloudchamber"] .agent-head, :root[data-design="cloudchamber"] .agent-status { background: #0D1218; font-family: var(--cc-mono); letter-spacing: .04em; }
+:root[data-design="cloudchamber"] .agent-title { font-family: var(--cc-mono); }
+:root[data-design="cloudchamber"] .at-mark { color: var(--cc-amber); }
+:root[data-design="cloudchamber"] .t-chip, :root[data-design="cloudchamber"] .t-key { border-radius: 999px; }
+:root[data-design="cloudchamber"] .t-key.primary { background: var(--cc-drop); color: var(--cc-bg); border-color: var(--cc-drop); }
+:root[data-design="cloudchamber"] .win { background: #0A0D11; border-color: var(--cc-line2); }
+:root[data-design="cloudchamber"] .win-bar { background: #0D1218; border-bottom: 1px solid var(--cc-line); }
+:root[data-design="cloudchamber"] .win-title { font: 500 11.5px/1 var(--cc-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--cc-soft); }
+:root[data-design="cloudchamber"] .ui-btn.primary { background: var(--cc-drop); color: var(--cc-bg); border-color: var(--cc-drop); }
+:root[data-design="cloudchamber"] input.field, :root[data-design="cloudchamber"] textarea.field { border-radius: 10px; background: #07090C; }
+:root[data-design="cloudchamber"] :is(input, textarea).field:focus-visible { outline: 0; border-color: rgba(244, 248, 252, .5); }
+:root[data-design="cloudchamber"] .sheet-scrim { background: rgba(3, 4, 6, .72); }
+:root[data-design="cloudchamber"] .sheet-body { background: radial-gradient(70% 40% at 100% 0%, rgba(150, 180, 210, .1), transparent 60%), #0A0D11; border-radius: 22px 22px 0 0; box-shadow: inset 0 1px 0 rgba(200, 220, 240, .14); }
+:root[data-design="cloudchamber"] .case h1 { font: 400 clamp(2.6rem, 5.8vw, 4.4rem)/1 var(--cc-serif); letter-spacing: -.01em; }
+:root[data-design="cloudchamber"] .case h2 { font: 500 11.5px/1 var(--cc-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--cc-mut); }
+:root[data-design="cloudchamber"] .case-kind, :root[data-design="cloudchamber"] .case-meta dt { font-family: var(--cc-mono); letter-spacing: .1em; text-transform: uppercase; font-size: 11.5px; color: var(--cc-mut); }
+:root[data-design="cloudchamber"] .case .chip { border-radius: 999px; background: transparent; border: 1px solid var(--cc-line2); font-family: var(--cc-mono); }
+:root[data-design="cloudchamber"] .toast { font: 500 12.5px/1.3 var(--cc-mono); }
+:root[data-design="cloudchamber"] .play-win { --chip-bg: rgba(200, 220, 240, .08); --rec-pill-bg: #11171E; --rec-pill-fg: #E9EEF2; --rec-pill-muted: #97A5B2; --rec-label: #F4F8FC; --rec-label-ink: #06080B; --font-d: var(--cc-serif); }
+:root[data-design="cloudchamber"] .play-tabs button { font-family: var(--cc-mono); }
+:root[data-design="cloudchamber"] .play-tabs button[aria-selected="true"] { background: var(--cc-drop); color: var(--cc-bg); }
+:root[data-design="cloudchamber"] .play-body { background: radial-gradient(80% 60% at 100% 0%, rgba(150, 180, 210, .1), transparent 65%), #07090C; }
+:root[data-design="cloudchamber"] .play-win .btn { background: var(--cc-drop); color: var(--cc-bg); }
+:root[data-design="cloudchamber"] .sw-ic[aria-pressed="true"] { background: var(--cc-drop); color: var(--cc-bg); }
+
+/* ───────── responsive ───────── */
+@media (max-width: 860px) {
+  :root[data-design="cloudchamber"] .cc-glass { inset: calc(var(--ly-head-h) + 6px) 8px 8px; border-radius: 14px; }
+  :root[data-design="cloudchamber"] .cc-hint { display: none; }
+  :root[data-design="cloudchamber"] .cc-scale { bottom: 22px; }
+  :root[data-design="cloudchamber"] .cc-win { border-radius: 18px; }
+}
+
+/* ───────── performance mode + reduced motion: one composed exposure, nothing waiting to condense ───────── */
+:root.lite[data-design="cloudchamber"] .cc-hint, :root.lite[data-design="cloudchamber"] .cc-tag { display: none; }
+:root.lite[data-design="cloudchamber"] .ly-head[data-past] { -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root.lite[data-design="cloudchamber"] .cc-pair { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design="cloudchamber"] .cc-hint, :root[data-design="cloudchamber"] .cc-tag, :root[data-design="cloudchamber"] .cc-pair { display: none; }
+  :root[data-design="cloudchamber"] .ly-nav a::after { transition: none; }
+}

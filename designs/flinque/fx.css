@@ -1,0 +1,25 @@
+/* Flinqué name + portrait effects. Both read the lamp from the hero (--fq-lx / --fq-ly, -1..1 across it, and --fq-la,
+   its bearing from the dial centre), which motion.ts keeps current; the fallbacks are the lamp at rest. */
+
+/* the name: applied polished letters. Each glyph is its own piece of metal: a band of reflected light across it, set
+   by the lamp, and a shadow thrown away from the lamp onto the enamel. Near the pointer (--k) the band slides over the
+   letter, it stands a hair higher and its shadow lengthens. */
+[data-kn="flinque"] .kn-g {
+  color: #F4F8F7;
+  background: linear-gradient(105deg, #FFFFFF 0%, #CFDEDB 38%, #FFFFFF 52%, #C6D7D3 78%, #F2F7F6 100%) calc(50% + var(--fq-lx, -.3) * 30% - var(--px) * var(--k) * 45%) 0 / 240% 100%;
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  transform: translate3d(var(--x), calc(var(--y) - var(--k) * .018em), 0);
+  filter: drop-shadow(calc(var(--fq-lx, -.3) * -2px - var(--px) * var(--k) * 2.5px) calc(var(--fq-ly, -.6) * -2px + 1px - var(--py) * var(--k) * 2.5px) calc(1.5px + var(--k) * 1.5px) rgba(0, 12, 10, .78))
+    drop-shadow(0 0 calc(var(--k) * .1em) rgba(255, 255, 255, calc(var(--k) * .32)));
+}
+
+/* the portrait: a grisaille enamel miniature, opened from its centre like an iris */
+[data-pfx="flinque"] { --pfx-off: circle(0% at 50% 50%); --pfx-on: circle(75% at 50% 50%); --pfx-t: 700ms; --pfx-cap-bg: rgba(6, 33, 31, .8); --pfx-cap-fg: #F1F7F5; }
+[data-pfx="flinque"] .pfx-scan { display: none; }
+[data-pfx="flinque"] .pfx-cap b { border-radius: 4px; padding: 5px 9px; font: 500 9.5px/1 "Jost", "Avenir Next", "Segoe UI", sans-serif; letter-spacing: .22em; }
+/* the engine-turned rings showing through the enamel: a soft light and a soft dark edge per groove */
+.fq-pfx-rings { background: repeating-radial-gradient(circle at 50% 44%, rgba(255, 255, 255, .36) 0, rgba(255, 255, 255, 0) 1.6px, rgba(0, 22, 20, .3) 2.6px, rgba(0, 22, 20, 0) 4.2px); mix-blend-mode: soft-light; }
+/* the sunray: two opposite fans that turn to follow the lamp, as on the dial */
+.fq-pfx-ray { background: conic-gradient(from var(--fq-la, -30deg) at 50% 44%, rgba(255, 255, 255, .55), transparent 7%, transparent 43%, rgba(255, 255, 255, .36) 50%, transparent 57%, transparent 93%, rgba(255, 255, 255, .55)); mix-blend-mode: soft-light; }
+/* the crystal: one soft reflection high on the glass, and the shade the bezel throws at its foot */
+.fq-pfx-glass { border-radius: inherit; background: radial-gradient(130% 90% at 28% -8%, rgba(255, 255, 255, .3), transparent 48%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28), inset 0 -18px 30px -18px rgba(0, 20, 18, .6); }

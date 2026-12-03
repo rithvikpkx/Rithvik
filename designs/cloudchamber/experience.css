@@ -1,0 +1,38 @@
+/* Cloud Chamber Experience: felt stations that light with a condensed ring once the particle reaches them, the track
+   between them (old droplets ahead, a fresh line behind the particle), and the Purdue P set in the chamber floor. The
+   calm still is the base state: nothing here animates on its own. */
+:root[data-design="cloudchamber"] .ly-xp { --xp-w: 16px; }
+:root[data-design="cloudchamber"] .ly-st-node { background: radial-gradient(circle at 70% 25%, #18202A, #0A0D11 70%); color: var(--cc-mut); font: 500 11.5px/1 var(--cc-mono);
+  box-shadow: 0 0 0 1px var(--cc-line2), 0 0 0 5px rgba(6, 8, 11, .9), 0 0 0 6px var(--cc-line), 0 16px 26px -16px #000; }
+:root[data-design="cloudchamber"] .ly-st[data-lit] .ly-st-node { color: var(--cc-drop);
+  box-shadow: 0 0 0 1px var(--cc-drop), 0 0 0 5px rgba(6, 8, 11, .9), 0 0 0 6px rgba(169, 203, 234, .35), 0 0 30px -4px rgba(169, 203, 234, .55); }
+:root[data-design="cloudchamber"] .ly-st-when { font: 500 12px/1.5 var(--cc-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--cc-ice); }
+:root[data-design="cloudchamber"] .ly-st-role { font: 400 clamp(1.7rem, 2.6vw, 2.3rem)/1.05 var(--cc-serif); letter-spacing: -.005em; }
+:root[data-design="cloudchamber"] .ly-st-org { color: var(--cc-soft); }
+:root[data-design="cloudchamber"] .ly-st-pts { color: var(--cc-mut); }
+:root[data-design="cloudchamber"] .ly-st-pts li::before { width: 4px; height: 4px; top: .66em; border-radius: 50%; background: var(--cc-ice); box-shadow: 0 0 6px rgba(169, 203, 234, .7); }
+:root[data-design="cloudchamber"] .ly-edu-cap h3 { font-family: var(--cc-serif); font-weight: 400; }
+
+/* the track: a beaded trail of old droplets, the fresh condensed line, and the particle (a bright droplet) at its head */
+:root[data-design="cloudchamber"] .ccx-old { background: radial-gradient(circle, rgba(244, 248, 252, .34) 0 1px, transparent 1.7px) center 0 / 6px 8px repeat-y; }
+:root[data-design="cloudchamber"] .ccx-new { background: linear-gradient(#F4F8FC, #F4F8FC) center / 1.5px 100% no-repeat, linear-gradient(90deg, transparent, rgba(150, 180, 210, .26), transparent) center / 14px 100% no-repeat; }
+:root[data-design="cloudchamber"] .ccx-p { width: 9px; height: 9px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #FFFFFF, #DCE8F2 60%, #A9CBEA);
+  box-shadow: 0 0 0 3px rgba(244, 248, 252, .1), 0 0 14px 3px rgba(169, 203, 234, .6), 0 0 34px 8px rgba(150, 180, 210, .25); }
+
+/* the P in the chamber: the lamp's brightest point follows the pointer */
+:root[data-design="cloudchamber"] .ccx-obj { --hx: calc(62% + var(--px) * 28%); --hy: calc(30% + var(--py) * 24%); }
+:root[data-design="cloudchamber"] .ccx-obj > * { position: absolute; display: block; inset: 3%; }
+:root[data-design="cloudchamber"] .ccx-obj > :not(.ccx-rays) { -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
+/* a source's alphas fanning out behind the P: thin beaded spokes that all stop at one radius */
+:root[data-design="cloudchamber"] .ccx-rays { inset: -12%; opacity: .32; rotate: calc(var(--px) * 6deg); transition: opacity 600ms ease;
+  background: repeating-conic-gradient(from 4deg, transparent 0 9deg, rgba(244, 248, 252, .9) 9deg 9.7deg, transparent 9.7deg 26deg);
+  -webkit-mask: radial-gradient(closest-side, transparent 30%, #000 33%, #000 84%, transparent 86%), repeating-radial-gradient(closest-side, #000 0 2px, transparent 2px 5px);
+  -webkit-mask-composite: source-in; mask: radial-gradient(closest-side, transparent 30%, #000 33%, #000 84%, transparent 86%), repeating-radial-gradient(closest-side, #000 0 2px, transparent 2px 5px); mask-composite: intersect; }
+:root[data-design="cloudchamber"] .ly-xp-edu:hover .ccx-rays { opacity: .62; }
+:root[data-design="cloudchamber"] .ccx-sil { --m: var(--p-sil); background: radial-gradient(circle farthest-side at var(--hx) var(--hy), #1E2731, #0B0E13 60%, #06080B); filter: drop-shadow(0 18px 24px #000); }
+:root[data-design="cloudchamber"] .ccx-ring { --m: var(--p-ring); background: linear-gradient(165deg, #E3EAF0, #96A3AE 42%, #3B444D 68%, #C2CDD6); }
+/* the face: a stipple of condensed droplets over the lamp's pool, brightest where the lamp falls */
+:root[data-design="cloudchamber"] .ccx-face { --m: var(--p-face);
+  background: radial-gradient(circle, rgba(244, 248, 252, .9) 0 .8px, transparent 1.4px) 0 0 / 5px 5px,
+    radial-gradient(circle farthest-side at var(--hx) var(--hy), #CFDDE9, #7F97AD 38%, #2A3440 78%); }
+:root[data-design="cloudchamber"] .ccx-spec { --m: var(--p-face); background: linear-gradient(110deg, transparent 40%, rgba(255, 255, 255, .45) 48%, transparent 56%) calc(30% - var(--px) * 40%) 0 / 260% 100% no-repeat; mix-blend-mode: screen; }

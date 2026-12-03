@@ -1,0 +1,235 @@
+/* Core Memory: a plane of magnetic-core memory, kept like a museum specimen. Cream card under one raking lamp (upper
+   left, so every shadow falls down and to the right), dark ferrite, copper wire, green laminate, brass fittings; a
+   geometric sans for names and a typewriter mono for everything a machine would print. Colour beyond those is only
+   the orange of a magnetised core. Tokens first, then the shared layout themed, then chrome. */
+:root[data-design="corememory"] {
+  --cm-paper: #EEE8DD; --cm-ivory: #F4EFE6; --cm-shade: #E4DCCD; --cm-ink: #1B1712; --cm-ink2: #463B2F; --cm-mut: #5A4E40;
+  --cm-cu: #A9622A; --cm-cu-ink: #7A4416; --cm-cu-hi: #FFD6A0; --cm-fe: #2E2722; --cm-board: #26302A; --cm-glow: #F28020;
+  --cm-brass: linear-gradient(160deg, #EBCB8E 0%, #C79A55 45%, #A8803F 100%); --cm-brass-ink: #24170A;
+  --cm-sans: "Jost", "Futura", "Century Gothic", system-ui, sans-serif; --cm-mono: "Space Mono", ui-monospace, Menlo, Consolas, monospace;
+  /* card grain (a tiled fractal noise, multiplied by its low alpha); a tile of four cores on their wires; one core, empty and magnetised */
+  --cm-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .2 0 0 0 0 .1 .16 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --cm-cores: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Cpath d='M0 7H28M0 21H28M7 0V28M21 0V28' stroke='%23A9622A' stroke-width='.9' fill='none'/%3E%3Cg fill='none' stroke='%232E2722' stroke-width='1.9'%3E%3Cellipse cx='7' cy='7' rx='4.1' ry='2.3' transform='rotate(-45 7 7)'/%3E%3Cellipse cx='21' cy='7' rx='4.1' ry='2.3' transform='rotate(45 21 7)'/%3E%3Cellipse cx='7' cy='21' rx='4.1' ry='2.3' transform='rotate(45 7 21)'/%3E%3Cellipse cx='21' cy='21' rx='4.1' ry='2.3' transform='rotate(-45 21 21)'/%3E%3C/g%3E%3C/svg%3E");
+  --cm-core: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cellipse cx='10' cy='10' rx='6.4' ry='3.6' transform='rotate(-45 10 10)' fill='none' stroke='%232E2722' stroke-width='2.9'/%3E%3C/svg%3E");
+  --cm-core-on: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cellipse cx='10' cy='10' rx='6.6' ry='5' transform='rotate(-45 10 10)' fill='%23F28020' fill-opacity='.55'/%3E%3Cellipse cx='10' cy='10' rx='4.6' ry='2' transform='rotate(-45 10 10)' fill='%23F28020'/%3E%3Cellipse cx='10' cy='10' rx='6.4' ry='3.6' transform='rotate(-45 10 10)' fill='none' stroke='%232E2722' stroke-width='2.9'/%3E%3C/svg%3E");
+  --cm-cast: 7px 10px 20px -8px rgba(55, 35, 15, .42); /* a shadow under the lamp */
+  /* chrome */
+  --ui-bg: var(--cm-ivory); --ui-fg: var(--cm-ink); --ui-muted: var(--cm-mut); --ui-accent: var(--cm-cu-ink); --ui-accent-fg: #FFF8EC;
+  --ui-line: rgba(27, 23, 18, .2); --ui-field: rgba(27, 23, 18, .055); --ui-font: var(--cm-sans); --ui-mono: var(--cm-mono);
+  --ui-r: 8px; --ui-blur: none;
+  --ui-shadow: 0 0 0 1px rgba(27, 23, 18, .16), 0 1px 0 rgba(255, 255, 255, .7) inset, 12px 20px 44px -22px rgba(55, 35, 15, .5);
+  --agent-font: var(--cm-mono); --agent-text-font: var(--cm-sans); --agent-r: 10px;
+  /* portrait: a photograph under a brass-rimmed glass, lying on the mount (the rim is .pt::before, below) */
+  --pt-ring: #2B1D0E; --pt-ring-w: 1px; --pt-photo-bg: var(--cm-shade); --pt-photo-r: 50%;
+  --pt-shadow: 12px 18px 28px -8px rgba(50, 30, 10, .45);
+  --pt-node-bg: var(--cm-ivory); --pt-node-fg: var(--cm-ink); --pt-node-line: #B08B4F; --pt-node-r: 50%; --pt-node-size: 12.5%;
+  /* cable: enamelled copper with a warm pulse (white light would vanish on cream) */
+  --pt-sheath: var(--cm-cu-ink); --pt-sheath-w: 3px; --pt-body: .6; --pt-edge: rgba(60, 30, 10, .5); --pt-edge-w: 1px; --pt-sheen: rgba(255, 214, 160, .7);
+  --pt-core: var(--cm-cu); --pt-glow: var(--cm-glow); --pt-head: #C2570C; --pt-halo: .18;
+  --pt-pulse-a: var(--cm-cu-hi); --pt-pulse-m: var(--cm-glow); --pt-pulse-b: #9A4A10;
+  /* knowledge graph */
+  --kg-edge: rgba(27, 23, 18, .18); --kg-edge-lit: var(--cm-cu); --kg-label: var(--cm-ink2); --kg-font: var(--cm-mono);
+  --kg-me: var(--cm-cu-ink); --kg-field: var(--cm-board); --kg-project: var(--cm-cu); --kg-role: #8A6A2E; --kg-school: #B08B4F; --kg-place: var(--cm-glow);
+  --kg-skill: rgba(27, 23, 18, .42); --kg-card-bg: var(--cm-ivory); --kg-card-fg: var(--cm-ink);
+  /* the shared layout */
+  --ly-head-bg: rgba(238, 232, 221, .9); --ly-line: rgba(27, 23, 18, .14); --ly-soft: #E6DFD1; --ly-display: var(--cm-sans);
+  --ly-name-font: var(--cm-sans); --ly-name-weight: 500; --ly-name-track: -.022em; --ly-head-font: var(--cm-mono);
+  --qz-r: 6px; --qz-tail: 6px; --warp: .8;
+  scrollbar-color: #C9BEA9 var(--cm-paper);
+}
+:root[data-design="corememory"] body { background: var(--cm-paper); color: var(--cm-ink); }
+:root[data-design="corememory"] ::selection { background: #F3C99A; color: var(--cm-ink); }
+:root[data-design="corememory"] :focus-visible { outline: 2px solid var(--cm-cu-ink); outline-offset: 3px; }
+
+/* ───────── base: the whole page is the hero's card stock ───────── */
+:root[data-design="corememory"] .cm { font: 400 16.5px/1.6 var(--cm-sans); color: var(--cm-ink); background: var(--cm-grain), var(--cm-paper); }
+:root[data-design="corememory"] .cm a { color: inherit; }
+
+/* ───────── header: typed labels; the current one sits on a live wire ───────── */
+:root[data-design="corememory"] .ly-head { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+:root[data-design="corememory"] .ly-brand-n { font: 600 15px/1 var(--cm-sans); letter-spacing: .04em; }
+:root[data-design="corememory"] .ly-brand .ly-mk { color: var(--cm-cu-ink); }
+:root[data-design="corememory"] .ly-nav a { position: relative; border-radius: 4px; color: var(--cm-mut); }
+:root[data-design="corememory"] .ly-nav a:hover { color: var(--cm-ink); }
+:root[data-design="corememory"] .ly-nav a::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 3px; height: 1.5px; pointer-events: none; border-radius: 1px;
+  background: linear-gradient(90deg, var(--cm-glow), var(--cm-cu) 40%); transform: scaleX(0); transform-origin: 0 50%; transition: transform 320ms cubic-bezier(.65, 0, .35, 1); }
+:root[data-design="corememory"] .ly-nav a[aria-current="true"] { background: none; color: var(--cm-ink); }
+:root[data-design="corememory"] .ly-nav a[aria-current="true"]::after { transform: none; }
+/* "I am Rithvik": a stamped brass tag */
+:root[data-design="corememory"] .ly-iam { height: 34px; border: 0; background: var(--cm-brass); color: var(--cm-brass-ink); font: 600 12.5px/1 var(--cm-sans); letter-spacing: .12em;
+  box-shadow: inset 0 1px 0 rgba(255, 245, 220, .65), inset 0 -1px 0 rgba(60, 35, 10, .35), 3px 4px 8px -2px rgba(50, 30, 10, .4); transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease; }
+@media (hover: hover) and (pointer: fine) { :root[data-design="corememory"] .ly-iam:hover { background: var(--cm-brass); filter: brightness(1.06); transform: translate(-1px, -1px);
+  box-shadow: inset 0 1px 0 rgba(255, 245, 220, .65), inset 0 -1px 0 rgba(60, 35, 10, .35), 5px 7px 12px -3px rgba(50, 30, 10, .42); } }
+:root[data-design="corememory"] .ly-iam:active { transform: translate(1px, 1px); box-shadow: inset 0 1px 0 rgba(255, 245, 220, .65), inset 0 -1px 0 rgba(60, 35, 10, .35), 1px 1px 2px rgba(50, 30, 10, .4); }
+
+/* ───────── hero: the mount and the plane (shader host), the read-out under the board ───────── */
+/* the same mount in CSS, for the moment before the shader draws and for a browser without WebGL */
+:root[data-design="corememory"] .cm-plane { position: absolute; inset: 0; z-index: -2;
+  background: radial-gradient(90% 80% at 0% 0%, #FAF6EF 0%, rgba(250, 246, 239, 0) 62%), radial-gradient(80% 75% at 100% 100%, rgba(140, 105, 65, .2), transparent 70%), linear-gradient(160deg, #F2EDE4 0%, #E5DDCF 100%); }
+:root[data-design="corememory"] .cm-plane canvas { display: block; }
+/* the mount's foot dissolves into the page stock */
+:root[data-design="corememory"] .ly-hero::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 72px; z-index: -1; pointer-events: none; background: linear-gradient(rgba(238, 232, 221, 0), var(--cm-paper)); } /* shorter than the room kept under the board */
+:root[data-design="corememory"] .ly-hero[data-cm-loupe] { cursor: none; } /* the loupe is the cursor while it is over the plane */
+:root[data-design="corememory"] .ly-name { color: var(--cm-ink); }
+:root[data-design="corememory"] .ly-last { font-weight: 400; color: var(--cm-ink2); }
+:root[data-design="corememory"] .ly-status { display: flex; align-items: center; gap: 10px; font: 400 clamp(12px, 1vw, 13.5px)/1.5 var(--cm-mono); letter-spacing: .02em; color: var(--cm-cu-ink); }
+:root[data-design="corememory"] .ly-status::before { content: ""; flex: none; width: 17px; height: 17px; background: var(--cm-core-on) center / contain no-repeat; } /* one magnetised core */
+:root[data-design="corememory"] .ly-line { color: var(--cm-ink2); }
+:root[data-design="corememory"] .ly-recruit { border-radius: 6px; border-color: rgba(27, 23, 18, .22); background: rgba(244, 239, 230, .82); }
+/* the read-out: the decoded string, the byte being read inverted, then that byte as the machine holds it */
+:root[data-design="corememory"] .cm-read { position: absolute; left: var(--x, 0); top: var(--y, 0); z-index: 0; display: grid; gap: 5px; width: var(--w, auto); pointer-events: none;
+  font: 400 clamp(10px, .86vw, 12px)/1.3 var(--cm-mono); color: var(--cm-ink); white-space: nowrap; opacity: 0; transition: opacity 400ms ease 200ms; }
+:root[data-design="corememory"] .cm-read[data-live] { opacity: 1; }
+:root[data-design="corememory"] .cm-read-s { display: flex; }
+:root[data-design="corememory"] .cm-read-s i { display: inline-block; min-width: 1ch; padding: 1px 1.5px; font-style: normal; text-align: center; white-space: pre; transition: background-color 150ms ease, color 150ms ease; }
+:root[data-design="corememory"] .cm-read-s i[data-on] { background: var(--cm-ink); color: var(--cm-ivory); }
+:root[data-design="corememory"] .cm-read-w { color: var(--cm-cu-ink); letter-spacing: .04em; }
+/* the portrait's glass: a brass rim round the photo, drawn as a ring only, so nothing sits behind the photo itself
+   (while the Pinscreen effect is on, the photo is a window onto the hero shader) */
+:root[data-design="corememory"] .pt::before { content: ""; position: absolute; left: calc(var(--pt-x) - 7px); top: calc(var(--pt-y) - 7px); width: calc(var(--pt-w) + 14px); aspect-ratio: 1; border-radius: 50%; pointer-events: none;
+  background: linear-gradient(135deg, #F1DDB3 0%, #C79A55 28%, #A9844E 50%, #5C4424 82%, #3B2C1A 100%);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 7.5px), #000 calc(100% - 7px)); mask: radial-gradient(closest-side, transparent calc(100% - 7.5px), #000 calc(100% - 7px)); }
+:root[data-design="corememory"] .pt .cl-orbit::before { content: none; } /* no glow disc behind the photo, for the same reason */
+/* the buttons are enamel terminals, each wired to the rim with bare copper */
+:root[data-design="corememory"] .pt .cl-fil { color: var(--cm-cu); }
+:root[data-design="corememory"] .pt .cl-orbit .cl-link { stroke-opacity: 0; }
+:root[data-design="corememory"] .pt .cl-orbit .cl-spoke { stroke-opacity: .95; stroke-width: 1.3; stroke-dasharray: none; }
+:root[data-design="corememory"] :is(.ly, .pt) .cl-node { border-width: 2px; font-family: var(--cm-mono); letter-spacing: 0; box-shadow: inset 0 1px 0 #fff, var(--cm-cast); }
+@media (hover: hover) and (pointer: fine) { :root[data-design="corememory"] :is(.ly, .pt) .cl-node:hover { border-color: #B08B4F; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 10px 14px 24px -8px rgba(55, 35, 15, .5); } }
+
+/* ───────── sections ───────── */
+:root[data-design="corememory"] .cm-sec { position: relative; }
+:root[data-design="corememory"] .cm-h2 { font: 500 clamp(2.75rem, 6vw, 5.6rem)/.95 var(--cm-sans); letter-spacing: -.025em; }
+/* the ornament: one word line. Eight cores on a copper wire, the byte's address and value typed at its far end */
+:root[data-design="corememory"] .cm-word { display: flex; align-items: center; gap: 14px; margin-bottom: clamp(22px, 2.6vw, 34px);
+  background: linear-gradient(#FFD6A0, #FFD6A0) 0 calc(50% - .5px) / 100% .5px no-repeat, linear-gradient(var(--cm-cu), var(--cm-cu)) 0 50% / 100% 1.5px no-repeat; }
+:root[data-design="corememory"] .cm-word-c { display: flex; gap: 3px; padding-left: 10px; filter: drop-shadow(1.5px 2px 1.5px rgba(55, 35, 15, .4)); } /* on the row, so mirrored cores keep the lamp's shadow */
+:root[data-design="corememory"] .cm-word-c i { width: 20px; height: 20px; background: var(--cm-core) center / contain no-repeat; }
+:root[data-design="corememory"] .cm-word-c i:nth-child(even) { transform: scaleX(-1); } /* cores alternate their tilt along a wire */
+:root[data-design="corememory"] .cm-word-c i[data-on] { background-image: var(--cm-core-on); }
+:root[data-design="corememory"] .cm-word-t { margin-left: auto; padding: 2px 0 2px 12px; background: var(--cm-paper); font: 400 11.5px/1.4 var(--cm-mono); letter-spacing: .04em; color: var(--cm-cu-ink); white-space: nowrap; }
+
+/* work: the disc lies on the mount under the lamp; the current project carries current */
+:root[data-design="corememory"] .wk-disc { filter: drop-shadow(10px 16px 14px rgba(55, 35, 15, .3)); }
+:root[data-design="corememory"] .wk-hub { background: var(--cm-ivory); box-shadow: inset 0 0 0 1px #2B1D0E, inset 0 0 0 6px #C79A55, inset 0 0 0 7px #7A5A2C; }
+:root[data-design="corememory"] .wk-notch { border-right-color: var(--cm-cu-ink); }
+:root[data-design="corememory"] .wk-list { border-top-color: rgba(27, 23, 18, .24); }
+:root[data-design="corememory"] .wk-list > li { border-bottom: 1px solid rgba(27, 23, 18, .14); }
+:root[data-design="corememory"] .wk-t { font-family: var(--cm-sans); font-weight: 500; letter-spacing: -.015em; }
+:root[data-design="corememory"] .wk-item::before { height: 2px; border-radius: 1px; background: linear-gradient(90deg, var(--cm-glow), var(--cm-cu)); }
+:root[data-design="corememory"] .wk-kind { font-family: var(--cm-mono); }
+@media (hover: hover) and (pointer: fine) { :root[data-design="corememory"] .wk-item:hover .wk-t { color: var(--cm-cu-ink); } }
+
+/* about: tiles are windows in the mount, the backing shaded where the frame stands over it */
+:root[data-design="corememory"] .ab-tile, :root[data-design="corememory"] .ab-play { border-radius: 6px; background: var(--cm-grain), linear-gradient(135deg, var(--cm-ivory), #E6DECF);
+  box-shadow: inset 0 0 0 1px rgba(30, 20, 10, .28), inset 5px 6px 9px -6px rgba(60, 40, 15, .45), 0 1px 0 rgba(255, 255, 255, .8); }
+:root[data-design="corememory"] .ab-now.wide { background: linear-gradient(90deg, rgba(244, 239, 230, .96) 0 58%, rgba(244, 239, 230, .55)), var(--cm-cores) 100% 50% / 28px 28px, var(--cm-ivory); }
+:root[data-design="corememory"] .ab-v, :root[data-design="corememory"] .ab-big { font-family: var(--cm-sans); font-weight: 500; letter-spacing: -.02em; }
+:root[data-design="corememory"] .ab-k { font-family: var(--cm-mono); }
+:root[data-design="corememory"] .ab-k .ic { color: var(--cm-cu-ink); }
+:root[data-design="corememory"] .ab-place[data-key="now"] .ab-clock { color: var(--cm-cu-ink); }
+:root[data-design="corememory"] .ab-place[data-key="now"] .ab-k::after { background: var(--cm-glow); box-shadow: 0 0 0 3px rgba(242, 128, 32, .22); }
+:root[data-design="corememory"] .ab-seg { background: var(--cm-paper); border-radius: 6px; }
+:root[data-design="corememory"] .ab-seg button { border-radius: 4px; }
+:root[data-design="corememory"] .ab-seg button[aria-pressed="true"] { background: var(--cm-board); color: var(--cm-ivory); }
+/* the stack: stamped brass tags */
+:root[data-design="corememory"] .ab-chip { border-radius: 5px; background: var(--cm-ivory); box-shadow: 0 0 0 1px #8A6A2E, inset 0 1px 0 #fff, 2px 3px 5px -1px rgba(55, 35, 15, .4); }
+:root[data-design="corememory"] .ab-play[data-loose] .ab-chip[data-held] { box-shadow: 0 0 0 1px #8A6A2E, inset 0 1px 0 #fff, 8px 12px 16px -4px rgba(55, 35, 15, .45); }
+:root[data-design="corememory"] .ab-go { background: var(--cm-ivory); border-radius: 6px; box-shadow: 0 0 0 1px #8A6A2E, 2px 3px 5px -1px rgba(55, 35, 15, .4); }
+:root[data-design="corememory"] .ab-play[data-mode="logos"] .ab-chip::after { background: var(--cm-board); color: var(--cm-ivory); }
+
+/* questions: specimen labels; turn one over and the answer is on the laminate */
+:root[data-design="corememory"] .qz-face { border-color: rgba(30, 20, 10, .3); background: var(--cm-grain), linear-gradient(135deg, #F8F4EC, #EAE3D5); box-shadow: 0 1px 0 #fff inset, var(--cm-cast); }
+:root[data-design="corememory"] .qz-tile { --warp-line: rgba(30, 20, 10, .34); }
+:root[data-design="corememory"] .qz-tile[data-warp] .qz-face { box-shadow: 0 1px 0 #fff inset, 7px 10px 20px -8px transparent; }
+:root[data-design="corememory"] .qz-back { --ui-fg: var(--cm-ivory); --ui-muted: #CFC6B4; --ly-line: rgba(244, 239, 230, .2); color: var(--cm-ivory); border-color: #141A16;
+  background: radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, .09), transparent 60%), var(--cm-board); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), var(--cm-cast); }
+:root[data-design="corememory"] .qz-n { color: var(--cm-cu-ink); }
+:root[data-design="corememory"] .qz-back .qz-n { color: var(--cm-cu-hi); }
+:root[data-design="corememory"] .qz-q { font-family: var(--cm-sans); font-weight: 500; letter-spacing: -.015em; }
+:root[data-design="corememory"] .qz-ask .qz-front { border-color: var(--cm-cu); }
+:root[data-design="corememory"] .qz-input { font: 400 15px/1.5 var(--cm-mono); }
+:root[data-design="corememory"] .qz-go { background: var(--cm-brass); color: var(--cm-brass-ink); box-shadow: inset 0 1px 0 rgba(255, 245, 220, .65), 2px 3px 5px -1px rgba(50, 30, 10, .4); }
+
+/* contact: the plane's frame and window. Laminate with a solder pad for every wire along its top and bottom edges;
+   the copy and the terminals sit on the ivory backing */
+:root[data-design="corememory"] .cm-frame { position: relative; padding: 30px 14px; border-radius: 10px; background:
+    radial-gradient(circle at 50% 50%, #FFD6A0 0 1.6px, #B87A40 2px 4.2px, rgba(10, 14, 12, .5) 4.6px, transparent 6.4px) 0 4px / 44px 22px repeat-x,
+    radial-gradient(circle at 50% 50%, #FFD6A0 0 1.6px, #B87A40 2px 4.2px, rgba(10, 14, 12, .5) 4.6px, transparent 6.4px) 0 calc(100% - 4px) / 44px 22px repeat-x,
+    radial-gradient(130% 100% at 0% 0%, rgba(255, 255, 255, .1), transparent 55%), var(--cm-board);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1), 14px 22px 40px -18px rgba(55, 35, 15, .6); }
+:root[data-design="corememory"] .cm-window { position: relative; padding: clamp(28px, 4.5vw, 64px) clamp(18px, 4.5vw, 64px) clamp(12px, 2vw, 24px); background:
+    repeating-linear-gradient(90deg, transparent 0 21px, rgba(169, 98, 42, .3) 21px 22px, transparent 22px 44px), var(--cm-grain), linear-gradient(135deg, var(--cm-ivory), #E2D9C8);
+  box-shadow: inset 0 0 0 1.2px rgba(30, 20, 10, .4), inset 9px 11px 14px -9px rgba(60, 40, 15, .55); }
+/* the copy sits on a clear patch of backing, so the wires never run through the words */
+:root[data-design="corememory"] .cm-window > :not(.cl) { position: relative; width: fit-content; max-width: 100%; background: var(--cm-ivory); box-shadow: 0 0 0 8px var(--cm-ivory); }
+:root[data-design="corememory"] .ly-contact-k { color: var(--cm-cu-ink); }
+:root[data-design="corememory"] .ly-contact-h { font: 500 clamp(2rem, 4vw, 3.5rem)/1.04 var(--cm-sans); letter-spacing: -.025em; }
+:root[data-design="corememory"] .ly-contact-s { color: var(--cm-ink2); }
+:root[data-design="corememory"] .ly .cl::before { background: radial-gradient(closest-side, rgba(242, 128, 32, .14), transparent); }
+:root[data-design="corememory"] .ly .cl:not(.cl-orbit) .cl-fil { color: var(--cm-cu); }
+:root[data-design="corememory"] .ly .cl:not(.cl-orbit) .cl-fil line { stroke-opacity: .85; stroke-dasharray: none; stroke-width: 1.3; }
+
+/* footer: the one quiet line, typed */
+:root[data-design="corememory"] .ly-foot-mini { font-family: var(--cm-mono); font-size: 11.5px; }
+:root[data-design="corememory"] .ly-foot-who { font: 600 13px/1 var(--cm-sans); letter-spacing: .06em; text-transform: uppercase; }
+
+/* ───────── chrome: agent, windows, sheet, toast ───────── */
+[data-design="corememory"] .agent { --agent-prompt: "◎"; --agent-dot: "●"; --agent-dot-live: "○"; --agent-caret: #A9622A; } /* a core for a prompt; a dot is a stored 1, a ring a 0 */
+:root[data-design="corememory"] .agent-bar { padding-left: 16px; border: 1px solid #8A6A2E; box-shadow: inset 0 1px 0 #fff, 8px 12px 24px -10px rgba(55, 35, 15, .5); }
+:root[data-design="corememory"] .agent[data-open="true"] .agent-bar { box-shadow: none; }
+:root[data-design="corememory"] .agent-bar:focus-within { border-color: var(--cm-cu-ink); }
+:root[data-design="corememory"] .ab-prompt { color: var(--cm-cu-ink); }
+:root[data-design="corememory"] .ab-input { font: 400 15px/1.4 var(--cm-mono); caret-color: var(--cm-cu); }
+:root[data-design="corememory"] .ab-input:focus-visible { outline: 0; }
+:root[data-design="corememory"] .ab-send { border-radius: 6px; background: var(--cm-brass); color: var(--cm-brass-ink); box-shadow: inset 0 1px 0 rgba(255, 245, 220, .65), inset 0 -1px 0 rgba(60, 35, 10, .35); }
+:root[data-design="corememory"] .ab-send.busy { background: var(--cm-board); color: var(--cm-ivory); }
+:root[data-design="corememory"] .agent-title { font: 600 14px/1 var(--cm-sans); letter-spacing: .1em; text-transform: uppercase; }
+:root[data-design="corememory"] .at-mark { color: var(--cm-cu-ink); }
+:root[data-design="corememory"] .t-chip, :root[data-design="corememory"] .t-key { border-radius: 5px; }
+:root[data-design="corememory"] .t-key.primary { background: var(--cm-brass); border-color: #8A6A2E; color: var(--cm-brass-ink); }
+:root[data-design="corememory"] .agent-status { background: #E6DFD1; }
+:root[data-design="corememory"] .win { border: 1px solid #2B1D0E; }
+:root[data-design="corememory"] .win-bar { background: var(--cm-board); color: var(--cm-ivory); --ui-fg: var(--cm-ivory); --ui-muted: #CFC6B4; }
+:root[data-design="corememory"] .win-title { font: 600 13px/1 var(--cm-sans); letter-spacing: .1em; text-transform: uppercase; }
+:root[data-design="corememory"] .ui-btn { border-radius: 6px; }
+:root[data-design="corememory"] .ui-btn.primary { background: var(--cm-brass); color: var(--cm-brass-ink); border-color: #8A6A2E; }
+:root[data-design="corememory"] input.field, :root[data-design="corememory"] textarea.field { border-radius: 5px; background: #FBF8F2; }
+:root[data-design="corememory"] textarea.field { font: 400 15px/1.5 var(--cm-mono); }
+:root[data-design="corememory"] .sheet-scrim { background: rgba(38, 30, 20, .42); }
+:root[data-design="corememory"] .sheet-body { background: var(--cm-grain), var(--cm-ivory); border-radius: 10px 10px 0 0; box-shadow: 0 -1px 0 #2B1D0E, 0 -6px 0 var(--cm-board); }
+:root[data-design="corememory"] .case h1 { font: 500 clamp(2.4rem, 5.6vw, 4.2rem)/1 var(--cm-sans); letter-spacing: -.025em; }
+:root[data-design="corememory"] .case-kind { font: 400 12px/1 var(--cm-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--cm-cu-ink); }
+:root[data-design="corememory"] .case .chip { border-radius: 5px; background: #E6DFD1; }
+:root[data-design="corememory"] .toast { border: 1px solid #8A6A2E; border-radius: 6px; }
+:root[data-design="corememory"] .play-win { --font-d: var(--cm-sans); --chip-bg: #E6DFD1; --rec-pill-bg: #E6DFD1; --rec-label: #C79A55; --rec-label-ink: var(--cm-brass-ink); }
+:root[data-design="corememory"] .play-body { background: var(--cm-grain), var(--cm-ivory); }
+:root[data-design="corememory"] .g-title { font: 500 1.9rem/1.1 var(--cm-sans); letter-spacing: -.02em; }
+
+/* ───────── Play field: the bench. Ivory backing gridded with copper, toys in ferrite, laminate and brass ───────── */
+:root[data-design="corememory"] .pf-wrap {
+  --pf-bg: var(--cm-grain), linear-gradient(135deg, var(--cm-ivory), #E2D9C8); --pf-fog: #E9E2D4; --pf-grid: rgba(169, 98, 42, .3); --pf-face: #FBF8F2; --pf-edge: #8A6A2E;
+  --pf-a: var(--cm-cu); --pf-b: var(--cm-board); --pf-c: #C79A55; --pf-ink: var(--cm-ink); --pf-line: rgba(27, 23, 18, .24); --pf-tag: var(--cm-ivory);
+  --pf-label: conic-gradient(#EBCB8E, #A8803F, #EBCB8E, #C79A55, #8A6A2E, #EBCB8E); --pf-r: 8px; --pf-vinyl: var(--cm-fe); --pf-pod: var(--cm-board);
+  --pf-shadow: 8px 12px 20px -8px rgba(55, 35, 15, .5); --pf-font: var(--cm-mono);
+}
+
+/* ───────── responsive ───────── */
+@media (max-width: 860px) {
+  /* stacked hero: the plane goes under the portrait, in room reserved here (plane.ts `layout`, tall) */
+  :root[data-design="corememory"] .ly-hero { padding-bottom: calc(min(378px, (100vw - 32px) * .716) + 150px); }
+  :root[data-design="corememory"] .ly-head { letter-spacing: .03em; font-size: 11.5px; }
+  :root[data-design="corememory"] .ly-nav a::after { left: 7px; right: 7px; }
+  :root[data-design="corememory"] .cm-word-t { font-size: 10.5px; }
+  :root[data-design="corememory"] .cm-frame { padding: 26px 10px; }
+}
+@media (max-width: 480px) {
+  :root[data-design="corememory"] .cm-word-c { gap: 1px; padding-left: 4px; }
+  :root[data-design="corememory"] .cm-word-c i { width: 16px; height: 16px; }
+  :root[data-design="corememory"] .ly-nav a::after { left: 4px; right: 4px; }
+}
+
+/* ───────── performance mode + reduced motion: a designed still ───────── */
+:root.lite[data-design="corememory"] .ly-nav a::after, :root.lite[data-design="corememory"] .ly-iam, :root.lite[data-design="corememory"] .cm-read, :root.lite[data-design="corememory"] .cm-read-s i { transition: none; }
+:root.lite[data-design="corememory"] .ly-recruit { -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (prefers-reduced-motion: reduce) { :root[data-design="corememory"] .ly-nav a::after, :root[data-design="corememory"] .ly-iam, :root[data-design="corememory"] .cm-read, :root[data-design="corememory"] .cm-read-s i { transition: none; } }

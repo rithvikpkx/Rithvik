@@ -1,0 +1,225 @@
+/* Photoelastic: the site under crossed polarisers. A black field, white type in a wide grotesque, brushed steel for
+   anything mechanical, and one source of colour: the strip of fringe orders (--pe-ramp, computed in optics.ts from the
+   shader's own optics), used as the nav underline, the section rules, the calibration scale and the art palette.
+   Tokens first, then the hero (polariscope, calibration strip), the sections (rule, title, the lenticular sheet), the
+   shared bodies, the chrome, and the calm still. */
+:root[data-design="photoelastic"] {
+  --pe-bg: #08090B; --pe-s1: #0D0E12; --pe-s2: #13151A; --pe-fg: #F2F4F7; --pe-soft: #C9D0D9; --pe-mut: #9AA3AF;
+  --pe-line: rgba(255, 255, 255, .1); --pe-line2: rgba(255, 255, 255, .18);
+  --pe-steel: linear-gradient(180deg, #4A4F57, #24272D 55%, #121418);
+  --pe-straw: #F8F3BE; --pe-gold: #F1C94D; --pe-violet: #9D51ED; --pe-blue: #6DA4FF; --pe-green: #9EEC8A;
+  --pe-display: "Archivo", "Helvetica Neue", Arial, system-ui, sans-serif; --pe-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  /* chrome */
+  --ui-bg: #0D0E12; --ui-fg: var(--pe-fg); --ui-muted: var(--pe-mut); --ui-accent: var(--pe-gold); --ui-accent-fg: #08090B;
+  --ui-line: rgba(255, 255, 255, .15); --ui-field: rgba(255, 255, 255, .06); --ui-font: var(--pe-display); --ui-mono: var(--pe-mono);
+  --ui-r: 4px; --ui-blur: none;
+  --ui-shadow: 0 0 0 1px rgba(255, 255, 255, .1), inset 0 1px 0 rgba(255, 255, 255, .05), 0 30px 70px -24px rgba(0, 0, 0, .9);
+  --agent-font: var(--pe-mono); --agent-text-font: var(--pe-display); --agent-r: 6px;
+  --warp: .55; --warp-line: var(--pe-line2); /* polycarbonate is stiff: the tiles barely bow */
+  /* portrait: the photo set in the centre of the stressed disc (the shader draws the disc and jaws round it) */
+  --pt-ring: rgba(186, 196, 212, .5); --pt-ring-w: 1px; --pt-photo-bg: #0D0E12; --pt-photo-r: 50%;
+  --pt-shadow: 0 0 0 5px rgba(5, 5, 6, .55), 0 24px 60px -24px #000;
+  --pt-node-bg: #0D0E12; --pt-node-fg: var(--pe-fg); --pt-node-line: rgba(255, 255, 255, .2); --pt-node-r: 50%; --pt-node-size: 12%;
+  /* cable: a steel wire with a clear core; the pulse runs through the first orders: straw, violet, blue */
+  --pt-sheath: #2A2E35; --pt-sheath-w: 3px; --pt-body: .6; --pt-edge: rgba(186, 196, 212, .35); --pt-edge-w: 1px; --pt-sheen: rgba(255, 255, 255, .3);
+  --pt-core: #ECEFF4; --pt-glow: #F1C94D; --pt-head: #FFFFFF; --pt-halo: .2; --pt-pulse-a: #F8F3BE; --pt-pulse-m: #9D51ED; --pt-pulse-b: #6DA4FF;
+  /* knowledge graph */
+  --kg-edge: rgba(255, 255, 255, .13); --kg-edge-lit: var(--pe-gold); --kg-label: var(--pe-soft); --kg-font: var(--pe-mono);
+  --kg-me: #FFFFFF; --kg-field: var(--pe-blue); --kg-project: var(--pe-straw); --kg-role: var(--pe-violet); --kg-school: var(--pe-gold); --kg-place: var(--pe-green);
+  --kg-skill: rgba(255, 255, 255, .4); --kg-card-bg: #0D0E12; --kg-card-fg: #fff;
+  /* the shared layout */
+  --ly-head-bg: rgba(8, 9, 11, .8); --ly-line: var(--pe-line); --ly-soft: var(--pe-s1); --ly-display: var(--pe-display); --ly-head-font: var(--pe-mono);
+  --ly-name-font: var(--pe-display); --ly-name-weight: 640; --ly-name-track: -.02em;
+  --qz-r: 6px; --qz-tail: 6px;
+  scrollbar-color: #2A2E35 #08090B;
+}
+:root[data-design="photoelastic"] body { background: var(--pe-bg); color: var(--pe-fg); }
+:root[data-design="photoelastic"] ::selection { background: var(--pe-straw); color: #08090B; }
+:root[data-design="photoelastic"] :focus-visible { outline: 1.5px solid var(--pe-straw); outline-offset: 3px; }
+
+/* ───────── base ───────── */
+:root[data-design="photoelastic"] .pe { font: 400 16px/1.6 var(--pe-display); color: var(--pe-fg); background: var(--pe-bg); }
+:root[data-design="photoelastic"] .pe a { color: inherit; }
+/* the strip, wherever it appears: a thin bar of fringe orders with a hairline frame */
+:root[data-design="photoelastic"] .pe-strip { position: relative; display: block; height: 4px; border-radius: 1px; background: var(--pe-ramp); box-shadow: 0 0 0 1px rgba(255, 255, 255, .08); }
+:root[data-design="photoelastic"] .pe-strip b { position: absolute; top: -5px; bottom: -5px; left: calc(var(--n, 0) * 100%); width: 1.5px; margin-left: -.75px; background: #F5F7FA; box-shadow: 0 0 6px rgba(255, 255, 255, .6); }
+:root[data-design="photoelastic"] .pe-ticks { display: flex; justify-content: space-between; margin-top: 7px; font: 500 10.5px/1 var(--pe-mono); color: var(--pe-mut); font-variant-numeric: tabular-nums; }
+
+/* ───────── header ───────── */
+:root[data-design="photoelastic"] .ly-head { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; }
+:root[data-design="photoelastic"] .ly-brand-n { font: 700 14px/1 var(--pe-display); font-stretch: 125%; letter-spacing: .06em; }
+:root[data-design="photoelastic"] .ly-nav a { position: relative; border-radius: 0; padding: 10px 12px 12px; color: #AAB2BE; transition: color 200ms ease; }
+:root[data-design="photoelastic"] .ly-nav a[aria-current="true"] { background: none; color: #F5F7FA; }
+/* the nav underline is the calibration strip */
+:root[data-design="photoelastic"] .ly-nav a::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 4px; height: 2px; background: var(--pe-ramp); opacity: 0; transform: scaleX(.4); transition: opacity 200ms ease, transform 300ms var(--ease-out); }
+:root[data-design="photoelastic"] .ly-nav a[aria-current="true"]::after { opacity: 1; transform: none; }
+@media (hover: hover) and (pointer: fine) { :root[data-design="photoelastic"] .ly-nav a:hover { color: #F5F7FA; } :root[data-design="photoelastic"] .ly-nav a:hover::after { opacity: .7; transform: none; } }
+/* "I am Rithvik" in brushed steel, its edge lit like the jaws */
+:root[data-design="photoelastic"] .ly-iam { height: 34px; border-radius: 3px; border: 0; background: var(--pe-steel); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 0 0 1px #050506, 0 8px 18px -10px #000; color: var(--pe-fg); letter-spacing: .1em; }
+:root[data-design="photoelastic"] .ly-iam .iam-ic { color: var(--pe-gold); }
+@media (hover: hover) and (pointer: fine) { :root[data-design="photoelastic"] .ly-iam:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 0 0 1px rgba(241, 201, 77, .6), 0 8px 18px -10px #000; } }
+
+/* ───────── hero: the polariscope ───────── */
+:root[data-design="photoelastic"] .ly-hero { cursor: grab; }
+:root[data-design="photoelastic"] .ly-hero[data-pe-held] { cursor: grabbing; }
+:root[data-design="photoelastic"] .ly-hero :is(a, button, .ly-name, .ly-status, .ly-line) { cursor: auto; }
+:root[data-design="photoelastic"] .ly-hero :is(a, button) { cursor: pointer; }
+:root[data-design="photoelastic"] .pe-hero { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+:root[data-design="photoelastic"] .pe-field { position: absolute; inset: 0; background: #0B0C10; }
+:root[data-design="photoelastic"] .pe-field canvas { display: block; }
+/* the hero's foot falls to the page's black, so the polariscope has no hard edge */
+:root[data-design="photoelastic"] .pe-hero::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 140px; background: linear-gradient(transparent, var(--pe-bg)); }
+/* no WebGL: the disc as concentric fringes in CSS, on the measured spot */
+:root[data-design="photoelastic"] .pe-fb { display: none; position: absolute; left: var(--pe-cx, 70%); top: var(--pe-cy, 50%); width: calc(var(--pe-r, 160px) * 2); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
+  background: repeating-radial-gradient(circle, #111 0, #555 4%, #E9E3C8 7%, #E6A33B 9%, #A8325C 11%, #3F55C4 13%, #4FB89A 15%, #111 18%); box-shadow: 0 0 0 1px rgba(200, 210, 230, .3); }
+:root.no-gl[data-design="photoelastic"] .pe-fb { display: block; }
+/* the calibration strip at the hero's foot: the marker sits on the centre's fringe order, the readout below it */
+:root[data-design="photoelastic"] .pe-cal { position: absolute; z-index: 1; left: var(--ly-gutter); bottom: clamp(18px, 4vh, 40px); width: min(320px, calc(100% - 2 * var(--ly-gutter))); }
+:root[data-design="photoelastic"] .pe-cal .pe-strip { height: 6px; }
+:root[data-design="photoelastic"] .pe-cal .pe-strip b { transition: left 120ms linear; }
+:root[data-design="photoelastic"] .pe-cal-r, :root[data-design="photoelastic"] .pe-hint { display: block; margin-top: 10px; font: 500 11px/1.3 var(--pe-mono); letter-spacing: .06em; color: #C9D0D9; white-space: pre; font-variant-numeric: tabular-nums; }
+:root[data-design="photoelastic"] .pe-hint { margin-top: 4px; color: var(--pe-mut); }
+:root[data-design="photoelastic"] .pe-hint::before { content: "Turn the jaws · press to load"; }
+@media (hover: none) { :root[data-design="photoelastic"] .pe-hint::before { content: "Touch and drag to load"; } }
+/* name, status, line */
+:root[data-design="photoelastic"] .ly-name { font-stretch: 118%; font-size: clamp(3rem, 7.2vw, 6.8rem); line-height: .92; color: #F2F4F7; }
+:root[data-design="photoelastic"] .ly-last { color: #C9D0D9; }
+:root[data-design="photoelastic"] .ly-last .kn-g { -webkit-text-fill-color: color-mix(in srgb, transparent var(--f), #C9D0D9); }
+:root[data-design="photoelastic"] .ly-status { font: 500 13px/1.45 var(--pe-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--pe-straw); }
+:root[data-design="photoelastic"] .ly-line { color: #B4BCC7; }
+:root[data-design="photoelastic"] .ly-recruit { border-radius: 3px; background: rgba(8, 9, 11, .7); }
+
+/* ───────── sections: the rule (the strip, ticked), the title, the lenticular sheet ───────── */
+:root[data-design="photoelastic"] .pe-sec { position: relative; }
+:root[data-design="photoelastic"] .pe-rule { max-width: 420px; margin-bottom: clamp(30px, 4vw, 52px); }
+:root[data-design="photoelastic"] .pe-ttl { display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap; margin-bottom: clamp(32px, 5vw, 64px); }
+:root[data-design="photoelastic"] .pe-ord { font: 500 12px/1 var(--pe-mono); letter-spacing: .1em; color: var(--pe-straw); font-variant-numeric: tabular-nums; }
+:root[data-design="photoelastic"] .pe-h2 { margin-bottom: 0; font: 640 clamp(2.6rem, 6vw, 5.6rem)/.94 var(--pe-display); font-stretch: 118%; letter-spacing: -.02em; }
+/* the lenticular sheet: off (display: none) unless lenticular.ts has this section moving; its knobs are set inline */
+:root[data-design="photoelastic"] .pe-lens { display: none; position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+:root[data-design="photoelastic"] .pe-sec[data-pe-lens] > .pe-lens { display: block; }
+:root[data-design="photoelastic"] .pe-lens > i { position: absolute; inset: 0; opacity: var(--pe-rid, 0); }
+/* a ridge per lens: a highlight then a shadow, sliding inside the lens as the section comes in */
+:root[data-design="photoelastic"] .pe-ridges { mix-blend-mode: soft-light;
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0) 0, rgba(255, 255, 255, .6) calc(var(--pe-P) * .16), rgba(255, 255, 255, 0) calc(var(--pe-P) * .4), rgba(0, 0, 0, .4) calc(var(--pe-P) * .78), rgba(255, 255, 255, 0) var(--pe-P)) var(--pe-off) 0 / var(--pe-P) 100%; }
+/* glare across the sheet, tinted with the first orders (the lens plastic is a little birefringent too) */
+:root[data-design="photoelastic"] .pe-glare { mix-blend-mode: screen;
+  background: linear-gradient(105deg, transparent 34%, rgba(255, 255, 255, .14) 45%, rgba(241, 201, 77, .1) 48%, rgba(157, 81, 237, .09) 51%, rgba(109, 164, 255, .09) 54%, transparent 62%) var(--pe-gl) 0 / 260% 100% no-repeat; }
+
+/* work: the art disc as a specimen in the polariscope, a polished rim lit from the light box */
+:root[data-design="photoelastic"] .wk-disc { filter: drop-shadow(0 30px 60px rgba(0, 0, 0, .8)) drop-shadow(0 0 40px rgba(30, 36, 51, .9)); }
+:root[data-design="photoelastic"] .wk-hub { background: #050506; box-shadow: inset 0 0 0 1px var(--pe-line2), 0 0 0 4px #0D0E12; }
+:root[data-design="photoelastic"] .wk-notch { border-right-color: var(--pe-straw); }
+:root[data-design="photoelastic"] .wk-t { font-stretch: 112%; letter-spacing: -.015em; }
+:root[data-design="photoelastic"] .wk-item::before { background: var(--pe-ramp); }
+:root[data-design="photoelastic"] .wk-kind { font-family: var(--pe-mono); }
+
+/* about: the bench: black glass plates in steel frames */
+:root[data-design="photoelastic"] .ab-tile, :root[data-design="photoelastic"] .ab-play { border-radius: 6px; background: linear-gradient(180deg, #121419, #0A0B0E); box-shadow: inset 0 0 0 1px var(--pe-line), inset 0 1px 0 rgba(255, 255, 255, .06), 0 20px 40px -28px #000; }
+:root[data-design="photoelastic"] .ab-now.wide { background: var(--pe-ramp) 0 100% / 100% 3px no-repeat, radial-gradient(70% 120% at 100% 0%, rgba(30, 36, 51, .95), transparent 70%), linear-gradient(180deg, #121419, #0A0B0E); }
+:root[data-design="photoelastic"] .ab-v, :root[data-design="photoelastic"] .ab-big { font-stretch: 112%; letter-spacing: -.02em; }
+:root[data-design="photoelastic"] .ab-k .ic { color: var(--pe-soft); }
+:root[data-design="photoelastic"] .ab-place[data-key="now"] .ab-clock { color: var(--pe-straw); }
+:root[data-design="photoelastic"] .ab-place[data-key="now"] .ab-k::after { background: var(--pe-gold); box-shadow: 0 0 8px var(--pe-gold); }
+:root[data-design="photoelastic"] .ab-seg { background: #050506; }
+:root[data-design="photoelastic"] .ab-seg button[aria-pressed="true"] { background: var(--pe-fg); color: #08090B; }
+:root[data-design="photoelastic"] .ab-chip { background: var(--pe-steel); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 0 0 1px #050506, 0 8px 18px -10px #000; }
+:root[data-design="photoelastic"] .ab-play[data-loose] .ab-chip[data-held] { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 0 0 1px var(--pe-gold), 0 0 26px -4px rgba(241, 201, 77, .55); }
+:root[data-design="photoelastic"] .ab-go { background: #050506; }
+:root[data-design="photoelastic"] .ab-go .ic { color: var(--pe-straw); }
+
+/* readings (questions): black cards; the answer side is the specimen lit, a strip along its top */
+:root[data-design="photoelastic"] .qz-face { background: linear-gradient(180deg, #121419, #0A0B0E); border-color: var(--pe-line2); box-shadow: 0 24px 50px -30px #000; }
+:root[data-design="photoelastic"] .qz-tile { --warp-line: var(--pe-line2); }
+:root[data-design="photoelastic"] .qz-tile[data-warp] .qz-face { box-shadow: 0 24px 50px -30px transparent; }
+:root[data-design="photoelastic"] .qz-back { background: var(--pe-ramp) 0 0 / 100% 3px no-repeat, radial-gradient(90% 80% at 50% 0%, rgba(30, 36, 51, .9), transparent 70%), #0B0C10; border-color: rgba(255, 255, 255, .24); }
+:root[data-design="photoelastic"] .qz-n { font-family: var(--pe-mono); color: var(--pe-straw); }
+:root[data-design="photoelastic"] .qz-q { font-stretch: 112%; letter-spacing: -.015em; }
+:root[data-design="photoelastic"] .qz-ask .qz-front { border-style: dashed; border-color: rgba(255, 255, 255, .32); }
+:root[data-design="photoelastic"] .qz-go { border-radius: 3px; background: var(--pe-straw); color: #08090B; }
+:root[data-design="photoelastic"] .qz-sent { color: var(--pe-straw); }
+
+/* contact: the specimen holder, the copy clamped between two steel jaws, a strip along its foot */
+:root[data-design="photoelastic"] .pe-holder { position: relative; isolation: isolate; padding: clamp(30px, 5vw, 64px) clamp(34px, 6vw, 88px) clamp(16px, 2vw, 26px); border-radius: 8px;
+  background: radial-gradient(60% 80% at 50% 110%, rgba(30, 36, 51, .9), transparent 70%), #0A0B0E; box-shadow: inset 0 0 0 1px var(--pe-line2), 0 40px 80px -40px #000; }
+:root[data-design="photoelastic"] .pe-holder-jaw { position: absolute; top: 18%; bottom: 18%; width: clamp(12px, 1.6vw, 20px); background: linear-gradient(90deg, #121418, #4A4F57 45%, #24272D); border-radius: 2px; box-shadow: 0 16px 30px -14px #000; }
+:root[data-design="photoelastic"] .pe-holder-jaw:first-child { left: calc(-1 * clamp(6px, .8vw, 10px)); box-shadow: inset -1px 0 0 rgba(255, 255, 255, .5), 0 16px 30px -14px #000; }
+:root[data-design="photoelastic"] .pe-holder-jaw:nth-child(2) { right: calc(-1 * clamp(6px, .8vw, 10px)); box-shadow: inset 1px 0 0 rgba(255, 255, 255, .5), 0 16px 30px -14px #000; }
+:root[data-design="photoelastic"] .pe-holder-foot { position: absolute; left: 8%; right: 8%; bottom: 0; height: 3px; background: var(--pe-ramp); }
+:root[data-design="photoelastic"] .ly-contact-k { font: 500 12px/1.3 var(--pe-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--pe-straw); }
+:root[data-design="photoelastic"] .ly-contact-h { font-stretch: 118%; font-weight: 640; letter-spacing: -.02em; }
+:root[data-design="photoelastic"] .ly-contact-s { color: var(--pe-soft); }
+:root[data-design="photoelastic"] .ly .cl-node { font: 500 10.5px/1 var(--pe-mono); letter-spacing: .06em; box-shadow: 0 0 0 4px #08090B, 0 0 0 5px var(--pe-line), 0 18px 34px -16px #000; }
+@media (hover: hover) and (pointer: fine) { :root[data-design="photoelastic"] .ly .cl-node:hover { border-color: var(--pe-straw); box-shadow: 0 0 0 4px #08090B, 0 0 0 5px rgba(241, 201, 77, .6), 0 0 30px -6px rgba(241, 201, 77, .55); } }
+:root[data-design="photoelastic"] .cl::before { background: radial-gradient(closest-side, rgba(30, 36, 51, .9), transparent); }
+
+/* footer */
+:root[data-design="photoelastic"] .ly-foot-mini { font-family: var(--pe-mono); letter-spacing: .04em; }
+:root[data-design="photoelastic"] .ly-foot-mini::before { content: ""; flex-basis: 100%; height: 2px; margin-bottom: 10px; background: var(--pe-ramp) center / 220px 2px no-repeat; opacity: .8; }
+
+/* ───────── chrome: agent, windows, sheet, toast ───────── */
+:root[data-design="photoelastic"] .agent { --agent-prompt: "◐"; --agent-dot: "●"; --agent-dot-live: "◌"; --agent-caret: #F1C94D; --agent-glow: 0 0 8px rgba(241, 201, 77, .2); }
+:root[data-design="photoelastic"] .agent-bar { min-height: 52px; border-radius: 6px; background: var(--pe-ramp) 0 100% / 100% 2px no-repeat, #0D0E12; border-color: rgba(255, 255, 255, .14); }
+:root[data-design="photoelastic"] .agent-bar:focus-within { border-color: rgba(255, 255, 255, .32); }
+:root[data-design="photoelastic"] .ab-prompt { color: var(--pe-straw); }
+:root[data-design="photoelastic"] .ab-input { font: 400 15.5px/1.4 var(--pe-display); caret-color: var(--pe-gold); }
+:root[data-design="photoelastic"] .ab-input:focus-visible { outline: 0; }
+:root[data-design="photoelastic"] .ab-send { border-radius: 3px; background: var(--pe-steel); color: var(--pe-fg); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3); }
+:root[data-design="photoelastic"] .ab-send.busy { background: var(--pe-straw); color: #08090B; }
+:root[data-design="photoelastic"] .agent-panel { background: radial-gradient(80% 50% at 50% 0%, rgba(30, 36, 51, .5), transparent 70%), #0B0C10; }
+:root[data-design="photoelastic"] .agent-head, :root[data-design="photoelastic"] .agent-status { background: #0D0E12; }
+:root[data-design="photoelastic"] .at-mark { color: var(--pe-gold); }
+:root[data-design="photoelastic"] .t-chip, :root[data-design="photoelastic"] .t-key, :root[data-design="photoelastic"] .agent-palette button { border-radius: 3px; }
+:root[data-design="photoelastic"] .t-key.primary { background: var(--pe-straw); color: #08090B; border-color: var(--pe-straw); }
+:root[data-design="photoelastic"] .win { background: #0B0C10; border-radius: 6px; }
+:root[data-design="photoelastic"] .win-bar { background: var(--pe-ramp) 0 100% / 100% 1px no-repeat, #121419; }
+:root[data-design="photoelastic"] .win-title { font: 500 11.5px/1 var(--pe-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--pe-soft); }
+:root[data-design="photoelastic"] .win-bar .ui-ic, :root[data-design="photoelastic"] .sheet-close, :root[data-design="photoelastic"] .ui-btn { border-radius: 3px; }
+:root[data-design="photoelastic"] .ui-btn.primary { background: var(--pe-straw); color: #08090B; border-color: var(--pe-straw); }
+:root[data-design="photoelastic"] input.field, :root[data-design="photoelastic"] textarea.field { border-radius: 4px; background: #050506; }
+:root[data-design="photoelastic"] :is(input, textarea).field:focus-visible { outline: 0; border-color: var(--pe-straw); }
+:root[data-design="photoelastic"] .pdf-viewport { background: #050506; }
+:root[data-design="photoelastic"] .sheet-scrim { background: rgba(0, 0, 0, .72); }
+:root[data-design="photoelastic"] .sheet-body { background: #0B0C10; border-radius: 10px 10px 0 0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12); }
+:root[data-design="photoelastic"] .case h1 { font: 640 clamp(2.4rem, 5.6vw, 4.2rem)/1 var(--pe-display); font-stretch: 118%; letter-spacing: -.02em; }
+:root[data-design="photoelastic"] .case-kind, :root[data-design="photoelastic"] .case-meta dt { font: 500 12px/1 var(--pe-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--pe-mut); }
+:root[data-design="photoelastic"] .case .chip, :root[data-design="photoelastic"] .pe .chip { border-radius: 3px; background: transparent; border: 1px solid var(--pe-line2); font-family: var(--pe-mono); }
+:root[data-design="photoelastic"] .toast { border-radius: 4px; font-family: var(--pe-mono); }
+:root[data-design="photoelastic"] .sw-ic { border-radius: 3px; }
+:root[data-design="photoelastic"] .sw-ic[aria-pressed="true"] { background: var(--pe-fg); color: #08090B; }
+:root[data-design="photoelastic"] .play-win { --btn-r: 3px; --r-sm: 4px; --r-xs: 3px; --chip-bg: rgba(255, 255, 255, .08); --rec-pill-bg: #121419; --rec-label: var(--pe-straw); --rec-label-ink: #08090B; }
+:root[data-design="photoelastic"] .play-tabs button { border-radius: 3px; font-family: var(--pe-mono); }
+:root[data-design="photoelastic"] .play-tabs button[aria-selected="true"] { background: var(--pe-fg); color: #08090B; }
+:root[data-design="photoelastic"] .play-body { background: radial-gradient(90% 70% at 50% 120%, rgba(30, 36, 51, .6), transparent 70%), #050506; }
+:root[data-design="photoelastic"] .play-win .btn { border-radius: 3px; background: var(--pe-straw); color: #08090B; }
+
+/* ───────── lab (Play field): a black optical bench, steel fittings, toys in the first orders ───────── */
+:root[data-design="photoelastic"] .pf-wrap {
+  --pf-bg: radial-gradient(70% 60% at 50% 115%, rgba(30, 36, 51, .8), transparent 70%), #08090B; --pf-fog: #08090B; --pf-grid: rgba(255, 255, 255, .09);
+  --pf-face: linear-gradient(160deg, #3A3F47, #1A1C21); --pf-edge: #0B0C10; --pf-a: var(--pe-straw); --pf-b: var(--pe-violet); --pf-c: var(--pe-blue); --pf-ink: #F2F4F7;
+  --pf-line: rgba(255, 255, 255, .12); --pf-tag: #050506; --pf-label: conic-gradient(#F8F3BE, #E4D170, #935558, #4F60E6, #6DA4FF, #C3F4D0, #F1EC45, #F8F3BE);
+  --pf-r: 6px; --pf-shadow: 0 30px 50px -26px #000; --pf-font: var(--pe-mono); --pf-pod: #050506;
+}
+
+/* ───────── responsive ───────── */
+@media (max-width: 860px) {
+  :root[data-design="photoelastic"] .pe-cal { position: relative; left: auto; bottom: auto; display: none; }
+  :root[data-design="photoelastic"] .ly-nav a { padding: 10px 7px 12px; }
+  :root[data-design="photoelastic"] .ly-nav a::after { left: 7px; right: 7px; }
+  :root[data-design="photoelastic"] .pe-holder { padding-inline: clamp(24px, 6vw, 40px); }
+}
+@media (max-width: 480px) {
+  :root[data-design="photoelastic"] .ly-nav a { padding: 9px 4px 11px; }
+  :root[data-design="photoelastic"] .ly-nav a::after { left: 4px; right: 4px; }
+}
+
+/* ───────── performance mode + reduced motion: one loaded still, no sheet, nothing easing ───────── */
+:root.lite[data-design="photoelastic"] .pe-lens { display: none; }
+:root.lite[data-design="photoelastic"] .ly-hero { cursor: auto; }
+:root.lite[data-design="photoelastic"] .pe-hint { display: none; }
+:root.lite[data-design="photoelastic"] .pe-cal .pe-strip b { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design="photoelastic"] .pe-lens, :root[data-design="photoelastic"] .pe-hint { display: none; }
+  :root[data-design="photoelastic"] .ly-hero { cursor: auto; }
+  :root[data-design="photoelastic"] .ly-nav a::after, :root[data-design="photoelastic"] .pe-cal .pe-strip b { transition: none; }
+}
