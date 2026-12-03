@@ -79,7 +79,7 @@ void main(){
     vec3 o = gs * sg;
     o.xy = rot((l - 1.) * .45 + t * .03 / (.3 + length(o.xy))) * o.xy;
     P = vec3(A + c, -.25 - .3 * l) + o;
-    P += flow(P * 1.6 + l * 7., t * .12) * .15;
+    P += flow(P * 1.6 + l * 7., t * .12) * .15 * (1. + .15 * u_voice.x); // RAG's voice: the swirl reaches a little further
     P += flow(P * 3.4 + 3., t * .2) * .045 * (1. - haze);
     col = mix(u_c2, u_c1, clamp(.5 + o.x * .9 + (l - 1.) * .25, 0., 1.));
     float ember = step(.965, s6) * (1. - haze);
@@ -127,7 +127,7 @@ void main(){
   float blur = abs(P.z) * .8 * (1. - step(.84, s.x) * step(s.x, .92)); // depth of field round the anchor plane (haze is already soft)
   size = (size + blur * 2.6) * w * (1. + clamp(e * 2., 0., 1.));
   alpha *= (1. + clamp(e * 3., 0., 1.5)) / (1. + blur * blur * 1.6);
-  alpha *= .35 + .65 * ik;
+  alpha *= (.35 + .65 * ik) * (1. + .1 * u_voice.x); // and the cloud glows with it
   gl_PointSize = clamp(size * u_px, 1., 48.);
   gl_Position = vec4(S.x / asp, S.y, 0., 1.);
   v_c = vec4(col, alpha); v_h = hard;

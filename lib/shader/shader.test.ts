@@ -89,3 +89,130 @@ test("uniformFloats: plain uniforms take exactly their arity, arrays whole eleme
   assert.equal(uniformFloats(0, 1, 1), 0); // unsupported type
   assert.equal(uniformFloats(1, 8, 0), 0);
 });
+
+test("voiceMoved: a frame is earned by a real change, and the fade's last frame always lands on silence", async () => {
+  const { voiceMoved, SILENT, VOICE_STEP } = await import("./helpers.ts");
+  assert.equal(voiceMoved(SILENT, SILENT), false);
+  assert.equal(voiceMoved(SILENT, [0.5, 0, 0, 0]), true);
+  assert.equal(voiceMoved([0.5, 0, 0, 0], [0.5 + VOICE_STEP / 2, 0, 0, 0]), false);
+  assert.equal(voiceMoved([0.5, 0, 0, 0], [0.5, 0, 0, 0.2]), true); // any component counts
+  assert.equal(voiceMoved([0.005, 0, 0, 0], SILENT), true); // under the step, but silence must be drawn
+  assert.equal(voiceMoved([0.005, 0, 0, 0], [0, 0, 0, 0]), true); // silence however it is spelled
+});
+
+/** A stand-in page for the runtime: a canvas whose WebGL context accepts every call and records the uniform uploads,
+ *  a frame queue run by hand, and a clock the test moves. No GL and no DOM library. */
+function fakePage(uniforms: [string, number][]) {
+  const G = globalThis as unknown as Record<string, unknown>;
+  const K = { FLOAT: 5126, INT: 5124, BOOL: 35670, FLOAT_VEC2: 35664, FLOAT_VEC3: 35665, FLOAT_VEC4: 35666, COMPILE_STATUS: 1, LINK_STATUS: 2, ACTIVE_UNIFORMS: 3 };
+  const sent: Record<string, number[]> = {}; // the last value uploaded per uniform
+  const frames: ((t: number) => void)[] = [];
+  const state = { now: 1000, lite: false, warns: [] as string[] };
+  const gl = new Proxy(K as Record<string, unknown>, {
+    get(t, k: string) {
+      if (k in t) return t[k];
+      if (k === "getShaderParameter") return () => true;
+      if (k === "getProgramParameter") return (_p: unknown, what: number) => (what === K.ACTIVE_UNIFORMS ? uniforms.length : true);
+      if (k === "getActiveUniform") return (_p: unknown, i: number) => ({ name: uniforms[i][0], type: uniforms[i][1], size: 1 });
+      if (k === "getUniformLocation") return (_p: unknown, name: string) => ({ name });
+      if (k === "getExtension") return () => null;
+      if (/^uniform\d/.test(k)) return (loc: { name: string }, ...v: (number | number[])[]) => { sent[loc.name] = v.flat().map(Number); };
+      return () => ({}); // create*, bind*, draw*, viewport …
+    },
+  });
+  const canvas = { style: {}, width: 0, height: 0, setAttribute() {}, addEventListener() {}, remove() {}, getContext: () => gl, getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }) };
+  class Observer { observe() {} disconnect() {} }
+  Object.assign(G, {
+    document: { hidden: false, createElement: () => canvas, addEventListener() {}, removeEventListener() {}, documentElement: { scrollHeight: 2000, classList: { add() {}, contains: (c: string) => c === "lite" && state.lite } } },
+    window: { devicePixelRatio: 1 }, innerHeight: 800, scrollY: 0,
+    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+    IntersectionObserver: Observer, ResizeObserver: Observer, MutationObserver: Observer,
+    addEventListener() {}, removeEventListener() {},
+    requestAnimationFrame: (f: (t: number) => void) => frames.push(f),
+    cancelAnimationFrame: () => { frames.length = 0; },
+  });
+  Object.defineProperty(G, "performance", { value: { now: () => state.now }, configurable: true });
+  console.warn = (m: string) => { state.warns.push(String(m)); };
+  /** Runs the frames already waiting (a loop re-queues itself: that one waits for the next run). */
+  const run = () => { for (const f of frames.splice(0)) f(state.now); };
+  return { sent, frames, state, run, host: { appendChild() {} } as unknown as HTMLElement };
+}
+
+test("u_voice is a built-in: setUniform rejects it, setVoice feeds it (30 Hz, real changes only, never when calm)", async () => {
+  const { sent, frames, state, run, host } = fakePage([["u_time", 5126], ["u_voice", 35666], ["u_gain", 5126]]);
+  const rt = await import("./runtime.ts");
+  const { GLSL_HEAD } = await import("./head.ts");
+  assert.match(GLSL_HEAD, /uniform vec4 u_voice;/);
+  const colors: [string, string, string, string] = ["#000000", "#111111", "#222222", "#333333"];
+  const source = "uniform float u_gain; void main(){ gl_FragColor = vec4(u_voice.x * u_gain); }";
+
+  // a looping look: the value rides the frames that are drawn anyway
+  assert.equal(rt.mount(host, { source, colors, scale: 0.5 }, false), true);
+  run();
+  assert.deepEqual(sent.u_voice, [0, 0, 0, 0]);
+  assert.equal(rt.setUniform("u_voice", [1, 1, 1, 1]), false);
+  assert.ok(state.warns.some((w) => w.includes('setUniform("u_voice") ignored: built-in')));
+  assert.equal(rt.setUniform("u_gain", 0.5), true); // a look's own uniform still goes through
+  state.now += 100;
+  assert.equal(rt.setVoice([0.5, 0.25, 0, 1]), true);
+  run();
+  assert.deepEqual(sent.u_voice, [0.5, 0.25, 0, 1]);
+  assert.equal(rt.voiceLevel(), 0.5);
+  state.now += 100;
+  assert.equal(rt.setVoice([0.505, 0.25, 0, 1]), false); // under 0.01: not a new voice frame
+  assert.equal(rt.setVoice([0.8, 0.25, 0, 1]), true);
+  state.now += 10;
+  assert.equal(rt.setVoice([0.9, 0.25, 0, 1]), false); // 10 ms after the last one: over 30 Hz
+  state.now += 30;
+  assert.equal(rt.setVoice([0.9, 0.25, 0, 1]), true);
+  assert.equal(rt.setVoice(null), true); // silence is never held back
+  run();
+  assert.deepEqual(sent.u_voice, [0, 0, 0, 0]);
+  assert.equal(rt.setVoice(null), false); // already silent: a no-op
+
+  // an on-demand look: no loop, so a voice change asks for exactly one frame
+  assert.equal(rt.mount(host, { source, colors, scale: 0.5, onDemand: true }, false), true);
+  run();
+  assert.equal(frames.length, 0);
+  state.now += 100;
+  assert.equal(rt.setVoice([0.3, 0, 0, 0]), true);
+  assert.equal(frames.length, 1);
+  run();
+  assert.deepEqual(sent.u_voice, [0.3, 0, 0, 0]);
+  assert.equal(frames.length, 0); // drawn once, then at rest again
+  state.now += 100;
+  assert.equal(rt.setVoice([0.3, 0, 0, 0]), false);
+  assert.equal(frames.length, 0);
+
+  // calm (performance mode): the page only ever gets silence
+  state.lite = true; state.now += 100;
+  assert.equal(rt.setVoice([0.9, 0, 0, 0]), true); // the one frame that clears what was showing
+  run();
+  assert.deepEqual(sent.u_voice, [0, 0, 0, 0]);
+  assert.equal(rt.voiceLevel(), 0);
+  state.now += 100;
+  assert.equal(rt.setVoice([0.9, 0, 0, 0]), false);
+  assert.equal(frames.length, 0);
+
+  rt.unmount();
+});
+
+test("every shader look reads u_voice in small doses, declares nothing twice and stays balanced", async () => {
+  const { DESIGNS } = await import("../designs/registry.ts");
+  const count = (s: string, ch: string) => s.split(ch).length - 1;
+  const heard: string[] = [];
+  for (const d of DESIGNS) {
+    if (!d.shader) continue;
+    const parts = [d.shader.source, d.shader.points?.vertex ?? "", d.shader.points?.fragment ?? ""];
+    for (const src of parts) {
+      assert.doesNotMatch(src, /uniform\s+vec4\s+u_voice/, `${d.id}: u_voice comes from the shared head`);
+      assert.equal(count(src, "("), count(src, ")"), `${d.id}: parentheses`);
+      assert.equal(count(src, "{"), count(src, "}"), `${d.id}: braces`);
+      // each number that scales u_voice stays small: 15% of the effect it touches (.22 of Lumen's 1.5 is the largest)
+      for (const m of src.matchAll(/(\d*\.\d+) \* (?:max\()?u_voice\./g)) assert.ok(Number(m[1]) <= 0.25, `${d.id}: ${m[0]}`);
+    }
+    if (parts.some((p) => p.includes("u_voice."))) heard.push(d.id);
+  }
+  // the looks that shipped with the living site: a look added later may join them, none of these may drop out
+  for (const id of ["nimbus", "stipple", "glyph", "prism", "mercury", "thermal", "starlight", "tracker", "foil", "flux", "lucid", "clay", "lumen", "blueprint", "chladni", "cloudchamber", "corememory", "flinque", "photoelastic"]) assert.ok(heard.includes(id), id);
+});

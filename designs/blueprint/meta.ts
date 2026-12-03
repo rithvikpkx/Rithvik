@@ -37,7 +37,7 @@ void main(){
   vec3 l = normalize(vec3(lp - q, .55));
   float d = length(q - lp);
   float pool = exp(-d * d * 1.5);
-  c = mix(c, u_c2, pool * .38);
+  c = mix(c, u_c2, pool * (.38 + .057 * u_voice.x)); // RAG's voice turns the lamp up a little
   c *= 1. + 1.5 * (dot(n, l) - l.z);               // relief only: flat paper keeps its tone
   // worn creases: the emulsion cracks along a fold and shows a paler line
   c = mix(c, u_c3, (exp(-px * px * 9e4) + exp(-fy * fy * 9e4)) * .05);
