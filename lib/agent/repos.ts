@@ -22,14 +22,18 @@ export type RepoEntry = { name: string; project: string | null; description: str
 /** True for a usable repo name: REPO_NAME, and not a "." or ".." path segment. */
 export const okRepoName = (name: unknown): name is string => typeof name === "string" && REPO_NAME.test(name) && name !== "." && name !== "..";
 
+// github.com itself at the start of a link (scheme and www optional): "notgithub.com/x" must not name a GitHub user
+const USER_URL = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9-]{1,39})\/?$/i;
+const REPO_URL = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/i;
+
 /** The GitHub user from a profile URL like https://github.com/rithvikpkx. */
-export const githubUser = (url: string): string | null => url.match(/github\.com\/([A-Za-z0-9-]{1,39})\/?$/)?.[1] ?? null;
+export const githubUser = (url: string): string | null => url.trim().match(USER_URL)?.[1] ?? null;
 
 /** Repo names (owner must be `user`) among `urls`, in order, each once. */
 export function linkedRepos(urls: string[], user: string): string[] {
   const out = new Set<string>();
   for (const u of urls) {
-    const m = u.match(/github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/);
+    const m = u.trim().match(REPO_URL);
     if (m && m[1].toLowerCase() === user.toLowerCase() && okRepoName(m[2])) out.add(m[2]);
   }
   return [...out];

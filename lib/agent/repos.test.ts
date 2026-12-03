@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fixture } from "../content/fixture.ts";
-import { MAX_REPOS, featuredRepos, findRepo, isPublicRepo, linkedRepos, mergeRepos, okRepoName, oneLine, publicOwnRepos, repoListing, repoNote, repoPrompt, repoSubject, repoSubjects, type GhRepo, type RepoEntry } from "./repos.ts";
+import { MAX_REPOS, featuredRepos, findRepo, githubUser, isPublicRepo, linkedRepos, mergeRepos, okRepoName, oneLine, publicOwnRepos, repoListing, repoNote, repoPrompt, repoSubject, repoSubjects, type GhRepo, type RepoEntry } from "./repos.ts";
 import { diagramSubjects, vocabFor } from "./diagram-vocab.ts";
 import { groundDiagram, parseDiagram, type Diagram } from "./diagram.ts";
 import { toolDefs, validateToolCall, type Allowed } from "./tools.ts";
@@ -21,6 +21,13 @@ test("okRepoName and linkedRepos: only plain names of his own repos", () => {
   for (const ok of ["BoilerFrame", "rithvik.ai", "my_repo-2", ".github"]) assert.ok(okRepoName(ok), ok);
   for (const bad of ["", ".", "..", "a/b", "a b", "x".repeat(101), "évil", "a\nb", 7, null]) assert.ok(!okRepoName(bad), String(bad));
   assert.deepEqual(linkedRepos(["https://github.com/rithvikpkx/BoilerFrame", "https://github.com/RithvikPKX/Foo.git", "https://github.com/someone/Else", "https://example.com/x", "https://github.com/rithvikpkx/BoilerFrame/"], USER), ["BoilerFrame", "Foo"]);
+});
+
+test("githubUser and linkedRepos: only github.com itself names a user", () => {
+  assert.equal(githubUser("https://github.com/rithvikpkx"), USER);
+  assert.equal(githubUser(" github.com/rithvikpkx/"), USER);
+  for (const bad of ["https://notgithub.com/evil", "https://evil.example/github.com/evil", "https://github.com.evil.example/evil"]) assert.equal(githubUser(bad), null, bad);
+  assert.deepEqual(linkedRepos(["https://evil.example/?u=github.com/rithvikpkx/B", "https://www.github.com/rithvikpkx/C"], USER), ["C"]);
 });
 
 test("featuredRepos: each linked repo once, with the first project that links it", () => {
