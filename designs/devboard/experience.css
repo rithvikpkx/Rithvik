@@ -1,0 +1,41 @@
+/* Dev Board Experience: each station is a plated via (a gold ring round a drilled hole) with an LED halo once the
+   signal reaches it; the stations hang on a differential pair of copper traces that fills with signal as you scroll,
+   a bright packet riding its front; and the Purdue P sits on a chip. The calm still is the base state (the only loop
+   is the packet's flicker, and only while the section is on screen). */
+:root[data-design="devboard"] .ly-xp { --xp-w: 16px; }
+:root[data-design="devboard"] .ly-st-node { color: var(--db-mut); font: 500 11.5px/1 var(--db-mono); letter-spacing: 0;
+  background: radial-gradient(circle, #0A0C0B 0 58%, transparent 60%), var(--db-goldf);
+  box-shadow: 0 0 0 3px var(--db-mask), 0 0 0 4px rgba(240, 207, 110, .16), 0 12px 24px -12px #000; }
+:root[data-design="devboard"] .ly-st[data-lit] .ly-st-node { color: #FFFFFF;
+  box-shadow: 0 0 0 3px var(--db-mask), 0 0 0 4px rgba(125, 240, 192, .7), 0 0 26px -2px rgba(109, 255, 192, .55), 0 12px 24px -12px #000; }
+:root[data-design="devboard"] .ly-st-role { font: 600 clamp(1.4rem, 2.2vw, 1.9rem)/1.12 var(--db-display); letter-spacing: -.02em; color: var(--db-silk); }
+:root[data-design="devboard"] .ly-st-when { font-family: var(--db-mono); color: var(--db-gold); }
+:root[data-design="devboard"] .ly-st-org { color: var(--db-soft); }
+/* a bullet is a small surface-mount pad */
+:root[data-design="devboard"] .ly-st-pts li::before { top: .62em; width: 7px; height: 4px; border-radius: 1px; background: var(--db-goldf); }
+:root[data-design="devboard"] .ly-edu-cap h3 { font-weight: 600; letter-spacing: -.02em; color: var(--db-silk); }
+
+/* the pair: two copper traces 8px apart, dull under the mask; signal turns them mint */
+:root[data-design="devboard"] .dx-pair { background: linear-gradient(90deg, #34453E 0 2px, transparent 2px 8px, #34453E 8px 10px) center / 10px 100% no-repeat; }
+:root[data-design="devboard"] .dx-live { background: linear-gradient(90deg, #8DFFD0 0 2px, transparent 2px 8px, #8DFFD0 8px 10px) center / 10px 100% no-repeat; filter: drop-shadow(0 0 5px rgba(109, 255, 192, .75)); }
+:root[data-design="devboard"] .dx-packet { width: 14px; height: 18px; border-radius: 3px; background: linear-gradient(180deg, rgba(141, 255, 208, 0), #D9FFF0 70%, #FFFFFF); box-shadow: 0 0 16px 3px rgba(109, 255, 192, .6); animation: dx-blink .9s ease-in-out infinite alternate; }
+@keyframes dx-blink { from { opacity: 1; } to { opacity: .66; } }
+
+/* the P on a chip. --px / --py are the pointer spring: the lamp's glint on the gold and the lid's sheen follow them */
+:root[data-design="devboard"] .dx-obj { filter: drop-shadow(calc(10px - var(--px) * 6px) calc(16px - var(--py) * 6px) 14px rgba(0, 0, 0, .7)); }
+:root[data-design="devboard"] .dx-obj > * { position: absolute; display: block; }
+/* gull-wing leads: one strip across for the left and right sides, one down for the top and bottom, cut into leads */
+:root[data-design="devboard"] .dx-leads { background: linear-gradient(calc(150deg + var(--px) * 30deg), #FFF3C4, #F0CF6E 30%, #B58A2C 62%, #7A5C1A); }
+:root[data-design="devboard"] .dx-leads-x { inset: 22% 6%; -webkit-mask: linear-gradient(#000 0 50%, transparent 50%) 0 0 / 100% 12.5%; mask: linear-gradient(#000 0 50%, transparent 50%) 0 0 / 100% 12.5%; }
+:root[data-design="devboard"] .dx-leads-y { inset: 6% 22%; -webkit-mask: linear-gradient(90deg, #000 0 50%, transparent 50%) 0 0 / 12.5% 100%; mask: linear-gradient(90deg, #000 0 50%, transparent 50%) 0 0 / 12.5% 100%; }
+:root[data-design="devboard"] .dx-lid { inset: 12%; border-radius: 4%; overflow: hidden; background: linear-gradient(180deg, #2B2E31, #141618 70%, #0F1112); box-shadow: inset 0 0 0 1px #050606, inset 0 1px 0 rgba(255, 255, 255, .12), inset 0 -1px 0 rgba(0, 0, 0, .6); }
+:root[data-design="devboard"] .dx-lid > * { position: absolute; display: block; }
+:root[data-design="devboard"] .dx-p1 { left: 7%; top: 7%; width: 6%; aspect-ratio: 1; border-radius: 50%; background: #0A0B0C; box-shadow: inset 0 1px 1px #000, 0 1px 0 rgba(255, 255, 255, .08); }
+/* the official P, three layers through its own masks: only the materials are ours */
+:root[data-design="devboard"] .dx-p { inset: 20% 9% 24%; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
+:root[data-design="devboard"] .dx-sil { --m: var(--p-sil); background: #070808; }
+:root[data-design="devboard"] .dx-ring { --m: var(--p-ring); background: linear-gradient(calc(165deg + var(--px) * 25deg), #F1F3F4, #A9B0B4 34%, #5F666B 60%, #D5DADD); }
+:root[data-design="devboard"] .dx-face { --m: var(--p-face); background: radial-gradient(circle at calc(42% + var(--px) * 36%) calc(34% + var(--py) * 32%), #FFF7D6, #F0CF6E 22%, #C79A3A 58%, #8A6820); }
+:root[data-design="devboard"] .dx-glint { --m: var(--p-face); mix-blend-mode: screen; background: linear-gradient(112deg, transparent 42%, rgba(255, 255, 255, .5) 49%, transparent 56%) calc(34% - var(--px) * 44%) 0 / 260% 100% no-repeat; }
+:root[data-design="devboard"] .dx-etch { left: 0; right: 0; bottom: 8.5%; text-align: center; font: 500 clamp(7.5px, .62vw, 10px)/1 var(--db-mono); letter-spacing: .2em; text-transform: uppercase; color: #8A9196; white-space: nowrap; }
+:root[data-design="devboard"] .dx-sheen { inset: 0; pointer-events: none; background: radial-gradient(90% 70% at calc(30% + var(--px) * 30%) calc(10% + var(--py) * 20%), rgba(255, 255, 255, .1), transparent 60%); }

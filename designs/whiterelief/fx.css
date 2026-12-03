@@ -1,0 +1,27 @@
+/* White Relief name + portrait effects. */
+
+/* ───────── Liquid Smear (name-fx.tsx). At rest the letters are raised plaster lettering: a deep plaster tone with a
+   lit rim toward the lamp and a soft shadow away from it (--wr-lx / --wr-ly point at the lamp; motion.ts keeps them
+   current). A smeared letter is wet: dragged along the stroke (--wr-sx/-sy), stretched along it (--wr-a, --wr-m),
+   darker and glossier (--wr-wet), its trail an inline text-shadow; the gooey filter runs only on wet letters. */
+[data-kn="whiterelief"] {
+  --wr-relief: calc(var(--wr-lx, .8) * .02em) calc(var(--wr-ly, -.6) * .02em) 0 rgba(255, 253, 248, .95),
+    calc(var(--wr-lx, .8) * -.035em) calc(var(--wr-ly, -.6) * -.035em) .05em rgba(70, 54, 38, .32);
+}
+[data-kn="whiterelief"] .kn-g {
+  color: color-mix(in srgb, var(--wr-wet-ink, #3A3129) calc(var(--wr-wet, 0) * 100%), var(--wr-name-ink, #6B6157));
+  text-shadow: var(--wr-relief);
+  transform: translate3d(var(--wr-sx, 0px), var(--wr-sy, 0px), 0) rotate(var(--wr-a, 0deg)) scale(calc(1 + var(--wr-m, 0) * .2), calc(1 - var(--wr-m, 0) * .07)) rotate(calc(var(--wr-a, 0deg) * -1));
+}
+[data-kn="whiterelief"] .kn-l[data-wet] .kn-g {
+  filter: url(#wr-smear) drop-shadow(calc(var(--wr-lx, .8) * -.03em) calc(var(--wr-ly, -.6) * -.03em) .04em rgba(70, 54, 38, .3));
+}
+[data-kn="whiterelief"] .kn-l[data-wet] { z-index: 1; } /* a wet run lies over its dry neighbours */
+.wr-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* ───────── Liquid Reveal (portrait-fx.tsx): the cast pours in as a circle from the middle, and lifts the same way */
+[data-pfx="whiterelief"] { --pfx-off: circle(0% at 50% 50%); --pfx-on: circle(72% at 50% 50%); --pfx-t: 720ms; --pfx-cap-bg: rgba(246, 243, 238, .9); --pfx-cap-fg: #1B2F6E; background: #EFEBE4; }
+[data-pfx="whiterelief"] .pfx-scan { display: none; }
+[data-pfx="whiterelief"] .pfx-cap b { border-radius: 999px; box-shadow: 0 0 0 1px rgba(43, 74, 155, .3), -2px 3px 6px -2px rgba(70, 52, 34, .3); font: 500 9.5px/1 "DM Mono", ui-monospace, Menlo, monospace; letter-spacing: .1em; }
+.wr-pfx { display: block; width: 100%; height: 100%; will-change: transform; } /* its own layer: the cast under it is never re-filtered */
+.wr-pfx image { image-rendering: auto; }
