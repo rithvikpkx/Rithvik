@@ -108,7 +108,7 @@ async function switchLook(live: { current: Live }, id: string, opts: Opts = {}) 
   else {
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const cls = reduce ? "vt-fade" : "vt-reveal";
-    // The sweep always starts at the look picker (its collapsed pill, or the centred pill while open), whatever
+    // The sweep always starts at the look picker (its idle pill, or the stripe capsule while open), whatever
     // triggered it. Both carry .sw-origin; the hidden one has no boxes.
     const knob = [...document.querySelectorAll<HTMLElement>(".theme-dial-aside .sw-origin")].find((el) => el.getClientRects().length > 0);
     const r = knob?.getBoundingClientRect();

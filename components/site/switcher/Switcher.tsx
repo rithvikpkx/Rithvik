@@ -4,29 +4,26 @@ import type { CSSProperties, KeyboardEvent } from "react";
 import { useDesign } from "../DesignProvider";
 import { useSite } from "../SiteProvider";
 import StatusDot from "../StatusDot";
-import { STEP, chipLeft, clamp, fitPitch, gapOf, indexAt, pitchOf, restIndex, stripeX, wheelState, wheelTick, type WheelState } from "./strip";
+import { chipLeft, clamp, fitPitch, gapOf, indexAt, pitchOf, stripeX } from "./strip";
 import "./switcher.css";
 
 const UI = 'var(--font-geist-sans, system-ui), system-ui, -apple-system, "Segoe UI", sans-serif'; // palettes have no display face
 const NUDGE_KEY = "rithvik-sw-seen";
+const LEAVE_MS = 450; // a mouse that leaves the open bar has this long to come back before it folds
 
 /** One look as the picker draws it: ground, ink, accent, second colour and display face. */
-type Look = { id: string; name: string; mood: string; design: boolean; g: string; f: string; a: string; s: string; font: string };
+type Look = { id: string; name: string; design: boolean; g: string; f: string; a: string; s: string; font: string };
 /** The strip's geometry in client px, read once per hover, press, open or resize: left edge, top, bottom, width,
  *  stripe pitch, and the capsule's ends relative to the strip (the peek chip stays between them). */
 type Geo = { x: number; y0: number; y1: number; w: number; p: number; l: number; r: number };
 type St = {
-  open: boolean; applied: number; cur: number; hot: number;
-  pending: number | null; pendAt: number; // a scripted glide's target; where the window rests on the way is not a pick
-  want: string | null; wantAt: number; // the look this picker last asked for, so its own landing is not read as an external switch
+  open: boolean; hot: number; leaveT: number;
   scrub: boolean; sid: number | null; relI: number; relT: number; // strip skimming
-  touching: boolean; moving: boolean; quietT: number; liftT: number; stepAt: number; wheel: WheelState;
   rc: Geo | null; refocus: boolean; outId: number | null; outX: number; outY: number;
   looks: Look[]; nd: number; current: string; setDesign: (id: string, from?: [number, number], opts?: { instant?: boolean; silent?: boolean }) => void;
 };
 
 const kind = (L: Look) => (L.design ? "design" : "palette");
-const calm = () => document.documentElement.classList.contains("lite") || matchMedia("(prefers-reduced-motion: reduce)").matches;
 const focusOn = (el: HTMLElement | null | undefined) => el?.focus({ preventScroll: true });
 const inside = (r: DOMRect, x: number, y: number) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
 
@@ -38,101 +35,44 @@ function wear(el: HTMLElement, L: Look) {
 /** The same tokens as a style object, for elements React draws. */
 const tokens = (L: Look) => ({ "--sw-g": L.g, "--sw-f": L.f, "--sw-a": L.a, "--sw-s": L.s, "--sw-df": L.font }) as CSSProperties;
 
-/** The look picker, bottom-left, in one fixed dark finish (no blur, no springs, no rAF). Collapsed it is one pill
- *  wearing the current look; a tap opens a window of native scroll-snapping pills (swipe for a closer look at each)
- *  over a capsule: status lamp | one two-tone stripe per look, designs then palettes | performance switch (skim it to
- *  find any look fast). A pill applies only once the window rests with no finger on it; scripted glides (strip, keys,
- *  wheel, a switch made elsewhere) are not re-read as swipes. Picks switch instantly and quietly: the view-transition
- *  sweep and the toast would fire on every swipe. */
+/** The look picker, bottom-left, in one fixed dark finish (no blur, no springs, no rAF). Idle it is one pill wearing
+ *  the current look: its palette and its name. Hovering it (or tapping it) puts the capsule in its place: status lamp |
+ *  one two-tone stripe per look, designs then palettes | performance switch. Skim the stripes to name a look, release
+ *  to pick it. Picks switch instantly and quietly: the view-transition sweep and the toast would fire on every pick. */
 export default function Switcher() {
   const { entries, current, setDesign } = useDesign();
   const { lite, setLite, toast } = useSite();
   const uid = useId();
 
   const looks = useMemo<Look[]>(() => entries.map((e) => e.kind === "design"
-    ? { id: e.id, name: e.meta.name, mood: e.meta.mood, design: true, g: e.meta.swatch[0], f: e.meta.swatch[1], a: e.meta.swatch[2], s: e.meta.swatch[3], font: e.meta.cardFont }
-    : { id: e.id, name: e.name.replace(/\s*\(.*\)$/, ""), mood: "Palette", design: false, g: e.swatch[0], f: e.swatch[1], a: e.swatch[2], s: e.swatch[2], font: UI }), [entries]);
+    ? { id: e.id, name: e.meta.name, design: true, g: e.meta.swatch[0], f: e.meta.swatch[1], a: e.meta.swatch[2], s: e.meta.swatch[3], font: e.meta.cardFont }
+    : { id: e.id, name: e.name.replace(/\s*\(.*\)$/, ""), design: false, g: e.swatch[0], f: e.swatch[1], a: e.swatch[2], s: e.swatch[2], font: UI }), [entries]);
   const n = looks.length, nd = looks.filter((l) => l.design).length;
   const curIdx = Math.max(0, looks.findIndex((l) => l.id === current));
 
   const [open, setOpen] = useState(false);
-  // The nudge: once per tab, a few seconds in, a chip beside the collapsed pill; never again after the picker was opened.
+  // The nudge: once per tab, a few seconds in, a chip beside the idle pill; never again after the picker was opened.
   const [nudge, setNudge] = useState(false);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const curRef = useRef<HTMLButtonElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const winRef = useRef<HTMLDivElement>(null);
   const capRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const chipRef = useRef<HTMLSpanElement>(null);
   const chipNameRef = useRef<HTMLElement>(null);
   const chipKindRef = useRef<HTMLSpanElement>(null);
-  const pills = useRef<(HTMLDivElement | null)[]>([]);
   const bars = useRef<(HTMLButtonElement | null)[]>([]);
   // Mutable state for the once-bound listeners (never read during render).
   const s = useRef<St>({
-    open: false, applied: curIdx, cur: -1, hot: -1, pending: null, pendAt: 0, want: null, wantAt: 0,
-    scrub: false, sid: null, relI: -1, relT: 0, touching: false, moving: false, quietT: 0, liftT: 0, stepAt: 0, wheel: wheelState(),
+    open: false, hot: -1, leaveT: 0, scrub: false, sid: null, relI: -1, relT: 0,
     rc: null, refocus: false, outId: null, outX: 0, outY: 0, looks, nd, current, setDesign,
   });
   useEffect(() => { Object.assign(s.current, { looks, nd, current, setDesign }); });
 
-  /** Shows pill i as the centred one (full size, the sweep's origin); the others fall back. */
-  function center(i: number) {
-    const st = s.current, p = pills.current[i];
-    if (i === st.cur || !p) return;
-    const was = pills.current[st.cur];
-    if (was) { was.removeAttribute("data-on"); was.classList.remove("sw-origin"); }
-    st.cur = i;
-    p.setAttribute("data-on", ""); // attributes React does not own, so a re-render leaves them alone
-    p.classList.add("sw-origin");
-    winRef.current?.setAttribute("aria-activedescendant", p.id);
-  }
-
-  /** Scrolls the pill window to look i. A hop of a few pills glides; a long jump, performance mode and reduced motion cut. */
-  function go(i: number, smooth: boolean) {
-    const st = s.current, win = winRef.current;
-    if (!win) return;
-    const glide = smooth && !calm() && typeof IntersectionObserver === "function" && st.cur >= 0 && i !== st.cur && Math.abs(i - st.cur) <= 4
-      && Math.abs(win.scrollTop - i * STEP) >= 1; // already there: nothing would scroll, so nothing would end the glide
-    st.pending = glide ? i : null;
-    st.pendAt = Date.now();
-    win.scrollTo({ top: i * STEP, behavior: glide ? "smooth" : "auto" });
-    if (!glide) center(i); // a cut lands at once; a glide is shown pill by pill by the observer
-  }
-
-  /** The page wears look i now: instantly and without a toast, so swiping through pills never starts a sweep. */
-  function apply(i: number) {
-    const st = s.current, L = st.looks[i];
-    if (!L) return;
-    st.applied = i;
-    st.want = L.id === st.current ? null : L.id; st.wantAt = Date.now(); // back to the look on screen: nothing will land
-    st.setDesign(L.id, undefined, { instant: true, silent: true });
-  }
-
-  /** The window has come to rest with no finger on it. After a swipe the pill at the centre becomes the look; after a
-   *  scripted glide the look was applied already, so rest only ends the glide. */
-  function land() {
-    const st = s.current, win = winRef.current;
-    if (!st.open || st.touching || st.moving || !win) return;
-    const i = restIndex(win.scrollTop, st.looks.length);
-    center(i);
-    if (st.pending !== null) { if (i === st.pending || Date.now() - st.pendAt > 1500) st.pending = null; return; } // a dropped glide cannot hold it forever
-    if (i !== st.applied) apply(i);
-  }
-
-  /** The one way the strip, a key, the wheel or a tap chooses a look: the page wears it now and the pills follow. */
-  function pick(to: number, smooth: boolean) {
-    const st = s.current, i = clamp(to, 0, st.looks.length - 1);
-    if (i !== st.applied) apply(i);
-    if (st.open) go(i, smooth);
-  }
-
-  /** One look forward or back from wherever the pills are (or are heading). */
-  function step(d: number) {
-    const st = s.current;
-    pick((st.open && st.pending === null && st.cur >= 0 ? st.cur : st.applied) + d, true);
+  /** The page wears look i now: instantly and without a toast, so skimming never starts a sweep. */
+  function pick(to: number) {
+    const st = s.current, L = st.looks[clamp(to, 0, st.looks.length - 1)];
+    if (L && L.id !== st.current) st.setDesign(L.id, undefined, { instant: true, silent: true });
   }
 
   /** The strip's geometry, read on demand and kept until the next hover, press, open or resize. */
@@ -170,63 +110,43 @@ export default function Switcher() {
   const barIdx = (el: EventTarget | null) => (el instanceof HTMLElement && el.classList.contains("sw-bar") ? Number(el.dataset.i) : -1);
   const focusBar = (i: number) => focusOn(bars.current[clamp(i, 0, s.current.looks.length - 1)]);
 
-  /** Opens the picker on the look in use; the layout effect below scrolls to it and moves focus to the pills. */
-  function openPicker() {
+  /** Puts the capsule in the pill's place. `focus` moves keyboard focus onto the look in use (a keyboard or tap open). */
+  function openPicker(focus: boolean) {
     const st = s.current;
+    clearTimeout(st.leaveT); st.leaveT = 0;
     if (st.open) return;
-    Object.assign(st, { open: true, rc: null, touching: false, moving: false });
+    Object.assign(st, { open: true, rc: null, refocus: focus });
     setOpen(true);
     setNudge(false);
     try { localStorage.setItem(NUDGE_KEY, "1"); } catch { /* not remembered */ }
   }
 
-  /** Collapses the picker. `refocus` hands focus back to the collapsed pill (Esc, the collapse button); a tap outside keeps its own target. */
+  /** Folds back to the pill. `refocus` hands focus back to it (Esc); a tap outside or a mouse leaving keeps its own target. */
   function close(refocus: boolean) {
     const st = s.current;
+    clearTimeout(st.leaveT); st.leaveT = 0;
     if (!st.open) return;
-    Object.assign(st, { open: false, pending: null, scrub: false, sid: null, touching: false, refocus });
-    clearTimeout(st.quietT); clearTimeout(st.liftT);
+    Object.assign(st, { open: false, scrub: false, sid: null, refocus });
     heat(-1);
     setOpen(false);
   }
 
-  // After the panel shows (or hides): land on the look in use and take focus, or give focus back to the collapsed pill.
+  // After the capsule shows (or hides): a keyboard or tap open takes focus to the look in use; a keyboard close gives it back to the pill.
   useLayoutEffect(() => {
     const st = s.current;
-    if (open) { go(st.applied, false); focusOn(winRef.current); }
-    else if (st.refocus) { st.refocus = false; focusOn(curRef.current); }
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps -- go only touches refs
+    if (!st.refocus) return;
+    st.refocus = false;
+    if (open) focusBar(Math.max(0, st.looks.findIndex((l) => l.id === st.current)));
+    else focusOn(curRef.current);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps -- focusBar only touches refs
 
-  // Follow switches made elsewhere (T, the agent, data-theme-go, Undo): the open pills glide to the new look.
+  // The look list changed (a palette added or removed): forget the old stripes' marks.
   useEffect(() => {
-    const st = s.current, id = looks[curIdx]?.id;
-    if (st.want) {
-      if (id !== st.want && Date.now() - st.wantAt < 2000) return; // our own pick is still landing
-      st.want = null;
-    }
-    if (curIdx === st.applied) return;
-    st.applied = curIdx;
-    if (st.open) go(curIdx, true);
-  }, [curIdx]); // eslint-disable-line react-hooks/exhaustive-deps -- go only touches refs; looks is read for the id only
-
-  // The look list changed (a palette added or removed): forget the old pills' marks and re-observe the new ones.
-  useEffect(() => {
-    const st = s.current, win = winRef.current;
-    pills.current.length = looks.length;
+    const st = s.current;
     bars.current.length = looks.length;
-    win?.querySelectorAll("[data-on]").forEach((p) => { p.removeAttribute("data-on"); p.classList.remove("sw-origin"); });
-    st.cur = -1; st.hot = -1; st.rc = null;
-    st.applied = Math.max(0, looks.findIndex((l) => l.id === current));
+    st.hot = -1; st.rc = null;
     chipRef.current?.removeAttribute("data-on");
-    if (st.open) go(st.applied, false);
-    if (!win || typeof IntersectionObserver !== "function") return;
-    // which pill is centred: an observer on the window's centre line, never a per-frame scroll handler
-    const io = new IntersectionObserver((list) => {
-      for (const e of list) if (e.isIntersecting && s.current.open) center(Number((e.target as HTMLElement).dataset.i));
-    }, { root: win, rootMargin: "-50% 0px -50% 0px" });
-    pills.current.forEach((p) => { if (p) io.observe(p); });
-    return () => io.disconnect();
-  }, [looks]); // eslint-disable-line react-hooks/exhaustive-deps -- current is read once per new list; the rest are refs
+  }, [looks]);
 
   // The nudge, once per tab, never after an open.
   useEffect(() => {
@@ -238,34 +158,10 @@ export default function Switcher() {
     return () => { clearTimeout(on); clearTimeout(off); };
   }, []);
 
-  // The once-bound listeners: the pill window's rest, touch and wheel; the strip's skim; outside taps; resizes.
+  // The once-bound listeners: the strip's skim, the mouse moving away, outside taps, resizes.
   useEffect(() => {
-    const st = s.current, html = document.documentElement, win = winRef.current, row = rowRef.current;
-    if (!win || !row) return; // fewer than two looks: nothing is drawn
-    const hasEnd = "onscrollend" in win; // scrollend waits for the finger and the snap; without it, a short quiet spell stands in
-
-    /* When the window is at rest: scrollend where the browser has it, else 120ms without a scroll event. The handler only
-       flags and re-arms a timer; the backup timer also covers a scrollend that never comes. */
-    const still = () => { clearTimeout(st.quietT); st.moving = false; land(); };
-    const onScroll = () => { st.moving = true; clearTimeout(st.quietT); st.quietT = window.setTimeout(still, hasEnd ? 700 : 120); };
-    // A finger on the pills holds every landing; lifting it lands at once if nothing scrolls on (it was already on a snap point).
-    const onTouch = () => { st.touching = true; st.pending = null; clearTimeout(st.liftT); };
-    const lift = (e: TouchEvent) => {
-      if (e.touches.length) return;
-      st.touching = false;
-      clearTimeout(st.liftT);
-      st.liftT = window.setTimeout(() => { if (!st.moving) land(); }, 90); // a snap that is still to run sends a scroll first
-    };
-    /* Wheel over the pills: one pill per mouse notch, one per trackpad flick (touch is left to native snapping). Every
-       wheel event is cancelled, so the window never scrolls natively under a wheel and snap has nothing to fight. */
-    const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || !e.cancelable) return; // a pinch-zoom, or a page scroll that drifted over the picker: not ours
-      e.preventDefault();
-      const now = Date.now();
-      const d = wheelTick(st.wheel, { deltaMode: e.deltaMode, deltaY: e.deltaY, deltaX: e.deltaX, wheelDeltaY: (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY }, now, st.stepAt);
-      if (d) { st.stepAt = now; step(d); }
-    };
-    const onWinDown = () => { st.pending = null; }; // a press takes over from any glide
+    const st = s.current, html = document.documentElement, row = rowRef.current, cap = capRef.current;
+    if (!row || !cap) return; // fewer than two looks: nothing is drawn
 
     /* The strip: press and drag to skim, release to pick. It never scrolls, so a slip only changes which look is named. */
     const onEnter = () => { if (!st.scrub) st.rc = null; };
@@ -287,7 +183,7 @@ export default function Switcher() {
       const over = e.clientX >= m.x && e.clientX <= m.x + m.w && e.clientY >= m.y0 && e.clientY <= m.y1;
       st.scrub = false; st.sid = null;
       if (!up || e.pointerType !== "mouse" || !over) heat(-1); // a mouse still over the strip keeps its chip; a finger does not
-      if (up && i >= 0) { st.relI = i; st.relT = Date.now(); pick(i, true); }
+      if (up && i >= 0) { st.relI = i; st.relT = Date.now(); pick(i); }
     };
     const onLeave = () => { if (!st.scrub) heat(-1); };
     // a tapped stripe must not leave its chip up: only keyboard focus names it
@@ -297,14 +193,30 @@ export default function Switcher() {
        A captured press clicks the strip itself, and its pick was made on release. */
     const onRowClick = (e: MouseEvent) => {
       const i = barIdx(e.target);
-      if (i >= 0 && !st.scrub && !(i === st.relI && Date.now() - st.relT < 600)) pick(i, true);
+      if (i >= 0 && !st.scrub && !(i === st.relI && Date.now() - st.relT < 600)) pick(i);
     };
 
-    /* A tap or click that both starts and ends outside the picker closes it. Pointer movement alone never does, and a
-       press that turns into a page scroll is cancelled by the browser. Pointer events, not click: iOS sends no click for
-       a tap on plain text. During a view transition every event lands on <html>, so those are placed by geometry. */
+    /* A mouse that leaves the capsule folds it back to the pill after a short grace, so a pointer that strays and
+       returns keeps it open. Read by position on the document, not by enter/leave: the capsule appears under a
+       pointer that never "entered" it. Never mid-skim, and never while the keyboard is working inside it. */
+    const onDocMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse" || !st.open || st.scrub) return;
+      const r = cap.getBoundingClientRect(), pad = 16;
+      if (e.clientX >= r.left - pad && e.clientX <= r.right + pad && e.clientY >= r.top - pad && e.clientY <= r.bottom + pad) {
+        clearTimeout(st.leaveT); st.leaveT = 0;
+        return;
+      }
+      if (st.leaveT) return;
+      st.leaveT = window.setTimeout(() => {
+        st.leaveT = 0;
+        if (!st.scrub && !rootRef.current?.querySelector(":focus-visible")) close(false);
+      }, LEAVE_MS);
+    };
+
+    /* A tap or click that both starts and ends outside the picker folds it. Pointer events, not click: iOS sends no
+       click for a tap on plain text. During a view transition every event lands on <html>, so those are placed by geometry. */
     const mine = (e: PointerEvent) => e.target === html
-      ? !!panelRef.current && inside(panelRef.current.getBoundingClientRect(), e.clientX, e.clientY)
+      ? inside(cap.getBoundingClientRect(), e.clientX, e.clientY)
       : !!rootRef.current?.contains(e.target as Node);
     const onDocDown = (e: PointerEvent) => { st.outId = st.open && !mine(e) ? e.pointerId : null; st.outX = e.clientX; st.outY = e.clientY; };
     const onDocUp = (e: PointerEvent) => {
@@ -317,44 +229,34 @@ export default function Switcher() {
     const onResize = () => { st.rc = null; };
 
     const on: [EventTarget, string, EventListener, AddEventListenerOptions | boolean | undefined][] = [
-      [win, "scroll", onScroll, { passive: true }], [win, "scrollend", still, undefined],
-      [win, "touchstart", onTouch, { passive: true }], [win, "touchend", lift as EventListener, { passive: true }], [win, "touchcancel", lift as EventListener, { passive: true }],
-      [win, "wheel", onWheel as EventListener, { passive: false }], [win, "pointerdown", onWinDown, { passive: true }],
       [row, "pointerenter", onEnter, undefined], [row, "pointerdown", onDown as EventListener, undefined], [row, "pointermove", onMove as EventListener, undefined],
       [row, "pointerup", release as EventListener, undefined], [row, "pointercancel", release as EventListener, undefined],
       [row, "lostpointercapture", release as EventListener, undefined], // capture taken away mid-skim: picks nothing
       [row, "pointerleave", onLeave, undefined], [row, "focusin", onFocusIn as EventListener, undefined], [row, "focusout", onLeave, undefined],
       [row, "click", onRowClick as EventListener, undefined],
+      [document, "pointermove", onDocMove as EventListener, { passive: true }],
       [document, "pointerdown", onDocDown as EventListener, true], [document, "pointerup", onDocUp as EventListener, true], [document, "pointercancel", onDocCancel, true],
       [window, "resize", onResize, undefined],
     ];
     on.forEach(([t, type, fn, o]) => t.addEventListener(type, fn, o));
     return () => {
       on.forEach(([t, type, fn, o]) => t.removeEventListener(type, fn, o));
-      clearTimeout(st.quietT); clearTimeout(st.liftT);
+      clearTimeout(st.leaveT);
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- handlers only touch refs and setters
 
-  /** Keys inside the open picker: Up/Down/PageUp/PageDown step, Home/End jump on the window, Left/Right/Home/End walk
-   *  the strip and Enter/Space pick there, Esc closes. (T is the site's own key: a switch it makes is followed above.) */
+  /** Keys inside the open capsule: Left/Right/Home/End walk the stripes, Enter/Space pick, Esc folds back to the pill.
+   *  (T is the site's own key.) */
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const st = s.current, k = e.key, t = e.target as HTMLElement, last = st.looks.length - 1;
+    const st = s.current, k = e.key, b = barIdx(e.target);
     if (e.metaKey || e.ctrlKey || e.altKey || !st.open) return;
     if (k === "Escape") { e.preventDefault(); close(true); return; }
-    const d = k === "ArrowDown" || k === "PageDown" ? 1 : k === "ArrowUp" || k === "PageUp" ? -1 : 0, b = barIdx(t);
-    if (d) {
-      const now = Date.now();
-      if (!e.repeat || now - st.stepAt >= 110) { st.stepAt = now; step(d); } // a held key walks, it does not race
-    } else if (t === winRef.current) { // the window's own keys would scroll it natively; route them through a pick instead
-      if (k === "Home") pick(0, false);
-      else if (k === "End") pick(last, false);
-      else if (k !== " " && k !== "Enter") return;
-    } else if (b < 0) return;
-    else if (k === "ArrowRight") focusBar(b + 1);
-    else if (k === "ArrowLeft") focusBar(b - 1);
+    if (b < 0) return;
+    if (k === "ArrowRight" || k === "ArrowDown") focusBar(b + 1);
+    else if (k === "ArrowLeft" || k === "ArrowUp") focusBar(b - 1);
     else if (k === "Home") focusBar(0);
-    else if (k === "End") focusBar(last);
-    else if (k === "Enter" || k === " ") pick(b, true);
+    else if (k === "End") focusBar(st.looks.length - 1);
+    else if (k === "Enter" || k === " ") pick(b);
     else return;
     e.preventDefault();
   };
@@ -369,6 +271,7 @@ export default function Switcher() {
       className="theme-dial-aside sw" // theme-dial-aside: its own view-transition layer (app/(v7)/core.css), so it stays live during a sweep
       data-open={open || undefined}
       onKeyDown={onKey}
+      onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) close(false); }} // tabbing away folds it
     >
       <div className="sw-closed" hidden={open} data-nudge={nudge || undefined}>
         <button
@@ -377,55 +280,28 @@ export default function Switcher() {
           className={`sw-cur sw-puck sw-origin${L.s === L.a ? " sw-one" : ""}`} // sw-puck: the agent's cursor; sw-origin: the sweep starts here
           style={tokens(L)}
           aria-expanded={open}
-          aria-controls={`${uid}-panel`}
+          aria-controls={`${uid}-bar`}
           aria-label={`Look: ${L.name}. Open the look picker`}
-          onClick={openPicker}
+          onPointerEnter={(e) => { if (e.pointerType === "mouse") openPicker(false); }} // hover opens for a mouse; a tap opens on click
+          onClick={(e) => openPicker(e.detail === 0)} // Enter/Space (detail 0) takes focus to the stripes
         >
           <i /><i /><b>{L.name}</b>
-          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5" /></svg>
         </button>
         {nudge && (
           <span className="sw-hint" role="status">
-            <b>{n} looks</b><span className="sw-hint-k"> · tap here or press <kbd>T</kbd></span><span className="sw-hint-t"> · tap to swipe through</span>
+            <b>{n} looks</b><span className="sw-hint-k"> · hover here or press <kbd>T</kbd></span><span className="sw-hint-t"> · tap to pick one</span>
           </span>
         )}
       </div>
       <div
-        ref={panelRef}
-        id={`${uid}-panel`}
+        id={`${uid}-bar`}
         className="sw-panel"
         role="group"
         aria-label="Look picker"
         hidden={!open}
         style={{ "--sw-n": String(n), "--sw-nd": String(nd) } as CSSProperties} // the CSS fits the stripe pitch to these two counts
       >
-        <div className="sw-deck">
-          <div ref={winRef} className="sw-win" tabIndex={0} role="listbox" aria-label="Looks, one at a time. Up and down to step.">
-            {looks.map((l, i) => (
-              <div
-                key={l.id}
-                ref={(el) => { pills.current[i] = el; }}
-                id={`${uid}-p${i}`}
-                className="sw-pill"
-                data-i={i}
-                role="option"
-                aria-selected={i === curIdx}
-                style={tokens(l)}
-                onClick={() => pick(i, true)} // tapping a neighbour brings it to the centre
-              >
-                <span><b>{l.name}</b><small>{l.mood}</small></span>
-                <i />{l.s !== l.a && <i />}
-              </div>
-            ))}
-          </div>
-          <div className="sw-rail">
-            <button type="button" className="sw-fold" aria-label="Collapse the look picker" onClick={() => close(true)}>
-              <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" /></svg>
-            </button>
-            <span className="sw-ct" aria-hidden="true">{curIdx + 1}/{n}</span>
-          </div>
-        </div>
-        <div ref={capRef} className="sw-cap">
+        <div ref={capRef} className="sw-cap sw-origin">
           <StatusDot />
           <div className="sw-rw">
             <div ref={rowRef} className="sw-strip" role="radiogroup" aria-label="All looks. Left and right to move, Enter to pick.">
