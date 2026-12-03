@@ -1,6 +1,7 @@
 /** Owner exclusion: Rithvik's own browsing and chats are never tracked. Pure (no server-only imports, so node:test and
  *  the proxy can load it). Three independent signals: the `rv_owner` device cookie, the `TRACKING_EXCLUDE_IPS`
  *  allow-list, and (client side only) the `rv_owner_seen` mirror cookie that stops the tracker before it loads. */
+import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
 import { readCookie } from "./schema.ts";
 
@@ -8,11 +9,19 @@ export const OWNER_COOKIE = "rv_owner";           // HttpOnly: the server's mark
 export const OWNER_SEEN_COOKIE = "rv_owner_seen"; // readable mirror so the tracker never starts on this device
 export const OWNER_MAX_AGE = 2 * 365 * 24 * 3600;
 
+/** The `rv_owner` value: an HMAC of a fixed label keyed by a server-only secret, so nobody can mint it in devtools
+ *  (a constant "1" let anyone hide from tracking and pass their chats off as the owner's). The service-role key is
+ *  always set on the server, so no new env var is needed; rotating it signs every owner device out of the marker.
+ *  Null when no secret is available, and then no cookie verifies. */
+export function ownerToken(secret: string | undefined = process.env.SUPABASE_SERVICE_ROLE_KEY): string | null {
+  return secret ? createHmac("sha256", secret).update("rv_owner:v1").digest("base64url") : null;
+}
+
 /** The two owner cookies to set (`on`) or clear. Secure only over https so plain-http local dev still works. */
 export function ownerCookies(on: boolean, secure: boolean) {
   const base = { path: "/", sameSite: "lax" as const, secure, maxAge: on ? OWNER_MAX_AGE : 0 };
   return [
-    { name: OWNER_COOKIE, value: on ? "1" : "", options: { ...base, httpOnly: true } },
+    { name: OWNER_COOKIE, value: on ? (ownerToken() ?? "") : "", options: { ...base, httpOnly: true } },
     { name: OWNER_SEEN_COOKIE, value: on ? "1" : "", options: { ...base, httpOnly: false } },
   ];
 }
@@ -92,7 +101,8 @@ function envRules(): Rule[] {
 
 /** True when these request headers belong to the owner: the `rv_owner` cookie, or a client IP on the exclude list. */
 export function isOwnerHeaders(h: HeaderReader): boolean {
-  if (readCookie(h.get("cookie"), OWNER_COOKIE) === "1") return true;
+  const token = ownerToken(), cookie = readCookie(h.get("cookie"), OWNER_COOKIE);
+  if (token && cookie && safeEqual(cookie, token)) return true;
   const raw = h.get("x-real-ip") || h.get("x-forwarded-for")?.split(",")[0] || "";
   return ipExcluded(raw, envRules());
 }

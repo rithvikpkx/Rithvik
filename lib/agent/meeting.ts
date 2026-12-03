@@ -79,10 +79,11 @@ export function buildMeetingEmail(v: MeetingValid, link: string): { subject: str
 
 /** Validates, rate-limits (3/hr per `key`, 30/hr overall), records the contact on the session, then sends one
  *  email to CONTACT_TO with reply_to set to the visitor. `key` is the caller's `clientKey(req)`.
- *  Call it only after the visitor has confirmed the details in the chat. */
+ *  Call it only after the visitor has confirmed the details in the chat. A failure carries the HTTP status the route
+ *  should answer with when it is not the caller's fault (429 limit, 503 limiter or config down, 502 mail provider). */
 export async function sendMeetingRequest(
   input: MeetingInput & { key: string },
-): Promise<{ ok: true } | { ok: false; error: string; retryAfter?: number }> {
+): Promise<{ ok: true } | { ok: false; error: string; retryAfter?: number; status?: number }> {
   const checked = validateMeeting(input);
   if (!checked.ok) return checked;
   const v = checked.value;
@@ -90,13 +91,13 @@ export async function sendMeetingRequest(
   const { rateLimit } = await import("@/lib/rate-limit");
   const limited = await rateLimit("meeting", input.key, RATE_PER_KEY, RATE_GLOBAL);
   if (!limited.ok) {
-    return { ok: false, error: limited.status === 429 ? "Too many requests. Try again later." : "Could not send right now.", retryAfter: limited.retryAfter };
+    return { ok: false, error: limited.status === 429 ? "Too many requests. Try again later." : "Could not send right now.", retryAfter: limited.retryAfter, status: limited.status };
   }
 
   const { RESEND_API_KEY, CONTACT_FROM, CONTACT_TO } = process.env;
   if (!RESEND_API_KEY || !CONTACT_FROM || !CONTACT_TO) {
     console.error("[meeting] RESEND_API_KEY/CONTACT_FROM/CONTACT_TO unset");
-    return { ok: false, error: "Could not send right now." };
+    return { ok: false, error: "Could not send right now.", status: 503 };
   }
 
   // Store first so the owner can follow up from /admin/chats even if the email never arrives.
@@ -120,7 +121,7 @@ export async function sendMeetingRequest(
   });
   if (!res.ok) {
     console.error("[meeting] resend send failed:", res.status, await res.text());
-    return { ok: false, error: "Could not send right now." };
+    return { ok: false, error: "Could not send right now.", status: 502 };
   }
   return { ok: true };
 }

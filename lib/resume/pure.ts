@@ -1,6 +1,7 @@
 /** Dependency-free resume helpers (validation, redaction, retention), kept apart so node:test can import them. */
 
 export const MAX_PDF_BYTES = 5 * 1024 * 1024;
+export const RESUME_BUCKET = "resume"; // private; here, not in sync.ts, so the browser upload helper can name it
 export const KEEP_VERSIONS = 10;
 
 /** Returns why these bytes are not an acceptable resume PDF, or null if they are. contentType is
@@ -37,6 +38,22 @@ export function redactResume(raw: string): string {
     .filter((l, i, all) => l.trim() !== "" || (i > 0 && all[i - 1].trim() !== ""))
     .join("\n")
     .trim();
+}
+
+/** Whether a Google Doc text export says the same as a stored version's text (stored text is already redacted, so
+ *  the export is redacted the same way before comparing). Trailing whitespace differences do not count. */
+export function sameResumeText(stored: string, exported: string): boolean {
+  return redactResume(exported) === stored.trim();
+}
+
+/** Whether an HTML export is really the Doc and not a page Google serves in its place: a private or unshared doc
+ *  answers 200 text/html with a sign-in page, which must never be cleaned and shown as the resume. */
+export function isDocExport(html: string): boolean {
+  const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? "";
+  if (/sign[\s-]?in|log[\s-]?in|google accounts|access denied|request access/i.test(title)) return false;
+  // the sign-in form and its account host never appear in a resume's export
+  if (/accounts\.google\.com\/(?:ServiceLogin|signin|v3\/signin)|type=["']?password\b/i.test(html)) return false;
+  return /<body\b[^>]*>[\s\S]*\S[\s\S]*<\/body>/i.test(html);
 }
 
 /** Versions to delete: everything beyond the newest `keep`, except the current one. */
