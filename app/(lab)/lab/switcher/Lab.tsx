@@ -16,7 +16,7 @@ function fakePalettes(n: number): Theme[] {
   });
 }
 
-/** Harness for the look picker: the real component, with `?extra=N` fake palettes added so the overflow scrolling can be seen. */
+/** Harness for the look picker: the real component, with `?extra=N` fake palettes added so a long list can be tried. */
 export default function Lab({ extra }: { extra: number }) {
   const palettes = useMemo(() => fakePalettes(extra), [extra]);
   return (
@@ -24,7 +24,7 @@ export default function Lab({ extra }: { extra: number }) {
       <DesignProvider initial="lab-0" palettes={palettes}>
         <main className="lab-page">
           <h1>Look picker</h1>
-          <p>The picker is the glass puck at the bottom-left: hover or tap it. {extra} fake palettes plus the real designs; add <code>?extra=30</code> to the URL for more.</p>
+          <p>The picker is the pill at the bottom-left: tap it, then swipe (or wheel, or Up/Down) through the pills one look at a time, or skim the strip of stripes below them to jump to any look. {extra} fake palettes plus the real designs; add <code>?extra=30</code> to the URL to see the stripes shrink to fit.</p>
         </main>
         <Switcher />
       </DesignProvider>

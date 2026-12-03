@@ -1,441 +1,469 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent } from "react";
 import { useDesign } from "../DesignProvider";
 import { useSite } from "../SiteProvider";
 import StatusDot from "../StatusDot";
-import { CAP_W, MAX_W, PITCH, centerScroll, clamp, edgeVelocity, nearestIndex, revealScroll, step, stripLayout, stripeScale, thumb, type Layout, type Spring } from "./strip";
+import { STEP, chipLeft, clamp, fitPitch, gapOf, indexAt, pitchOf, restIndex, stripeX, wheelState, wheelTick, type WheelState } from "./strip";
 import "./switcher.css";
 
-const SETTLE_MS = 190; // a pick must hold this long before it commits, so a fast run of picks switches once
-const H = 64, TY = 28; // the open capsule's height and the strip's centre line
-const PUCK = 52; // the collapsed puck
-const LR = 23, M = 2.6; // lens radius and magnification
-const EDGE = 26, EDGE_V = 420; // the auto-scroll zone at each end of the strip (px) and its top speed (px/s)
-const SCREEN_PAD = 24; // the capsule leaves this much of the screen width free
-const CLOSED = { x: PUCK / 2, y: H - PUCK / 2 }; // the lens centre while collapsed (surf coordinates: the surf is H tall, bottom-anchored)
-
-type Look = { id: string; name: string; design: boolean; bg: string; fg: string; ac: string; font?: string };
-type Drag = { pid: number; x0: number; sc0: number; moved: boolean; touch: boolean };
-type Note = { kind: "calm" | "lamp"; sub: string };
-type St = {
-  raf: number; last: number; open: boolean; sel: number; focus: number; hover: number;
-  ptr: number | null; // the pointer's x inside the strip window while it hovers
-  sc: Spring; scT: number; lx: Spring; ly: Spring; o: Spring; fs: Spring; edge: number; drag: Drag | null;
-  commit: number; closer: number; sent: string; sentAt: number; wantFocus: boolean;
-  looks: Look[]; lay: Layout; current: string; setDesign: (id: string) => void; lite: boolean;
-  ticks: HTMLElement[]; tk: string[]; fl: boolean; fr: boolean;
-};
-
-const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-const subscribeW = (cb: () => void) => { addEventListener("resize", cb); return () => removeEventListener("resize", cb); };
-
-/** The look picker ("Meniscus"): a glass puck bottom-left that opens into a capsule holding one two-tone stripe per
- *  look (designs, then palettes). A lens rides the strip after the pointer on springs and magnifies what is under it;
- *  tapping swallows that look into the lens and the page switches. At most VISIBLE looks show at once; past that the
- *  strip scrolls (wheel, drag, edge hover, arrow keys). Performance mode (`html.lite`) and the /status lamp are the
- *  capsule's end caps. Picking never waits on the page: the pick is immediate and the look commits after SETTLE_MS. */
+const UI = 'var(--font-geist-sans, system-ui), system-ui, -apple-system, "Segoe UI", sans-serif'; // palettes have no display face
 const NUDGE_KEY = "rithvik-sw-seen";
 
+/** One look as the picker draws it: ground, ink, accent, second colour and display face. */
+type Look = { id: string; name: string; mood: string; design: boolean; g: string; f: string; a: string; s: string; font: string };
+/** The strip's geometry in client px, read once per hover, press, open or resize: left edge, top, bottom, width,
+ *  stripe pitch, and the capsule's ends relative to the strip (the peek chip stays between them). */
+type Geo = { x: number; y0: number; y1: number; w: number; p: number; l: number; r: number };
+type St = {
+  open: boolean; applied: number; cur: number; hot: number;
+  pending: number | null; pendAt: number; // a scripted glide's target; where the window rests on the way is not a pick
+  want: string | null; wantAt: number; // the look this picker last asked for, so its own landing is not read as an external switch
+  scrub: boolean; sid: number | null; relI: number; relT: number; // strip skimming
+  touching: boolean; moving: boolean; quietT: number; liftT: number; stepAt: number; wheel: WheelState;
+  rc: Geo | null; refocus: boolean; outId: number | null; outX: number; outY: number;
+  looks: Look[]; nd: number; current: string; setDesign: (id: string, from?: [number, number], opts?: { instant?: boolean; silent?: boolean }) => void;
+};
+
+const kind = (L: Look) => (L.design ? "design" : "palette");
+const calm = () => document.documentElement.classList.contains("lite") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+const focusOn = (el: HTMLElement | null | undefined) => el?.focus({ preventScroll: true });
+const inside = (r: DOMRect, x: number, y: number) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+
+/** Writes a look's tokens onto an element (the peek chip); the CSS derives the rest. */
+function wear(el: HTMLElement, L: Look) {
+  const s = el.style;
+  s.setProperty("--sw-g", L.g); s.setProperty("--sw-f", L.f); s.setProperty("--sw-a", L.a); s.setProperty("--sw-s", L.s); s.setProperty("--sw-df", L.font);
+}
+/** The same tokens as a style object, for elements React draws. */
+const tokens = (L: Look) => ({ "--sw-g": L.g, "--sw-f": L.f, "--sw-a": L.a, "--sw-s": L.s, "--sw-df": L.font }) as CSSProperties;
+
+/** The look picker, bottom-left, in one fixed dark finish (no blur, no springs, no rAF). Collapsed it is one pill
+ *  wearing the current look; a tap opens a window of native scroll-snapping pills (swipe for a closer look at each)
+ *  over a capsule: status lamp | one two-tone stripe per look, designs then palettes | performance switch (skim it to
+ *  find any look fast). A pill applies only once the window rests with no finger on it; scripted glides (strip, keys,
+ *  wheel, a switch made elsewhere) are not re-read as swipes. Picks switch instantly and quietly: the view-transition
+ *  sweep and the toast would fire on every swipe. */
 export default function Switcher() {
   const { entries, current, setDesign } = useDesign();
   const { lite, setLite, toast } = useSite();
+  const uid = useId();
 
   const looks = useMemo<Look[]>(() => entries.map((e) => e.kind === "design"
-    ? { id: e.id, name: e.meta.name, design: true, bg: e.meta.swatch[0], fg: e.meta.swatch[1], ac: e.meta.swatch[2], font: e.meta.cardFont }
-    : { id: e.id, name: e.name, design: false, bg: e.swatch[0], fg: e.swatch[1], ac: e.swatch[2] }), [entries]);
+    ? { id: e.id, name: e.meta.name, mood: e.meta.mood, design: true, g: e.meta.swatch[0], f: e.meta.swatch[1], a: e.meta.swatch[2], s: e.meta.swatch[3], font: e.meta.cardFont }
+    : { id: e.id, name: e.name.replace(/\s*\(.*\)$/, ""), mood: "Palette", design: false, g: e.swatch[0], f: e.swatch[1], a: e.swatch[2], s: e.swatch[2], font: UI }), [entries]);
   const n = looks.length, nd = looks.filter((l) => l.design).length;
-  const winW = useSyncExternalStore(subscribeW, () => innerWidth, () => MAX_W + SCREEN_PAD);
-  const lay = useMemo(() => stripLayout(n, nd, Math.min(MAX_W, winW - SCREEN_PAD)), [n, nd, winW]);
   const curIdx = Math.max(0, looks.findIndex((l) => l.id === current));
 
-  const [sel, setSel] = useState(curIdx); // the look in the lens (may be ahead of `current` for SETTLE_MS)
-  const [open, setOpenState] = useState(false);
-  const [hover, setHover] = useState(-1); // the look under the pointer
-  const [focusIdx, setFocusIdx] = useState(-1); // the keyboard-focused look
-  const [kbd, setKbd] = useState(false); // focus came from the keyboard: the lens shows a ring
-  // The nudge: a visitor who hasn't opened the picker after a few seconds gets a soft ripple and a one-line callout,
-  // once per tab, and never again after they have opened it.
+  const [open, setOpen] = useState(false);
+  // The nudge: once per tab, a few seconds in, a chip beside the collapsed pill; never again after the picker was opened.
   const [nudge, setNudge] = useState(false);
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const curRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const winRef = useRef<HTMLDivElement>(null);
+  const capRef = useRef<HTMLDivElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const chipRef = useRef<HTMLSpanElement>(null);
+  const chipNameRef = useRef<HTMLElement>(null);
+  const chipKindRef = useRef<HTMLSpanElement>(null);
+  const pills = useRef<(HTMLDivElement | null)[]>([]);
+  const bars = useRef<(HTMLButtonElement | null)[]>([]);
+  // Mutable state for the once-bound listeners (never read during render).
+  const s = useRef<St>({
+    open: false, applied: curIdx, cur: -1, hot: -1, pending: null, pendAt: 0, want: null, wantAt: 0,
+    scrub: false, sid: null, relI: -1, relT: 0, touching: false, moving: false, quietT: 0, liftT: 0, stepAt: 0, wheel: wheelState(),
+    rc: null, refocus: false, outId: null, outX: 0, outY: 0, looks, nd, current, setDesign,
+  });
+  useEffect(() => { Object.assign(s.current, { looks, nd, current, setDesign }); });
+
+  /** Shows pill i as the centred one (full size, the sweep's origin); the others fall back. */
+  function center(i: number) {
+    const st = s.current, p = pills.current[i];
+    if (i === st.cur || !p) return;
+    const was = pills.current[st.cur];
+    if (was) { was.removeAttribute("data-on"); was.classList.remove("sw-origin"); }
+    st.cur = i;
+    p.setAttribute("data-on", ""); // attributes React does not own, so a re-render leaves them alone
+    p.classList.add("sw-origin");
+    winRef.current?.setAttribute("aria-activedescendant", p.id);
+  }
+
+  /** Scrolls the pill window to look i. A hop of a few pills glides; a long jump, performance mode and reduced motion cut. */
+  function go(i: number, smooth: boolean) {
+    const st = s.current, win = winRef.current;
+    if (!win) return;
+    const glide = smooth && !calm() && typeof IntersectionObserver === "function" && st.cur >= 0 && i !== st.cur && Math.abs(i - st.cur) <= 4
+      && Math.abs(win.scrollTop - i * STEP) >= 1; // already there: nothing would scroll, so nothing would end the glide
+    st.pending = glide ? i : null;
+    st.pendAt = Date.now();
+    win.scrollTo({ top: i * STEP, behavior: glide ? "smooth" : "auto" });
+    if (!glide) center(i); // a cut lands at once; a glide is shown pill by pill by the observer
+  }
+
+  /** The page wears look i now: instantly and without a toast, so swiping through pills never starts a sweep. */
+  function apply(i: number) {
+    const st = s.current, L = st.looks[i];
+    if (!L) return;
+    st.applied = i;
+    st.want = L.id === st.current ? null : L.id; st.wantAt = Date.now(); // back to the look on screen: nothing will land
+    st.setDesign(L.id, undefined, { instant: true, silent: true });
+  }
+
+  /** The window has come to rest with no finger on it. After a swipe the pill at the centre becomes the look; after a
+   *  scripted glide the look was applied already, so rest only ends the glide. */
+  function land() {
+    const st = s.current, win = winRef.current;
+    if (!st.open || st.touching || st.moving || !win) return;
+    const i = restIndex(win.scrollTop, st.looks.length);
+    center(i);
+    if (st.pending !== null) { if (i === st.pending || Date.now() - st.pendAt > 1500) st.pending = null; return; } // a dropped glide cannot hold it forever
+    if (i !== st.applied) apply(i);
+  }
+
+  /** The one way the strip, a key, the wheel or a tap chooses a look: the page wears it now and the pills follow. */
+  function pick(to: number, smooth: boolean) {
+    const st = s.current, i = clamp(to, 0, st.looks.length - 1);
+    if (i !== st.applied) apply(i);
+    if (st.open) go(i, smooth);
+  }
+
+  /** One look forward or back from wherever the pills are (or are heading). */
+  function step(d: number) {
+    const st = s.current;
+    pick((st.open && st.pending === null && st.cur >= 0 ? st.cur : st.applied) + d, true);
+  }
+
+  /** The strip's geometry, read on demand and kept until the next hover, press, open or resize. */
+  function geo(): Geo {
+    const st = s.current, n = st.looks.length;
+    if (!st.rc) {
+      const r = rowRef.current?.getBoundingClientRect(), c = capRef.current?.getBoundingClientRect();
+      if (r && r.width) st.rc = { x: r.left, y0: r.top, y1: r.bottom, w: r.width, p: pitchOf(r.width, n, st.nd), l: c ? c.left - r.left : 0, r: c ? c.right - r.left : r.width };
+      else { const p = fitPitch(innerWidth - 24, n), w = n * p + gapOf(n, st.nd); st.rc = { x: 0, y0: 0, y1: 48, w, p, l: 0, r: w }; }
+    }
+    return st.rc;
+  }
+
+  /** The look under client x. */
+  const idxAt = (x: number) => { const m = geo(), st = s.current; return indexAt(x - m.x, st.looks.length, st.nd, m.p); };
+
+  /** Names look i in the peek chip and grows its stripe; -1 clears both. Runs when the index changes, not on every move. */
+  function heat(i: number) {
+    const st = s.current, chip = chipRef.current;
+    if (i === st.hot || !chip) return;
+    bars.current[st.hot]?.removeAttribute("data-hot");
+    st.hot = i;
+    const L = st.looks[i];
+    if (!L) { chip.removeAttribute("data-on"); return; }
+    const m = geo();
+    bars.current[i]?.setAttribute("data-hot", "");
+    wear(chip, L);
+    chipNameRef.current!.textContent = L.name;
+    chipKindRef.current!.textContent = kind(L);
+    const cw = chip.offsetWidth; // one read per new look, not per move: a long palette name makes a wide chip
+    chip.style.transform = `translateX(${chipLeft(stripeX(i, st.looks.length, st.nd, m.p), m.w, cw, m.l, m.r)}px)`;
+    chip.setAttribute("data-on", "");
+  }
+
+  const barIdx = (el: EventTarget | null) => (el instanceof HTMLElement && el.classList.contains("sw-bar") ? Number(el.dataset.i) : -1);
+  const focusBar = (i: number) => focusOn(bars.current[clamp(i, 0, s.current.looks.length - 1)]);
+
+  /** Opens the picker on the look in use; the layout effect below scrolls to it and moves focus to the pills. */
+  function openPicker() {
+    const st = s.current;
+    if (st.open) return;
+    Object.assign(st, { open: true, rc: null, touching: false, moving: false });
+    setOpen(true);
+    setNudge(false);
+    try { localStorage.setItem(NUDGE_KEY, "1"); } catch { /* not remembered */ }
+  }
+
+  /** Collapses the picker. `refocus` hands focus back to the collapsed pill (Esc, the collapse button); a tap outside keeps its own target. */
+  function close(refocus: boolean) {
+    const st = s.current;
+    if (!st.open) return;
+    Object.assign(st, { open: false, pending: null, scrub: false, sid: null, touching: false, refocus });
+    clearTimeout(st.quietT); clearTimeout(st.liftT);
+    heat(-1);
+    setOpen(false);
+  }
+
+  // After the panel shows (or hides): land on the look in use and take focus, or give focus back to the collapsed pill.
+  useLayoutEffect(() => {
+    const st = s.current;
+    if (open) { go(st.applied, false); focusOn(winRef.current); }
+    else if (st.refocus) { st.refocus = false; focusOn(curRef.current); }
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps -- go only touches refs
+
+  // Follow switches made elsewhere (T, the agent, data-theme-go, Undo): the open pills glide to the new look.
+  useEffect(() => {
+    const st = s.current, id = looks[curIdx]?.id;
+    if (st.want) {
+      if (id !== st.want && Date.now() - st.wantAt < 2000) return; // our own pick is still landing
+      st.want = null;
+    }
+    if (curIdx === st.applied) return;
+    st.applied = curIdx;
+    if (st.open) go(curIdx, true);
+  }, [curIdx]); // eslint-disable-line react-hooks/exhaustive-deps -- go only touches refs; looks is read for the id only
+
+  // The look list changed (a palette added or removed): forget the old pills' marks and re-observe the new ones.
+  useEffect(() => {
+    const st = s.current, win = winRef.current;
+    pills.current.length = looks.length;
+    bars.current.length = looks.length;
+    win?.querySelectorAll("[data-on]").forEach((p) => { p.removeAttribute("data-on"); p.classList.remove("sw-origin"); });
+    st.cur = -1; st.hot = -1; st.rc = null;
+    st.applied = Math.max(0, looks.findIndex((l) => l.id === current));
+    chipRef.current?.removeAttribute("data-on");
+    if (st.open) go(st.applied, false);
+    if (!win || typeof IntersectionObserver !== "function") return;
+    // which pill is centred: an observer on the window's centre line, never a per-frame scroll handler
+    const io = new IntersectionObserver((list) => {
+      for (const e of list) if (e.isIntersecting && s.current.open) center(Number((e.target as HTMLElement).dataset.i));
+    }, { root: win, rootMargin: "-50% 0px -50% 0px" });
+    pills.current.forEach((p) => { if (p) io.observe(p); });
+    return () => io.disconnect();
+  }, [looks]); // eslint-disable-line react-hooks/exhaustive-deps -- current is read once per new list; the rest are refs
+
+  // The nudge, once per tab, never after an open.
   useEffect(() => {
     let seen = false;
     try { seen = localStorage.getItem(NUDGE_KEY) === "1" || sessionStorage.getItem(NUDGE_KEY) === "1"; } catch { /* storage blocked: still nudge */ }
     if (seen) return;
-    const on = setTimeout(() => { setNudge(true); try { sessionStorage.setItem(NUDGE_KEY, "1"); } catch { /* once per load then */ } }, 9000);
-    const off = setTimeout(() => setNudge(false), 19000);
+    const on = setTimeout(() => { if (!s.current.open) setNudge(true); try { sessionStorage.setItem(NUDGE_KEY, "1"); } catch { /* once per load then */ } }, 6000);
+    const off = setTimeout(() => setNudge(false), 16000);
     return () => { clearTimeout(on); clearTimeout(off); };
   }, []);
-  useEffect(() => { if (open) try { localStorage.setItem(NUDGE_KEY, "1"); } catch { /* not remembered */ } }, [open]);
-  const [note, setNote] = useState<Note | null>(null); // the peek names an end cap while it is hovered or focused
 
-  const unitRef = useRef<HTMLDivElement>(null);
-  const vpRef = useRef<HTMLDivElement>(null);
-  const rowRef = useRef<HTMLDivElement>(null);
-  const lensRef = useRef<HTMLDivElement>(null);
-  const magRef = useRef<HTMLDivElement>(null);
-  const mrowRef = useRef<HTMLDivElement>(null);
-  const fillRef = useRef<HTMLDivElement>(null);
-  const thumbRef = useRef<HTMLElement>(null);
-  const els = useRef<(HTMLButtonElement | null)[]>([]);
-  // Mutable state for the rAF loop and the once-bound listeners (never read during render).
-  const s = useRef<St>({
-    raf: 0, last: 0, open: false, sel: curIdx, focus: -1, hover: -1, ptr: null,
-    sc: { x: 0, v: 0 }, scT: 0, lx: { x: CLOSED.x, v: 0 }, ly: { x: CLOSED.y, v: 0 }, o: { x: 0, v: 0 }, fs: { x: 1, v: 0 }, edge: 0, drag: null,
-    commit: 0, closer: 0, sent: "", sentAt: 0, wantFocus: false,
-    looks, lay, current, setDesign, lite, ticks: [], tk: [], fl: false, fr: false,
-  });
-  useEffect(() => { Object.assign(s.current, { looks, lay, current, setDesign, lite }); });
-
-  /** Where every spring is heading: the lens follows the pointer (or the focused / selected stripe), the capsule's
-   *  contents fade in with `o`, and the lens swaps its magnified view for the look it holds (`fs`) when idle. */
-  function aim() {
-    const st = s.current, L = st.lay, idx = st.focus >= 0 ? st.focus : st.sel;
-    const previewing = st.ptr !== null || st.focus >= 0;
-    const vx = st.ptr !== null ? clamp(st.ptr, 0, L.vw) : clamp((L.xs[idx] ?? 0) - st.sc.x, 0, L.vw);
-    return { lx: st.open ? CAP_W + vx : CLOSED.x, ly: st.open ? TY : CLOSED.y, o: st.open ? 1 : 0, fs: st.open && previewing ? 0 : 1 };
-  }
-
-  /** Writes the springs to the DOM (transforms only): the lens, its magnified copy, the scrolled rows, the stripes' heights. */
-  function paint() {
-    const st = s.current, L = st.lay, sc = st.sc.x, lens = lensRef.current;
-    if (!lens) return;
-    const sx = st.lite || reduced() ? 1 : 1 + Math.min(0.32, Math.abs(st.lx.v) / 1300), sy = 1 / Math.sqrt(sx);
-    lens.style.transform = `translate(${(st.lx.x - LR).toFixed(2)}px,${(st.ly.x - LR).toFixed(2)}px) scale(${sx.toFixed(3)},${sy.toFixed(3)})`;
-    magRef.current!.style.transform = `translate(${(LR - st.lx.x * M).toFixed(2)}px,${(LR - st.ly.x * M).toFixed(2)}px) scale(${M})`;
-    mrowRef.current!.style.transform = `translateX(${(CAP_W - sc).toFixed(2)}px)`;
-    rowRef.current!.style.transform = `translateX(${(-sc).toFixed(2)}px)`;
-    fillRef.current!.style.transform = `scale(${clamp(st.fs.x, 0, 1.2).toFixed(3)})`;
-    const lvx = st.lx.x - CAP_W;
-    for (let i = 0; i < st.ticks.length; i++) {
-      const v = `scaleY(${stripeScale(L.xs[i] - sc - lvx, st.o.x).toFixed(3)})`;
-      if (st.tk[i] !== v) { st.tk[i] = v; st.ticks[i].style.transform = v; }
-    }
-    const fl = sc > 0.5, fr = sc < L.max - 0.5;
-    if (fl !== st.fl) { st.fl = fl; vpRef.current!.toggleAttribute("data-fl", fl); }
-    if (fr !== st.fr) { st.fr = fr; vpRef.current!.toggleAttribute("data-fr", fr); }
-    if (thumbRef.current) thumbRef.current.style.transform = `translateX(${thumb(sc, L.vw, L.contentW).left.toFixed(2)}px)`;
-  }
-
-  /** Advances every spring by dt seconds; true once all are at rest. Under reduced motion they jump to their targets. */
-  function advance(dt: number): boolean {
-    const st = s.current, a = aim();
-    if (reduced()) {
-      st.sc.x = st.scT; st.sc.v = 0;
-      Object.assign(st.lx, { x: a.lx, v: 0 }); Object.assign(st.ly, { x: a.ly, v: 0 }); Object.assign(st.o, { x: a.o, v: 0 }); Object.assign(st.fs, { x: a.fs, v: 0 });
-      return true;
-    }
-    const k = st.lite ? 260 : 150, c = st.lite ? 34 : 16, dragging = !!st.drag?.moved;
-    return [
-      step(st.sc, st.scT, dragging ? 600 : 190, dragging ? 45 : 26, dt),
-      step(st.lx, a.lx, k, c, dt), step(st.ly, a.ly, 200, 26, dt), step(st.o, a.o, 170, 24, dt), step(st.fs, a.fs, 220, 22, dt),
-    ].every(Boolean);
-  }
-
-  /** The look under the strip-window x `x`, mirrored into state only when it changes (that is what the peek names). */
-  function track(x: number) {
-    const st = s.current, h = nearestIndex(st.lay.xs, x + st.sc.x);
-    if (h !== st.hover) { st.hover = h; setHover(h); }
-  }
-
-  /** One animation frame: edge auto-scroll, springs, paint. Stops itself once everything rests. */
-  function frame(t: number) {
-    const st = s.current, dt = st.last ? Math.min(0.032, (t - st.last) / 1000) : 0.016;
-    st.last = t;
-    if (st.edge) st.scT = clamp(st.scT + st.edge * dt, 0, st.lay.max);
-    const rest = advance(dt);
-    if (st.ptr !== null) track(st.ptr);
-    paint();
-    if (rest && !st.edge && !st.drag) {
-      if (st.scT === Math.round(st.scT)) { st.raf = 0; st.last = 0; return; }
-      st.scT = Math.round(st.scT); // come to rest on whole pixels so the stripes stay crisp
-    }
-    st.raf = requestAnimationFrame(frame);
-  }
-  /** Starts the loop (or, under reduced motion, jumps straight to the targets). */
-  function run() {
-    const st = s.current;
-    if (reduced()) { st.edge = 0; st.scT = Math.round(st.scT); advance(0); paint(); return; }
-    if (!st.raf) { st.last = 0; st.raf = requestAnimationFrame(frame); }
-  }
-
-  // The stripes' elements and the layout changed: re-collect them, keep the scroll in range, repaint.
+  // The once-bound listeners: the pill window's rest, touch and wheel; the strip's skim; outside taps; resizes.
   useEffect(() => {
-    const st = s.current;
-    st.ticks = [...rowRef.current!.querySelectorAll<HTMLElement>(".sw-st")];
-    st.tk = [];
-    st.scT = clamp(st.scT, 0, lay.max);
-    st.sc.x = clamp(st.sc.x, 0, lay.max);
-    run();
-  }, [n, lay]); // eslint-disable-line react-hooks/exhaustive-deps -- run/paint only touch refs
-  useEffect(() => { // unmount only: a relayout must not drop a pending commit
-    const st = s.current;
-    return () => { cancelAnimationFrame(st.raf); st.raf = 0; clearTimeout(st.commit); clearTimeout(st.closer); };
-  }, []);
+    const st = s.current, html = document.documentElement, win = winRef.current, row = rowRef.current;
+    if (!win || !row) return; // fewer than two looks: nothing is drawn
+    const hasEnd = "onscrollend" in win; // scrollend waits for the finger and the snap; without it, a short quiet spell stands in
 
-  /** Opens or folds the capsule; the lens, the strip and the caps follow by spring. Opening scrolls the current look into view. */
-  function setOpen(v: boolean) {
-    const st = s.current;
-    if (st.open === v) return;
-    st.open = v;
-    setOpenState(v);
-    if (v) { st.scT = centerScroll(st.lay.xs[st.sel] ?? 0, st.lay.vw, st.lay.max); st.sc.x = st.scT; st.sc.v = 0; }
-    else { st.ptr = null; st.edge = 0; st.drag = null; st.hover = -1; setHover(-1); setNote(null); }
-    run();
-  }
-  useEffect(() => { // a keyboard open lands on the current look
-    const st = s.current;
-    if (open && st.wantFocus) { st.wantFocus = false; els.current[st.sel]?.focus({ preventScroll: true }); }
-  }, [open]);
-
-  /** Makes look `i` the one in the lens now (it is swallowed into the lens); the page commits after SETTLE_MS of rest. */
-  function pick(i: number, commit = true) {
-    const st = s.current, len = st.looks.length;
-    i = (i + len) % len;
-    if (i === st.sel) return;
-    st.sel = i;
-    setSel(i);
-    st.ptr = null; st.edge = 0; st.hover = -1; setHover(-1);
-    st.fs.x = 0; st.fs.v = 0; // the lens empties and takes the new look back in
-    if (st.open) st.scT = revealScroll(st.scT, st.lay.xs[i], st.lay.vw, PITCH * 2, st.lay.max);
-    clearTimeout(st.commit);
-    st.commit = 0;
-    run();
-    if (!commit) return;
-    st.commit = window.setTimeout(() => {
-      st.commit = 0;
-      const id = st.looks[st.sel]?.id;
-      if (!id) return;
-      st.sent = id;
-      st.sentAt = performance.now();
-      st.setDesign(id); // always: going back to the current look also cancels one still loading
-    }, SETTLE_MS);
-  }
-
-  // Follow switches made elsewhere (T, Undo, data-theme-go, the agent) unless the visitor is mid-pick.
-  useEffect(() => {
-    const st = s.current;
-    if (st.drag || st.commit) return;
-    if (st.sent && st.sent !== st.looks[curIdx]?.id && performance.now() - st.sentAt < 2000) return; // ours still landing
-    if (st.sel !== curIdx) pick(curIdx, false);
-  }, [curIdx]); // eslint-disable-line react-hooks/exhaustive-deps -- pick only touches refs and setters
-
-  // Pointer, wheel and outside-tap handling lives on the document and works by geometry: during a view transition
-  // Chrome hit-tests every event to <html> (the old dial's lock), so events that land there are routed to the strip
-  // or the end caps by where they are. Strip gestures: hover moves the lens; press-and-release picks; a drag past 6px
-  // (or the wheel, or hovering an end of the strip) scrolls.
-  useEffect(() => {
-    const html = document.documentElement, unit = unitRef.current!, vp = vpRef.current!;
-    const inside = (r: DOMRect, x: number, y: number, pad = 0) => x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad;
-    const mine = (e: Event) => e.target === html || unit.contains(e.target as Node);
-    const local = (e: { clientX: number }) => e.clientX - vp.getBoundingClientRect().left;
-    const hoverAt = (x: number, edge: boolean) => {
-      const st = s.current, L = st.lay;
-      st.ptr = x;
-      st.edge = edge && L.max > 0 && !reduced() ? edgeVelocity(x, L.vw, EDGE, EDGE_V, st.scT, L.max) : 0;
-      track(x);
-      run();
+    /* When the window is at rest: scrollend where the browser has it, else 120ms without a scroll event. The handler only
+       flags and re-arms a timer; the backup timer also covers a scrollend that never comes. */
+    const still = () => { clearTimeout(st.quietT); st.moving = false; land(); };
+    const onScroll = () => { st.moving = true; clearTimeout(st.quietT); st.quietT = window.setTimeout(still, hasEnd ? 700 : 120); };
+    // A finger on the pills holds every landing; lifting it lands at once if nothing scrolls on (it was already on a snap point).
+    const onTouch = () => { st.touching = true; st.pending = null; clearTimeout(st.liftT); };
+    const lift = (e: TouchEvent) => {
+      if (e.touches.length) return;
+      st.touching = false;
+      clearTimeout(st.liftT);
+      st.liftT = window.setTimeout(() => { if (!st.moving) land(); }, 90); // a snap that is still to run sends a scroll first
     };
-    const leave = () => {
-      const st = s.current;
-      if (st.ptr === null && st.hover < 0) return;
-      st.ptr = null; st.edge = 0; st.hover = -1; setHover(-1);
-      run();
+    /* Wheel over the pills: one pill per mouse notch, one per trackpad flick (touch is left to native snapping). Every
+       wheel event is cancelled, so the window never scrolls natively under a wheel and snap has nothing to fight. */
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || !e.cancelable) return; // a pinch-zoom, or a page scroll that drifted over the picker: not ours
+      e.preventDefault();
+      const now = Date.now();
+      const d = wheelTick(st.wheel, { deltaMode: e.deltaMode, deltaY: e.deltaY, deltaX: e.deltaX, wheelDeltaY: (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY }, now, st.stepAt);
+      if (d) { st.stepAt = now; step(d); }
     };
-    const cap = (x: number, y: number) => [...unit.querySelectorAll<HTMLElement>(".sw-calm, .sw-lamp")].find((b) => inside(b.getBoundingClientRect(), x, y, 3));
+    const onWinDown = () => { st.pending = null; }; // a press takes over from any glide
 
+    /* The strip: press and drag to skim, release to pick. It never scrolls, so a slip only changes which look is named. */
+    const onEnter = () => { if (!st.scrub) st.rc = null; };
     const onDown = (e: PointerEvent) => {
-      const st = s.current, swept = e.target === html;
-      if (swept ? !inside(unit.getBoundingClientRect(), e.clientX, e.clientY) : !unit.contains(e.target as Node)) { setOpen(false); return; }
-      if (!st.open) return; // a tap on the puck is handled by the puck
-      const r = vp.getBoundingClientRect();
-      if (inside(r, e.clientX, e.clientY)) {
-        e.preventDefault(); // keep focus where it is: <html> taking it would blur the capsule shut
-        const touch = e.pointerType !== "mouse";
-        st.drag = { pid: e.pointerId, x0: e.clientX, sc0: st.scT, moved: false, touch };
-        hoverAt(e.clientX - r.left, false); // touch: the lens shows what the finger is on
-      } else if (swept && cap(e.clientX, e.clientY)) e.preventDefault();
+      if (e.button || st.scrub) return; // other buttons, and a second finger while one is skimming
+      st.rc = null; st.scrub = true; st.sid = e.pointerId;
+      try { row.setPointerCapture(e.pointerId); } catch { /* capture is a nicety: the drag still works inside the strip */ }
+      heat(idxAt(e.clientX));
+      e.preventDefault(); // no text selection, no native drag
     };
     const onMove = (e: PointerEvent) => {
-      const st = s.current, d = st.drag;
-      if (d && d.pid === e.pointerId) {
-        if (!d.moved && Math.abs(e.clientX - d.x0) > 6) { d.moved = true; if (d.touch) leave(); }
-        if (d.moved) { st.scT = clamp(d.sc0 - (e.clientX - d.x0), 0, st.lay.max); run(); }
-        if (!d.touch || !d.moved) hoverAt(local(e), false); // a touch drag scrolls without a lens
-        return;
-      }
-      if (e.pointerType !== "mouse" || !st.open) return;
-      if (mine(e) && inside(vp.getBoundingClientRect(), e.clientX, e.clientY)) hoverAt(local(e), true);
-      else leave();
-      if (inside(unit.getBoundingClientRect(), e.clientX, e.clientY, 24)) { clearTimeout(st.closer); st.closer = 0; return; }
-      if (st.closer) return;
-      st.closer = window.setTimeout(() => {
-        st.closer = 0;
-        if (!st.drag && !unit.querySelector(":focus-visible")) setOpen(false);
-      }, 380); // a beat, so a slightly-off pointer doesn't slam it shut
+      if (st.scrub ? e.pointerId !== st.sid : e.pointerType !== "mouse") return;
+      const m = geo();
+      heat(st.scrub && (e.clientY < m.y0 - 56 || e.clientY > m.y1 + 56) ? -1 : idxAt(e.clientX)); // dragged well clear: letting go picks nothing
     };
-    const onUp = (e: PointerEvent) => {
-      const st = s.current, d = st.drag;
-      if (!d || d.pid !== e.pointerId) return;
-      st.drag = null;
-      const x = local(e);
-      if (e.type === "pointerup" && !d.moved && x >= 0 && x <= st.lay.vw) pick(nearestIndex(st.lay.xs, x + st.sc.x));
-      if (d.touch) leave();
-      run();
+    const release = (e: PointerEvent) => {
+      if (!st.scrub || e.pointerId !== st.sid) return;
+      const i = st.hot, up = e.type === "pointerup", m = geo();
+      const over = e.clientX >= m.x && e.clientX <= m.x + m.w && e.clientY >= m.y0 && e.clientY <= m.y1;
+      st.scrub = false; st.sid = null;
+      if (!up || e.pointerType !== "mouse" || !over) heat(-1); // a mouse still over the strip keeps its chip; a finger does not
+      if (up && i >= 0) { st.relI = i; st.relT = Date.now(); pick(i, true); }
     };
-    const onClick = (e: MouseEvent) => {
-      if (e.target !== html) return;
-      const b = cap(e.clientX, e.clientY);
-      if (b) { e.preventDefault(); b.click(); }
+    const onLeave = () => { if (!st.scrub) heat(-1); };
+    // a tapped stripe must not leave its chip up: only keyboard focus names it
+    const keyFocus = (el: HTMLElement) => { try { return el.matches(":focus-visible"); } catch { return true; } }; // older engines: assume keyboard
+    const onFocusIn = (e: FocusEvent) => { const i = barIdx(e.target); if (i >= 0 && !st.scrub && keyFocus(e.target as HTMLElement)) heat(i); };
+    /* A click that lands on a stripe came without a captured press (assistive tech, or capture refused): pick it.
+       A captured press clicks the strip itself, and its pick was made on release. */
+    const onRowClick = (e: MouseEvent) => {
+      const i = barIdx(e.target);
+      if (i >= 0 && !st.scrub && !(i === st.relI && Date.now() - st.relT < 600)) pick(i, true);
     };
-    const onWheel = (e: WheelEvent) => {
-      const st = s.current, L = st.lay;
-      if (!st.open || L.max <= 0 || !mine(e) || !inside(vp.getBoundingClientRect(), e.clientX, e.clientY)) return;
-      const d = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode ? 40 : 1);
-      const to = clamp(st.scT + d, 0, L.max);
-      if (to === st.scT) return; // already at that end: let the page have it
-      e.preventDefault();
-      st.scT = to;
-      run();
+
+    /* A tap or click that both starts and ends outside the picker closes it. Pointer movement alone never does, and a
+       press that turns into a page scroll is cancelled by the browser. Pointer events, not click: iOS sends no click for
+       a tap on plain text. During a view transition every event lands on <html>, so those are placed by geometry. */
+    const mine = (e: PointerEvent) => e.target === html
+      ? !!panelRef.current && inside(panelRef.current.getBoundingClientRect(), e.clientX, e.clientY)
+      : !!rootRef.current?.contains(e.target as Node);
+    const onDocDown = (e: PointerEvent) => { st.outId = st.open && !mine(e) ? e.pointerId : null; st.outX = e.clientX; st.outY = e.clientY; };
+    const onDocUp = (e: PointerEvent) => {
+      const id = st.outId;
+      st.outId = null;
+      if (id === null || e.pointerId !== id || !st.open || mine(e)) return;
+      if (Math.abs(e.clientX - st.outX) + Math.abs(e.clientY - st.outY) < 12) close(false); // a drag (text selection) is not a tap
     };
-    document.addEventListener("pointerdown", onDown, true);
-    document.addEventListener("pointermove", onMove, { passive: true });
-    document.addEventListener("pointerup", onUp, true);
-    document.addEventListener("pointercancel", onUp, true);
-    document.addEventListener("click", onClick, true);
-    document.addEventListener("wheel", onWheel, { capture: true, passive: false });
+    const onDocCancel = () => { st.outId = null; };
+    const onResize = () => { st.rc = null; };
+
+    const on: [EventTarget, string, EventListener, AddEventListenerOptions | boolean | undefined][] = [
+      [win, "scroll", onScroll, { passive: true }], [win, "scrollend", still, undefined],
+      [win, "touchstart", onTouch, { passive: true }], [win, "touchend", lift as EventListener, { passive: true }], [win, "touchcancel", lift as EventListener, { passive: true }],
+      [win, "wheel", onWheel as EventListener, { passive: false }], [win, "pointerdown", onWinDown, { passive: true }],
+      [row, "pointerenter", onEnter, undefined], [row, "pointerdown", onDown as EventListener, undefined], [row, "pointermove", onMove as EventListener, undefined],
+      [row, "pointerup", release as EventListener, undefined], [row, "pointercancel", release as EventListener, undefined],
+      [row, "lostpointercapture", release as EventListener, undefined], // capture taken away mid-skim: picks nothing
+      [row, "pointerleave", onLeave, undefined], [row, "focusin", onFocusIn as EventListener, undefined], [row, "focusout", onLeave, undefined],
+      [row, "click", onRowClick as EventListener, undefined],
+      [document, "pointerdown", onDocDown as EventListener, true], [document, "pointerup", onDocUp as EventListener, true], [document, "pointercancel", onDocCancel, true],
+      [window, "resize", onResize, undefined],
+    ];
+    on.forEach(([t, type, fn, o]) => t.addEventListener(type, fn, o));
     return () => {
-      document.removeEventListener("pointerdown", onDown, true);
-      document.removeEventListener("pointermove", onMove);
-      document.removeEventListener("pointerup", onUp, true);
-      document.removeEventListener("pointercancel", onUp, true);
-      document.removeEventListener("click", onClick, true);
-      document.removeEventListener("wheel", onWheel, true);
+      on.forEach(([t, type, fn, o]) => t.removeEventListener(type, fn, o));
+      clearTimeout(st.quietT); clearTimeout(st.liftT);
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- handlers only touch refs and setters
 
-  /** Arrow keys, Home/End and PageUp/PageDown move focus (the lens previews it and the strip scrolls to keep it in view); Enter picks. */
-  const onKey = (e: KeyboardEvent<HTMLElement>) => {
-    const st = s.current, k = e.key, f = st.focus >= 0 ? st.focus : st.sel;
-    const to = k === "ArrowRight" || k === "ArrowDown" ? f + 1 : k === "ArrowLeft" || k === "ArrowUp" ? f - 1
-      : k === "Home" ? 0 : k === "End" ? n - 1 : k === "PageDown" ? f + 5 : k === "PageUp" ? f - 5 : null;
-    if (to === null) return;
+  /** Keys inside the open picker: Up/Down/PageUp/PageDown step, Home/End jump on the window, Left/Right/Home/End walk
+   *  the strip and Enter/Space pick there, Esc closes. (T is the site's own key: a switch it makes is followed above.) */
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const st = s.current, k = e.key, t = e.target as HTMLElement, last = st.looks.length - 1;
+    if (e.metaKey || e.ctrlKey || e.altKey || !st.open) return;
+    if (k === "Escape") { e.preventDefault(); close(true); return; }
+    const d = k === "ArrowDown" || k === "PageDown" ? 1 : k === "ArrowUp" || k === "PageUp" ? -1 : 0, b = barIdx(t);
+    if (d) {
+      const now = Date.now();
+      if (!e.repeat || now - st.stepAt >= 110) { st.stepAt = now; step(d); } // a held key walks, it does not race
+    } else if (t === winRef.current) { // the window's own keys would scroll it natively; route them through a pick instead
+      if (k === "Home") pick(0, false);
+      else if (k === "End") pick(last, false);
+      else if (k !== " " && k !== "Enter") return;
+    } else if (b < 0) return;
+    else if (k === "ArrowRight") focusBar(b + 1);
+    else if (k === "ArrowLeft") focusBar(b - 1);
+    else if (k === "Home") focusBar(0);
+    else if (k === "End") focusBar(last);
+    else if (k === "Enter" || k === " ") pick(b, true);
+    else return;
     e.preventDefault();
-    els.current[clamp(to, 0, n - 1)]?.focus({ preventScroll: true });
-  };
-  /** Taking keyboard focus on a stripe previews it and scrolls it into view (a mouse press does neither). */
-  function focusLook(i: number, el: HTMLElement) {
-    const st = s.current;
-    if (!el.matches(":focus-visible")) return;
-    st.focus = i; setFocusIdx(i); setKbd(true);
-    st.ptr = null; st.edge = 0;
-    st.scT = revealScroll(st.scT, st.lay.xs[i], st.lay.vw, PITCH * 2.4, st.lay.max);
-    run();
-  }
-  /** Names the end cap under the pointer or focus in the peek chip. */
-  const noteOf = (t: EventTarget | null): Note | null => {
-    const el = (t as Element | null)?.closest?.(".sw-calm, .sw-lamp");
-    if (!el) return null;
-    return el.classList.contains("sw-calm") ? { kind: "calm", sub: "" } : { kind: "lamp", sub: (el.getAttribute("aria-label") ?? "").replace(/^Status:?\s*/, "") || "not checked" };
   };
 
   if (n < 2) return null;
-  const tint = looks[sel] ?? looks[0];
-  const shownIdx = hover >= 0 ? hover : focusIdx >= 0 ? focusIdx : sel;
-  const shown = looks[shownIdx] ?? tint;
-  const pk = note
-    ? { name: note.kind === "calm" ? "Performance mode" : "Status", sub: note.kind === "calm" ? (lite ? "on" : "off") : note.sub }
-    : { name: shown.name, sub: `${shown.design ? "design" : "palette"} ${String(shownIdx + 1).padStart(2, "0")}/${n}` };
-  const rovingIdx = focusIdx >= 0 ? focusIdx : sel;
-  const groups: [string, number][] = nd > 0 && nd < n ? [["designs", 0], ["palettes", nd]] : [[nd > 0 ? "designs" : "palettes", 0]];
-  const style = { "--cw": `${lay.capW}px`, "--vw": `${lay.vw}px`, "--cap": `${CAP_W}px`, "--content": `${lay.contentW}px` } as CSSProperties;
+  const L = looks[curIdx];
+  const gap = gapOf(n, nd) > 0;
 
   return (
     <div
-      ref={unitRef}
-      className="theme-dial-aside sw" // theme-dial-aside: the view-transition layer + hooks other modules key on
+      ref={rootRef}
+      className="theme-dial-aside sw" // theme-dial-aside: its own view-transition layer (app/(v7)/core.css), so it stays live during a sweep
       data-open={open || undefined}
-      data-kbd={kbd || undefined}
-      data-nudge={(nudge && !open) || undefined}
-      role="group"
-      aria-label="Look and performance"
-      style={style}
-      onPointerEnter={(e) => { if (e.pointerType === "mouse") setOpen(true); }} // hover opens; the document handler closes it again
-      onFocus={() => setOpen(true)}
-      // Tabbing away closes; focus dropping to nothing (a click elsewhere) is the pointer logic's call.
-      onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false); }}
-      onKeyDown={(e) => { if (e.key === "Escape") { setOpen(false); (e.target as HTMLElement).blur(); } }}
-      onPointerOver={(e) => setNote(noteOf(e.target))}
-      onPointerOut={() => setNote(null)}
+      onKeyDown={onKey}
     >
-      <div className="sw-glass">
-        <div className="sw-surf">
-          <div className="sw-in">
-            <div ref={vpRef} className="sw-vp">
-              <div ref={rowRef} className="sw-row" role="radiogroup" aria-label="Look" onKeyDown={onKey} onMouseDown={(e) => e.preventDefault()}>
-                {looks.map((l, i) => (
-                  <button
-                    key={l.id}
-                    ref={(el) => { els.current[i] = el; }}
-                    type="button"
-                    role="radio"
-                    aria-checked={i === sel}
-                    aria-label={`${l.name}, ${l.design ? "design" : "palette"}`}
-                    tabIndex={i === rovingIdx ? 0 : -1}
-                    className="sw-b"
-                    style={{ left: lay.xs[i] - PITCH / 2 - 0.5, width: PITCH + 1 }}
-                    onClick={(e) => { if (e.detail === 0) pick(i); }} // Enter/Space; pointer picks are made on release
-                    onFocus={(e) => focusLook(i, e.currentTarget)}
-                    onBlur={(e) => { if (!(e.relatedTarget as Element | null)?.closest?.(".sw-row")) { s.current.focus = -1; setFocusIdx(-1); setKbd(false); run(); } }}
-                  >
-                    <i className="sw-st" style={{ "--b": l.bg, "--a": l.ac } as CSSProperties} />
-                  </button>
-                ))}
-                {groups.map(([label, at]) => <span key={label} className="sw-lbl" aria-hidden="true" style={{ left: lay.xs[at] - 1.5 }}>{label}</span>)}
+      <div className="sw-closed" hidden={open} data-nudge={nudge || undefined}>
+        <button
+          ref={curRef}
+          type="button"
+          className={`sw-cur sw-puck sw-origin${L.s === L.a ? " sw-one" : ""}`} // sw-puck: the agent's cursor; sw-origin: the sweep starts here
+          style={tokens(L)}
+          aria-expanded={open}
+          aria-controls={`${uid}-panel`}
+          aria-label={`Look: ${L.name}. Open the look picker`}
+          onClick={openPicker}
+        >
+          <i /><i /><b>{L.name}</b>
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5" /></svg>
+        </button>
+        {nudge && (
+          <span className="sw-hint" role="status">
+            <b>{n} looks</b><span className="sw-hint-k"> · tap here or press <kbd>T</kbd></span><span className="sw-hint-t"> · tap to swipe through</span>
+          </span>
+        )}
+      </div>
+      <div
+        ref={panelRef}
+        id={`${uid}-panel`}
+        className="sw-panel"
+        role="group"
+        aria-label="Look picker"
+        hidden={!open}
+        style={{ "--sw-n": String(n), "--sw-nd": String(nd) } as CSSProperties} // the CSS fits the stripe pitch to these two counts
+      >
+        <div className="sw-deck">
+          <div ref={winRef} className="sw-win" tabIndex={0} role="listbox" aria-label="Looks, one at a time. Up and down to step.">
+            {looks.map((l, i) => (
+              <div
+                key={l.id}
+                ref={(el) => { pills.current[i] = el; }}
+                id={`${uid}-p${i}`}
+                className="sw-pill"
+                data-i={i}
+                role="option"
+                aria-selected={i === curIdx}
+                style={tokens(l)}
+                onClick={() => pick(i, true)} // tapping a neighbour brings it to the centre
+              >
+                <span><b>{l.name}</b><small>{l.mood}</small></span>
+                <i />{l.s !== l.a && <i />}
               </div>
-            </div>
-            {lay.max > 0 && <i className="sw-track" aria-hidden="true" style={{ left: CAP_W, width: lay.vw }}><b ref={thumbRef} style={{ width: thumb(0, lay.vw, lay.contentW).width }} /></i>}
-            <StatusDot />
-            <button
-              type="button"
-              className="sw-calm"
-              role="switch"
-              aria-checked={lite}
-              aria-label="Performance mode"
-              title={lite ? "Performance mode on: effects rest" : "Performance mode: effects rest, the design stays"}
-              onClick={() => { setLite(!lite); toast(lite ? "Full effects back on" : "Performance mode on. Effects rest, the design stays."); }}
-            >
-              <svg viewBox="0 0 16 8" aria-hidden="true"><path className="wave" d="M1 4c2.3-3.6 4.7-3.6 7 0s4.7 3.6 7 0" /><path className="flat" d="M1 4h14" /></svg>
-            </button>
+            ))}
           </div>
-          <div ref={lensRef} className="sw-lens" aria-hidden="true">
-            <div ref={magRef} className="sw-mag">
-              <div ref={mrowRef} className="sw-mrow">
-                {looks.map((l, i) => <i key={l.id} className="sw-mt" style={{ left: lay.xs[i] - 1.5, "--b": l.bg, "--a": l.ac } as CSSProperties} />)}
-              </div>
-            </div>
-            <div ref={fillRef} className="sw-fill" style={{ "--b": tint.bg, "--a": tint.ac } as CSSProperties} />
+          <div className="sw-rail">
+            <button type="button" className="sw-fold" aria-label="Collapse the look picker" onClick={() => close(true)}>
+              <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" /></svg>
+            </button>
+            <span className="sw-ct" aria-hidden="true">{curIdx + 1}/{n}</span>
           </div>
         </div>
+        <div ref={capRef} className="sw-cap">
+          <StatusDot />
+          <div className="sw-rw">
+            <div ref={rowRef} className="sw-strip" role="radiogroup" aria-label="All looks. Left and right to move, Enter to pick.">
+              {looks.map((l, i) => (
+                <button
+                  key={l.id}
+                  ref={(el) => { bars.current[i] = el; }}
+                  type="button"
+                  className={i === nd && gap ? "sw-bar sw-gp" : "sw-bar"} // a gap where designs end and palettes begin
+                  data-i={i}
+                  role="radio"
+                  aria-checked={i === curIdx}
+                  aria-label={`${l.name}, ${kind(l)}`}
+                  tabIndex={i === curIdx ? 0 : -1}
+                  style={{ "--sw-b": l.g, "--sw-a": l.a } as CSSProperties}
+                >
+                  <i />
+                </button>
+              ))}
+            </div>
+            <span className="sw-lb" aria-hidden="true">{nd > 0 ? "Designs" : "Palettes"}</span>
+            {gap && <span className="sw-lb sw-lb2" aria-hidden="true">Palettes</span>}
+            <span ref={chipRef} className="sw-chip" aria-hidden="true"><i /><b ref={chipNameRef} /><span ref={chipKindRef} /></span>
+          </div>
+          <button
+            type="button"
+            className="sw-tg"
+            role="switch"
+            aria-checked={lite}
+            aria-label="Performance mode"
+            title={lite ? "Performance mode on: effects rest" : "Performance mode: effects rest, the design stays"}
+            onClick={() => { setLite(!lite); toast(lite ? "Full effects back on" : "Performance mode on. Effects rest, the design stays."); }}
+          >
+            <i><svg viewBox="0 0 16 8" aria-hidden="true"><path className="sw-wv" d="M1 4q1.75-5 3.5 0t3.5 0 3.5 0 3.5 0" /><path className="sw-fl" d="M1 4h14" /></svg></i>
+          </button>
+        </div>
       </div>
-      {nudge && !open && (
-        <span className="sw-nudge" role="status">
-          <b>{looks.length} looks</b> to explore<span className="sw-nudge-k"> · hover here or press <kbd>T</kbd></span><span className="sw-nudge-t"> · tap the lens</span>
-        </span>
-      )}
-      <div className="sw-peek" data-sys={note ? "" : undefined} aria-hidden="true">
-        <span className="sw-mini" style={{ "--b": shown.bg, "--f": shown.fg, "--a": shown.ac } as CSSProperties} />
-        <b style={{ fontFamily: note ? undefined : shown.font }}>{pk.name}</b>
-        <span>{pk.sub}</span>
-      </div>
-      <button
-        type="button"
-        className="sw-puck"
-        aria-label={`Look: ${tint.name}. Open the look picker`}
-        aria-expanded={open}
-        tabIndex={open ? -1 : 0}
-        onFocus={() => { const st = s.current; if (st.open) els.current[st.sel]?.focus({ preventScroll: true }); else st.wantFocus = true; }} // focus moves to the current look once it opens
-        onPointerDown={(e) => { if (e.pointerType !== "mouse") setOpen(true); }} // a tap opens; hover does it for a mouse
-      />
+      <p className="sw-sr" aria-live="polite">{open ? `${L.name}, ${kind(L)}, ${curIdx + 1} of ${n}` : ""}</p>
     </div>
   );
 }

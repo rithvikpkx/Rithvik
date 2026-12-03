@@ -1,84 +1,81 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CAP_W, PITCH, VISIBLE, centerScroll, edgeVelocity, nearestIndex, revealScroll, step, stripLayout, stripeScale, thumb } from "./strip.ts";
+import { GAP, STEP, chipLeft, fitPitch, indexAt, pitchOf, restIndex, smoothWheel, stripeX, wheelState, wheelTick } from "./strip.ts";
 
-test("stripLayout: stripes ordered on half pixels, a gap between the groups", () => {
-  const L = stripLayout(25, 9);
-  assert.equal(L.xs.length, 25);
-  L.xs.forEach((x) => assert.equal(x % 1, 0.5));
-  assert.ok(L.xs[9] - L.xs[8] > PITCH + 10); // the group gap
-  assert.equal(L.xs[1] - L.xs[0], PITCH);
-  assert.ok(L.xs[24] < L.contentW);
+test("fitPitch: 10px when it fits, shrinks to fit a phone, never under 4px", () => {
+  assert.equal(fitPitch(1200, 30), 10);
+  const p = fitPitch(360, 30);
+  assert.ok(p < 10 && p > 4);
+  assert.ok(30 * p + GAP + 2 * 34 + 8 <= 360 + 1e-9);
+  assert.equal(fitPitch(200, 80), 4);
 });
 
-test("stripLayout: the window shows at most VISIBLE looks, the rest scrolls", () => {
-  const big = stripLayout(40, 9);
-  assert.ok(big.vw < big.contentW && big.max > 0);
-  assert.ok(big.vw <= VISIBLE * PITCH + 14 + 24);
-  assert.equal(big.capW, big.vw + 2 * CAP_W);
-  assert.equal(big.max, big.contentW - big.vw);
-  const small = stripLayout(12, 4);
-  assert.equal(small.max, 0); // fits: no scrolling, capsule shrinks to it
-  assert.equal(small.vw, small.contentW);
+test("pitchOf: the group gap is not a stripe", () => {
+  assert.equal(pitchOf(310, 30, 15), 10);
+  assert.equal(pitchOf(300, 30, 0), 10); // palettes only: no gap
+  assert.equal(pitchOf(300, 30, 30), 10); // designs only: no gap
 });
 
-test("stripLayout: a narrow screen shrinks the window instead of overflowing it", () => {
-  const L = stripLayout(25, 9, 300);
-  assert.ok(L.capW <= 300);
-  assert.ok(L.max > 0);
+test("indexAt: every x names a look, the gap goes to the nearer side", () => {
+  const n = 30, nd = 15, p = 10;
+  for (let i = 0; i < n; i++) assert.equal(indexAt(stripeX(i, n, nd, p), n, nd, p), i);
+  assert.equal(indexAt(-20, n, nd, p), 0);
+  assert.equal(indexAt(5000, n, nd, p), n - 1);
+  assert.equal(indexAt(nd * p + 2, n, nd, p), nd - 1); // left half of the gap: the last design
+  assert.equal(indexAt(nd * p + GAP - 2, n, nd, p), nd); // right half: the first palette
+  assert.equal(indexAt(155, 30, 0, p), 15); // no gap without two groups
 });
 
-test("nearestIndex: picks the closest centre, clamps at the ends", () => {
-  const { xs } = stripLayout(25, 9);
-  xs.forEach((x, i) => assert.equal(nearestIndex(xs, x + 1.2), i));
-  assert.equal(nearestIndex(xs, -50), 0);
-  assert.equal(nearestIndex(xs, 5000), 24);
-  const mid = (xs[8] + xs[9]) / 2; // across the group gap, the nearer one wins
-  assert.equal(nearestIndex(xs, mid - 1), 8);
-  assert.equal(nearestIndex(xs, mid + 1), 9);
+test("chipLeft: over the stripe, hanging left on the right half, inside the capsule", () => {
+  assert.equal(chipLeft(100, 300, 120, -40, 340), 78);
+  assert.equal(chipLeft(250, 300, 120, -40, 340), 152);
+  assert.equal(chipLeft(5, 300, 120, -40, 340), -17);
+  assert.equal(chipLeft(-30, 300, 120, -40, 340), -40); // never past the left end
+  assert.equal(chipLeft(330, 300, 200, -40, 340), 140); // never past the right end
+  assert.equal(chipLeft(10, 300, 500, -40, 340), -40); // wider than the capsule: pinned left
 });
 
-test("centerScroll / revealScroll: keep a look in view, never out of range", () => {
-  assert.equal(centerScroll(10, 280, 130), 0);
-  assert.equal(centerScroll(400, 280, 130), 130);
-  assert.equal(centerScroll(200, 280, 130), 60);
-  assert.equal(revealScroll(0, 100, 280, 20, 130), 0); // already inside
-  assert.equal(revealScroll(0, 275, 280, 20, 130), 15); // too close to the right edge
-  assert.equal(revealScroll(100, 110, 280, 20, 130), 90); // too close to the left edge
-  assert.equal(revealScroll(0, 4000, 280, 20, 130), 130);
+test("restIndex: the nearest pill to scrollTop, clamped", () => {
+  assert.equal(restIndex(0, 30), 0);
+  assert.equal(restIndex(STEP * 3 + 20, 30), 3);
+  assert.equal(restIndex(STEP * 3 + 40, 30), 4);
+  assert.equal(restIndex(-50, 30), 0);
+  assert.equal(restIndex(STEP * 99, 30), 29);
 });
 
-test("edgeVelocity: only near an end that can still scroll, faster the closer", () => {
-  assert.equal(edgeVelocity(140, 280, 30, 400, 50, 130), 0);
-  assert.ok(edgeVelocity(10, 280, 30, 400, 50, 130) < 0);
-  assert.ok(edgeVelocity(270, 280, 30, 400, 50, 130) > 0);
-  assert.ok(edgeVelocity(270, 280, 30, 400, 50, 130) > edgeVelocity(255, 280, 30, 400, 50, 130));
-  assert.equal(edgeVelocity(5, 280, 30, 400, 0, 130), 0); // already at the start
-  assert.equal(edgeVelocity(275, 280, 30, 400, 130, 130), 0); // already at the end
+test("smoothWheel: trackpads by wheelDeltaY, else by small pixel deltas", () => {
+  assert.equal(smoothWheel({ deltaMode: 0, deltaY: 4, deltaX: 0, wheelDeltaY: -12 }), true);
+  assert.equal(smoothWheel({ deltaMode: 0, deltaY: 100, deltaX: 0, wheelDeltaY: -120 }), false); // a Chrome mouse notch
+  assert.equal(smoothWheel({ deltaMode: 0, deltaY: 6, deltaX: 0 }), true);
+  assert.equal(smoothWheel({ deltaMode: 0, deltaY: 120, deltaX: 0 }), false);
+  assert.equal(smoothWheel({ deltaMode: 1, deltaY: 3, deltaX: 0 }), false); // lines: a mouse
 });
 
-test("thumb: spans the track at both ends of the scroll", () => {
-  const a = thumb(0, 280, 410), b = thumb(130, 280, 410);
-  assert.equal(a.left, 0);
-  assert.ok(Math.abs(b.left + b.width - 280) < 1e-9);
-  assert.ok(a.width < 280 && a.width > 14);
-  assert.deepEqual(thumb(0, 280, 280), { left: 0, width: 280 });
+test("wheelTick: one step per mouse notch", () => {
+  const w = wheelState();
+  assert.equal(wheelTick(w, { deltaMode: 0, deltaY: 100, deltaX: 0, wheelDeltaY: -120 }, 1000, 0), 1);
+  // a second notch soon after is held off, a later one steps
+  assert.equal(wheelTick(w, { deltaMode: 0, deltaY: 100, deltaX: 0, wheelDeltaY: -120 }, 1100, 1000), 0);
+  assert.equal(wheelTick(w, { deltaMode: 0, deltaY: -100, deltaX: 0, wheelDeltaY: 120 }, 1400, 1000), -1);
+  assert.equal(wheelTick(w, { deltaMode: 1, deltaY: 3, deltaX: 0 }, 3000, 1400), 1); // Firefox lines
 });
 
-test("stripeScale: tall under the lens, short far away, short when closed", () => {
-  assert.equal(stripeScale(0, 1), 1);
-  assert.ok(stripeScale(60, 1) < 0.47);
-  assert.equal(stripeScale(0, 0), 0.46);
+test("wheelTick: a trackpad flick steps once and coasts, a fresh push steps again", () => {
+  const w = wheelState();
+  let at = 0, steps = 0, t = 1000;
+  const tp = (dy: number) => ({ deltaMode: 0, deltaY: dy, deltaX: 0, wheelDeltaY: -dy * 3 });
+  for (const dy of [4, 10, 18, 24, 20, 16, 12, 9, 7, 5, 4, 3, 2, 2, 1, 1, 1]) { // one flick: rising, then momentum decay
+    t += 16;
+    if (wheelTick(w, tp(dy), t, at)) { steps++; at = t; }
+  }
+  assert.equal(steps, 1);
+  t += 300; // still the same gesture (no 160ms pause): the push rises again
+  for (const dy of [3, 9, 20, 30]) { t += 16; if (wheelTick(w, tp(dy), t, at)) { steps++; at = t; } }
+  assert.equal(steps, 2);
 });
 
-test("step: settles on its target, a dropped frame is clamped", () => {
-  const s = { x: 0, v: 0 };
-  let t = 0, peak = 0;
-  while (!step(s, 100, 150, 16, 0.016) && t < 4) { t += 0.016; peak = Math.max(peak, s.x); }
-  assert.ok(t < 2, `settled in ${t}s`);
-  assert.ok(peak > 100, "a little overshoot");
-  assert.deepEqual(s, { x: 100, v: 0 });
-  const w = { x: 0, v: 0 };
-  step(w, 100, 150, 16, 5);
-  assert.ok(w.x < 30);
+test("wheelTick: sideways and empty deltas do nothing", () => {
+  const w = wheelState();
+  assert.equal(wheelTick(w, { deltaMode: 0, deltaY: 40, deltaX: 80 }, 1000, 0), 0);
+  assert.equal(wheelTick(w, { deltaMode: 0, deltaY: 0, deltaX: 0 }, 1000, 0), 0);
 });

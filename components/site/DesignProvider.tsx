@@ -16,7 +16,8 @@ export type DialEntry =
 type DesignCtx = {
   entries: DialEntry[];
   current: string; // design id, or palette slug (→ Classic)
-  setDesign: (id: string, from?: [x: number, y: number]) => void; // `from` = reveal origin
+  // `from` = reveal origin; `opts.instant` skips the sweep, `opts.silent` the toast (the look picker uses both)
+  setDesign: (id: string, from?: [x: number, y: number], opts?: { instant?: boolean; silent?: boolean }) => void;
   cycle: (dir?: 1 | -1) => void; // `T`
 };
 
@@ -74,7 +75,7 @@ let running: ViewTransition | null = null;
 let wanted: string | null = null; // the look a still-loading switch is heading to, so `T` steps from it
 
 /** Switches to a look: load its module + fonts, then swap inside a view transition (circular reveal
- *  from the switcher knob, a crossfade under reduced motion, instant without the API). Never locks:
+ *  from the look picker, a crossfade under reduced motion, instant without the API). Never locks:
  *  a newer switch skips the running sweep and starts its own. Reads `live` fresh so the toast's Undo
  *  still sees the real current look later. */
 async function switchLook(live: { current: Live }, id: string, opts: Opts = {}) {
@@ -107,8 +108,9 @@ async function switchLook(live: { current: Live }, id: string, opts: Opts = {}) 
   else {
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const cls = reduce ? "vt-fade" : "vt-reveal";
-    // The sweep always starts at the look picker's lens (where the look is swallowed), whatever triggered it.
-    const knob = document.querySelector<HTMLElement>(".theme-dial-aside .sw-lens");
+    // The sweep always starts at the look picker (its collapsed pill, or the centred pill while open), whatever
+    // triggered it. Both carry .sw-origin; the hidden one has no boxes.
+    const knob = [...document.querySelectorAll<HTMLElement>(".theme-dial-aside .sw-origin")].find((el) => el.getClientRects().length > 0);
     const r = knob?.getBoundingClientRect();
     const [x, y] = r && r.width ? [r.left + r.width / 2, r.top + r.height / 2] : opts.from ?? [innerWidth / 2, innerHeight / 2];
     html.style.setProperty("--vt-x", `${x}px`);
@@ -145,7 +147,7 @@ export default function DesignProvider({ initial, palettes, children }: { initia
 
   const apply = useCallback((id: string, opts?: Opts) => switchLook(live, id, opts), []);
 
-  const setDesign = useCallback((id: string, from?: [number, number]) => { void apply(id, { from }); }, [apply]);
+  const setDesign = useCallback((id: string, from?: [number, number], opts?: { instant?: boolean; silent?: boolean }) => { void apply(id, { ...opts, from }); }, [apply]);
   // `T` steps through the nine designs plus Classic (one stop, in the last palette used), not all 25 entries.
   const lastPalette = useRef(DEFAULT_THEME_SLUG);
   useEffect(() => { if (!designById(current)) lastPalette.current = current; }, [current]);
