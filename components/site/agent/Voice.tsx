@@ -74,7 +74,7 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
   };
   /** Starts or ends voice mode (this click is the gesture the mic and audio need). */
   const toggleLive = () => {
-    if (on) { stopLive(); handlers.current.turnEnd(); return; }
+    if (on) { stopLive(); return; } // stopLive closes the transcript rows too
     begin();
   };
   // Voice mode was on when the page changed (e.g. into recruiter mode): pick the conversation back up.
@@ -91,7 +91,7 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && (keys.current.busy || keys.current.speaking || keys.current.on)) {
         e.stopPropagation(); stopSpeaking(); stop(true); setOpen(false);
-        if (keys.current.on) { stopLive(); handlers.current.turnEnd(); }
+        if (keys.current.on) stopLive();
         return;
       }
       if (e.key !== " " || e.metaKey || e.ctrlKey || e.altKey || keys.current.on) return;
