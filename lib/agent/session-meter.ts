@@ -10,8 +10,12 @@ export type Meter = { seconds: number; toolCalls: number; replyGapMs: number; to
 
 export type MeterState = {
   startedAt: number | null;
-  /** Billed seconds from session.usage.updated, when it carries them (else the wall clock since the start counts). */
+  /** Billed seconds from session.usage.updated, when it carries them (else the wall clock since the start counts),
+   *  summed over the sessions of this conversation: `usageBase` is what earlier ones (before a voice swap) billed, and
+   *  `usageRaw` the current session's own count. */
   usageSeconds: number | null;
+  usageBase: number;
+  usageRaw: number;
   contextRatio: number | null;
   tools: number;
   toolMs: number[];
@@ -30,7 +34,7 @@ export type MeterEvent =
   | { t: "backend"; at: number }
   | { t: "usage"; seconds?: number; ratio?: number };
 
-export const METER_IDLE: MeterState = { startedAt: null, usageSeconds: null, contextRatio: null, tools: 0, toolMs: [], gaps: [], heard: null, backend: 0, backendAt: -Infinity };
+export const METER_IDLE: MeterState = { startedAt: null, usageSeconds: null, usageBase: 0, usageRaw: 0, contextRatio: null, tools: 0, toolMs: [], gaps: [], heard: null, backend: 0, backendAt: -Infinity };
 /** Samples kept for the medians. */
 const KEEP = 30;
 /** Backend events closer together than this are one call (the backend streams many events per response). */
@@ -62,11 +66,13 @@ export function meterStep(s: MeterState, e: MeterEvent): MeterState {
     }
     case "tool": return { ...s, tools: s.tools + 1, toolMs: finite(e.ms) && e.ms >= 0 ? keep(s.toolMs, e.ms) : s.toolMs };
     case "backend": return e.at - s.backendAt < BACKEND_GAP_MS ? { ...s, backendAt: e.at } : { ...s, backend: s.backend + 1, backendAt: e.at };
-    case "usage": return {
-      ...s,
-      ...(finite(e.seconds) && e.seconds >= 0 ? { usageSeconds: e.seconds } : {}),
-      ...(finite(e.ratio) && e.ratio >= 0 ? { contextRatio: e.ratio } : {}),
-    };
+    case "usage": {
+      const ratio = finite(e.ratio) && e.ratio >= 0 ? { contextRatio: e.ratio } : {};
+      if (!finite(e.seconds) || e.seconds < 0) return { ...s, ...ratio };
+      // a count that went backwards is a new session (a voice swap): what the last one billed carries over
+      const base = e.seconds < s.usageRaw ? s.usageBase + s.usageRaw : s.usageBase;
+      return { ...s, ...ratio, usageBase: base, usageRaw: e.seconds, usageSeconds: base + e.seconds };
+    }
   }
 }
 
