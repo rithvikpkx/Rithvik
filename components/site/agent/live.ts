@@ -6,6 +6,8 @@ import { MAX_APPEND, sayContent, spokenDone, type SaySample, type SpokenResult }
 import { IDLE_TICK_MS, idleTick } from "@/lib/voice-idle";
 import { openWindows, type PageContext } from "@/lib/agent/context";
 import { feedMeter } from "@/lib/agent/session-meter";
+import { SAY_MARK, SITE_ACTION } from "@/lib/voice-eleven";
+import type { Conversation } from "@elevenlabs/client";
 
 /** Voice mode: one live voice session over WebRTC (mic up, voice down, events on the "oai-events" data channel), as a
  *  module-level store like ./speech. /api/voice/live trades the browser's offer for OpenAI's answer, so the key never
@@ -19,7 +21,14 @@ import { feedMeter } from "@/lib/agent/session-meter";
  *  (session.thinking.append, coalesced per topic), comment(text) an optional aside (session.commentary.append), and
  *  say(text) a line to speak (session.instructions.append with <say>…</say>). Each kind has a per-conversation budget
  *  that a voice swap carries over. onLive(fn) is a listener bus for what the session does (transcript deltas in and
- *  out, append acks, standby, start and end). */
+ *  out, append acks, standby, start and end).
+ *
+ *  Two providers behind the same exports (/api/voice/live says which: VOICE_PROVIDER). The above is GPT-Live. On
+ *  ElevenLabs the session is an @elevenlabs/client conversation (WebRTC via LiveKit, loaded only then) whose custom LLM
+ *  is /api/voice/llm: transcripts come from its messages, levels from its volume meters, tools from its one client tool
+ *  (site_action, which names the real tool), think()/comment() become contextual updates and say() a marked user message
+ *  the LLM route speaks verbatim. It has no standby, and its speed is fixed per conversation, so a style or speed change
+ *  reconnects like a voice change. */
 
 export type Phase = "off" | "connecting" | "switching" | "ready" | "listening" | "thinking" | "speaking" | "resting" | "error";
 /** `standby`: "resting" while GPT-Live is paused, "waking" for a moment after it resumes; unset otherwise. */
@@ -88,7 +97,8 @@ type Media = {
   lid?: string;
 };
 type Session = {
-  m: Media; pc: RTCPeerConnection; dc: RTCDataChannel; timers: ReturnType<typeof setTimeout>[];
+  /** GPT-Live's connection and event channel, or the ElevenLabs conversation: exactly one of the two. */
+  m: Media; pc?: RTCPeerConnection; dc?: RTCDataChannel; el?: Conversation; timers: ReturnType<typeof setTimeout>[];
   /** The quiet-stretch clock: when the current stretch began (performance.now()) and the sampler that checks it. */
   quietAt: number; idle: ReturnType<typeof setInterval>;
   thinking: boolean; h: LiveHandlers; tune: LiveTune;
@@ -106,6 +116,8 @@ let want: LiveTune | null = null; // the visitor's latest picks while live
 let tuneT: ReturnType<typeof setTimeout> | undefined;
 let tuneGen = 0; // a newer change (or a stop) makes a pending one bail
 let wakes: WakeSample[] = []; // last few wake latencies, across sessions
+let elSpeaking = false, elVad = 0; // the ElevenLabs conversation's mode and latest voice-activity score
+let provider: "openai" | "elevenlabs" | null = null; // learnt from /api/voice/live's first answer; GPT-Live needs an offer first
 let appendSeq = 0; // event ids for appends
 /** One think() topic: the text waiting to go out, the last text sent and when, and the pending timer. */
 type Topic = { text?: string; sent?: string; at: number; timer?: ReturnType<typeof setTimeout>; evenResting?: boolean };
@@ -153,6 +165,9 @@ function rms(a: AnalyserNode): number {
 
 /** The live levels for the orb: the visitor's mic and the voice, plus the phase they imply. Cheap; call per frame. */
 export function liveLevels(): { mic: number; out: number } {
+  // ElevenLabs: its meters are dB-scaled means where room noise alone reads high, so the agent's own speaking/listening
+  // mode gates the output level and its voice-activity score stands in for the mic (both 0..1)
+  if (s?.el) return { mic: elVad, out: elSpeaking ? Math.max(SPEAKING + 0.01, s.el.getOutputVolume()) : 0 };
   return s ? { mic: rms(s.m.inA), out: rms(s.m.outA) } : { mic: 0, out: 0 };
 }
 
@@ -225,17 +240,24 @@ type Item = { type?: string; call_id?: string; name?: string; arguments?: string
 type Inner = { type?: string; item?: Item };
 const answered = new Set<string>(); // a call can surface in more than one event shape; answer it once
 
-/** Runs a tool call from the backend and hands the result back so the voice can carry on. */
-async function onCall(h: LiveHandlers, it: Item) {
-  if (!it.call_id || !it.name || answered.has(it.call_id)) return;
-  answered.add(it.call_id);
+/** Runs one tool call on the page (h.tool validates it on the server first) and resolves to the result for the model. */
+async function runTool(h: LiveHandlers, name: string, args: string): Promise<string> {
   const mine = s;
   if (mine) { mine.thinking = true; mine.work.tools++; }
   let output: string;
   const t0 = performance.now();
-  try { output = await h.tool(it.name, it.arguments ?? "{}"); } catch { output = "Rejected: the action failed."; }
+  try { output = await h.tool(name, args); } catch { output = "Rejected: the action failed."; }
   feedMeter({ t: "tool", ms: performance.now() - t0 });
   if (mine) mine.work.tools--;
+  return output;
+}
+
+/** Runs a tool call from GPT-Live's backend and hands the result back so the voice can carry on. */
+async function onCall(h: LiveHandlers, it: Item) {
+  if (!it.call_id || !it.name || answered.has(it.call_id)) return;
+  answered.add(it.call_id);
+  const mine = s;
+  const output = await runTool(h, it.name, it.arguments ?? "{}");
   const done = `${it.name} returned: ${output.slice(0, 300)}`;
   const dc = s === mine ? s?.dc : undefined; // a voice swap since: the call belonged to the old session
   if (!mine || !dc || dc.readyState !== "open") return;
@@ -275,9 +297,35 @@ async function rewake(done?: string) {
   cur.work.rewoke = true; // never chain reconnects for the same request
   cur.work.ask = x.work.ask;
   // the answer is in, but the data channel may still be opening: an append before then would be dropped
-  if (cur.dc.readyState !== "open") await new Promise<void>((r) => { cur.dc.addEventListener("open", () => r(), { once: true }); setTimeout(r, 5000); });
+  const cdc = cur.dc;
+  if (cdc && cdc.readyState !== "open") await new Promise<void>((r) => { cdc.addEventListener("open", () => r(), { once: true }); setTimeout(r, 5000); });
   if (s !== cur) return;
   append("instructions", `The connection paused while you were working on the visitor's last request${ask ? ` ("${sayContent(ask).slice(0, 300)}")` : ""}${note ? `; ${sayContent(note)}` : ""}. Don't greet them or mention reconnecting: carry on now, without waiting for them to speak, and give them the answer (look it up again if you need to).`, "rewake");
+}
+
+type Ms = { startMs?: number; endMs?: number };
+/** The visitor's words (a delta on GPT-Live, a whole message on ElevenLabs). */
+function heardIn(h: LiveHandlers, text: string, ms: Ms = {}) {
+  if (s) s.thinking = true; // the deltas carry no turn boundaries; the agent's transcript groups them (lib/voice-turns)
+  if (s && text) {
+    const w = s.work;
+    if (!w.heard) { w.ask = ""; w.holds = 0; w.rewoke = false; } // a new request: its own holds and pick-up
+    w.heard = true; w.ask = (w.ask + text).slice(-300); w.txAt = performance.now();
+  }
+  if (text) h.transcript("user", text);
+  if (text) onStandby("input");
+  touch();
+  if (text) { emit({ t: "in", text, ...ms }); flushHeld(); } // the visitor's words end a rest: held thinking goes out
+}
+/** RAG's words. */
+function heardOut(h: LiveHandlers, text: string, ms: Ms = {}) {
+  if (s) s.thinking = false;
+  if (s && text) { s.work.heard = false; s.work.txAt = performance.now(); } // a holding line too: the work stays pending
+  if (text) h.transcript("agent", text);
+  if (text) said = (said + text).slice(-SAID_MAX);
+  if (text) onStandby("output");
+  touch();
+  if (text) emit({ t: "out", text, ...ms });
 }
 
 /** One event from the data channel. Payload fields are read defensively. */
@@ -288,27 +336,8 @@ function onEvent(h: LiveHandlers, raw: string) {
   const ms = { ...(typeof e.start_ms === "number" ? { startMs: e.start_ms } : {}), ...(typeof e.end_ms === "number" ? { endMs: e.end_ms } : {}) };
   switch (e.type) {
     case "session.started": set({ phase: "ready", message: "" }); touch(); break;
-    case "session.input_transcript.delta":
-      if (s) s.thinking = true; // the deltas carry no turn boundaries; the agent's transcript groups them (lib/voice-turns)
-      if (s && text) {
-        const w = s.work;
-        if (!w.heard) { w.ask = ""; w.holds = 0; w.rewoke = false; } // a new request: its own holds and pick-up
-        w.heard = true; w.ask = (w.ask + text).slice(-300); w.txAt = performance.now();
-      }
-      if (text) h.transcript("user", text);
-      if (text) onStandby("input");
-      touch();
-      if (text) { emit({ t: "in", text, ...ms }); flushHeld(); } // the visitor's words end a rest: held thinking goes out
-      break;
-    case "session.output_transcript.delta":
-      if (s) s.thinking = false;
-      if (s && text) { s.work.heard = false; s.work.txAt = performance.now(); } // a holding line too: the work stays pending
-      if (text) h.transcript("agent", text);
-      if (text) said = (said + text).slice(-SAID_MAX);
-      if (text) onStandby("output");
-      touch();
-      if (text) emit({ t: "out", text, ...ms });
-      break;
+    case "session.input_transcript.delta": heardIn(h, text, ms); break;
+    case "session.output_transcript.delta": heardOut(h, text, ms); break;
     case "response.event": { // the backend at work; a finished function call is ours to run
       if (s) s.thinking = true;
       feedMeter({ t: "backend", at: Date.now() });
@@ -391,65 +420,68 @@ export async function startLive(h: LiveHandlers, prefs: LivePrefs) {
   spare = null;
   if (!m) set({ phase: "connecting", message: "Connecting…" });
   let pc: RTCPeerConnection | undefined;
+  let el: Conversation | undefined;
   try {
     const md = m ?? (m = await openMedia());
-    pc = new RTCPeerConnection();
-    pc.ontrack = (ev) => {
-      const stream = ev.streams[0] ?? new MediaStream([ev.track]);
-      md.audio.srcObject = stream;
-      // after a page load (resumed session) the browser may block sound until a tap: say so, and the orb unmutes
-      md.audio.play().catch(() => set({ muted: true }));
-      md.out?.disconnect(); // a swapped-out session's voice
-      md.out = md.ac.createMediaStreamSource(stream);
-      md.out.connect(md.outA); // listen only; playback stays on the <audio> element
+    /** The request body, read late so a swap's just-flushed turn is in the history. */
+    const body = () => {
+      const history = prefs.history ?? h.history?.();
+      const page = h.context?.();
+      const context = page ? { ...page, selection: undefined, windows: openWindows() } : undefined; // the server allow-lists it again
+      return { ...prefs, history, context, lid: md.lid };
     };
-    md.mic.getAudioTracks().forEach((t) => pc!.addTrack(t, md.mic));
-    const dc = pc.createDataChannel("oai-events");
-    await pc.setLocalDescription(await pc.createOffer());
-    // the endpoint wants the full offer, so wait for ICE gathering (bounded)
-    await new Promise<void>((done) => {
-      if (pc!.iceGatheringState === "complete") return done();
-      const t = setTimeout(done, 4000);
-      pc!.addEventListener("icegatheringstatechange", () => { if (pc!.iceGatheringState === "complete") { clearTimeout(t); done(); } });
-    });
-    const history = prefs.history ?? h.history?.(); // read late, so a swap's just-flushed turn is in it
-    const page = h.context?.();
-    const context = page ? { ...page, selection: undefined, windows: openWindows() } : undefined; // the server allow-lists it again
-    const res = await fetch("/api/voice/live", { method: "POST", headers: { "Content-Type": "application/json", ...adminHeaders() }, body: JSON.stringify({ sdp: pc.localDescription?.sdp, ...prefs, history, context, lid: md.lid }) });
-    const data = (await res.json().catch(() => ({}))) as { sdp?: string; error?: string; lid?: unknown; idleS?: unknown };
-    if (!res.ok || !data.sdp) throw new Error(data.error ?? "Voice mode could not start.");
-    if (mine !== gen) throw new Error("");
-    if (typeof data.lid === "string") md.lid = data.lid;
-    await pc.setRemoteDescription({ type: "answer", sdp: data.sdp });
-    // the budget carries over a swap, so switching voices never buys extra minutes
-    const cur: Session = { m: md, pc, dc, timers: [
-      setTimeout(() => stopLive(ENDED.time), Math.max(0, md.until - Date.now())),
-      // a minute out: the stage says so, and the voice is told so it can wrap up rather than be cut off mid-answer
-      setTimeout(() => { set({ warning: "time" }); think("session", "About one minute is left in this voice conversation. Mention it briefly once, and that they can start voice mode again afterwards."); }, Math.max(0, md.until - Date.now() - WARN_TIME_MS)),
-    ], quietAt: performance.now(), idle: setInterval(idleCheck, IDLE_TICK_MS), thinking: false, h, tune: tuneOf(prefs), sb: standby(),
-      work: { txAt: performance.now(), tools: 0, owed: null, backend: false, holds: 0, ask: "", heard: false, rewoke: false, holdMs: Math.max(2500, (typeof data.idleS === "number" ? data.idleS : IDLE_S_DEFAULT) * 1000 - HOLD_LEAD_MS) } };
-    s = cur;
-    dc.onmessage = (e) => onEvent(h, String(e.data));
-    const conn = pc;
-    let drop: ReturnType<typeof setTimeout> | undefined;
-    conn.onconnectionstatechange = () => {
-      const st = conn.connectionState;
-      clearTimeout(drop);
-      if (s !== cur) return; // already stopped or swapped out (close() closes the connection itself)
-      if (st === "failed" || st === "closed") stopLive(ENDED.dropped);
-      // "disconnected" is often a blip WebRTC recovers from on its own: end only if it lasts
-      else if (st === "disconnected") drop = setTimeout(() => { if (s === cur && conn.connectionState !== "connected") stopLive(ENDED.dropped); }, RECOVER_MS);
+    type Answer = { provider?: string; sdp?: string; error?: string; lid?: unknown; idleS?: unknown; token?: string; ctx?: string; voiceId?: string; tool?: string; maxS?: number; tts?: { speed?: number; stability?: number; similarityBoost?: number } };
+    const ask = async (extra: Record<string, unknown>): Promise<Answer> => {
+      const res = await fetch("/api/voice/live", { method: "POST", headers: { "Content-Type": "application/json", ...adminHeaders() }, body: JSON.stringify({ ...body(), ...extra }) });
+      const data = (await res.json().catch(() => ({}))) as Answer;
+      if (!res.ok) throw new Error(data.error ?? "Voice mode could not start.");
+      if (mine !== gen) throw new Error("");
+      if (typeof data.lid === "string") md.lid = data.lid;
+      if (data.provider === "openai" || data.provider === "elevenlabs") provider = data.provider;
+      return data;
     };
-    set({ phase: "ready", message: "", standby: undefined });
-    touch();
-    clearTopics(); // this session has heard none of the last one's thinking
-    emit({ t: "ready", swap: !!prefs.swap });
-    schedule(); // picks made while this session was connecting
+    let data: Answer = {};
+    // no offer yet: ElevenLabs starts from this answer; GPT-Live's answers only "openai" (a free probe, once per page)
+    if (provider !== "openai") data = await ask({});
+    if (provider === "elevenlabs") {
+      if (!data.token) throw new Error("Voice mode could not start.");
+      el = await startEleven(h, data, mine);
+      md.mic.getTracks().forEach((t) => t.stop()); // the SDK captures its own; ours only asked for permission
+    } else {
+      pc = new RTCPeerConnection();
+      const conn = pc;
+      pc.ontrack = (ev) => {
+        const stream = ev.streams[0] ?? new MediaStream([ev.track]);
+        md.audio.srcObject = stream;
+        // after a page load (resumed session) the browser may block sound until a tap: say so, and the orb unmutes
+        md.audio.play().catch(() => set({ muted: true }));
+        md.out?.disconnect(); // a swapped-out session's voice
+        md.out = md.ac.createMediaStreamSource(stream);
+        md.out.connect(md.outA); // listen only; playback stays on the <audio> element
+      };
+      md.mic.getAudioTracks().forEach((t) => conn.addTrack(t, md.mic));
+      const dc = conn.createDataChannel("oai-events");
+      await conn.setLocalDescription(await conn.createOffer());
+      // the endpoint wants the full offer, so wait for ICE gathering (bounded)
+      await new Promise<void>((done) => {
+        if (conn.iceGatheringState === "complete") return done();
+        const t = setTimeout(done, 4000);
+        conn.addEventListener("icegatheringstatechange", () => { if (conn.iceGatheringState === "complete") { clearTimeout(t); done(); } });
+      });
+      data = await ask({ sdp: conn.localDescription?.sdp });
+      if (!data.sdp) throw new Error(data.error ?? "Voice mode could not start.");
+      await conn.setRemoteDescription({ type: "answer", sdp: data.sdp });
+      dc.onmessage = (e) => onEvent(h, String(e.data));
+      el = undefined;
+      return live(h, prefs, md, { pc: conn, dc }, typeof data.idleS === "number" ? data.idleS : IDLE_S_DEFAULT);
+    }
+    live(h, prefs, md, { el }, Infinity);
   } catch (err) {
     // a fresh start's media (openMedia cleans up after itself if it fails partway) or a swap's spare: either way the
     // mic stops and the AudioContext closes, so a failed or refused start never leaks one
     if (m) release(m);
     pc?.close();
+    void el?.endSession().catch(() => {});
     if (mine !== gen) return;
     const denied = (err as Error).name === "NotAllowedError";
     set({ phase: "error", message: denied ? "Microphone blocked. Allow it in your browser." : (err as Error).message || "Voice mode could not start.", standby: undefined });
@@ -459,19 +491,82 @@ export async function startLive(h: LiveHandlers, prefs: LivePrefs) {
   }
 }
 
+/** Makes a connected transport the current session: the time budget's timers (a swap's replacement inherits the
+ *  budget), the quiet-stretch sampler and, for GPT-Live, the connection watchdog (ElevenLabs reports drops through
+ *  onDisconnect); then shows it live. `idleS` is the server's standby cutoff (Infinity: no standby, so no holding lines). */
+function live(h: LiveHandlers, prefs: LivePrefs, md: Media, t: { pc?: RTCPeerConnection; dc?: RTCDataChannel; el?: Conversation }, idleS: number) {
+  // the budget carries over a swap, so switching voices never buys extra minutes
+  const cur: Session = { m: md, ...t, timers: [
+    setTimeout(() => stopLive(ENDED.time), Math.max(0, md.until - Date.now())),
+    // a minute out: the stage says so, and the voice is told so it can wrap up rather than be cut off mid-answer
+    setTimeout(() => { set({ warning: "time" }); think("session", "About one minute is left in this voice conversation. Mention it briefly once, and that they can start voice mode again afterwards."); }, Math.max(0, md.until - Date.now() - WARN_TIME_MS)),
+  ], quietAt: performance.now(), idle: setInterval(idleCheck, IDLE_TICK_MS), thinking: false, h, tune: tuneOf(prefs), sb: standby(),
+    work: { txAt: performance.now(), tools: 0, owed: null, backend: false, holds: 0, ask: "", heard: false, rewoke: false, holdMs: Math.max(2500, idleS * 1000 - HOLD_LEAD_MS) } };
+  s = cur;
+  const conn = t.pc;
+  if (conn) {
+    let drop: ReturnType<typeof setTimeout> | undefined;
+    conn.onconnectionstatechange = () => {
+      const st = conn.connectionState;
+      clearTimeout(drop);
+      if (s !== cur) return; // already stopped or swapped out (close() closes the connection itself)
+      if (st === "failed" || st === "closed") stopLive(ENDED.dropped);
+      // "disconnected" is often a blip WebRTC recovers from on its own: end only if it lasts
+      else if (st === "disconnected") drop = setTimeout(() => { if (s === cur && conn.connectionState !== "connected") stopLive(ENDED.dropped); }, RECOVER_MS);
+    };
+  }
+  set({ phase: "ready", message: "", standby: undefined });
+  touch();
+  clearTopics(); // this session has heard none of the last one's thinking
+  emit({ t: "ready", swap: !!prefs.swap });
+  schedule(); // picks made while this session was connecting
+}
+
+/** Starts an ElevenLabs conversation from /api/voice/live's answer: the token, the picked voice's settings, the signed
+ *  visitor context for the custom LLM, and site_action routed to the page's tool runner. The SDK is loaded only here. */
+async function startEleven(h: LiveHandlers, d: { token?: string; ctx?: string; voiceId?: string; tool?: string; tts?: { speed?: number; stability?: number; similarityBoost?: number } }, mine: number): Promise<Conversation> {
+  const { Conversation } = await import("@elevenlabs/client");
+  let conv: Conversation | undefined; // declared first: callbacks can fire inside startSession, before it resolves
+  elSpeaking = false; elVad = 0;
+  // eslint-disable-next-line prefer-const -- a const here would be in its TDZ for those early callbacks
+  conv = await Conversation.startSession({
+    conversationToken: d.token!,
+    connectionType: "webrtc",
+    overrides: { tts: { voiceId: d.voiceId, ...d.tts } },
+    customLlmExtraBody: { ctx: d.ctx },
+    clientTools: {
+      [d.tool ?? SITE_ACTION]: (p: { name?: unknown; args?: unknown }) =>
+        runTool(h, String(p?.name ?? ""), typeof p?.args === "string" ? p.args : JSON.stringify(p?.args ?? {})),
+    },
+    // whole messages, not deltas: the leading space keeps them apart in a row (lib/voice-turns joins deltas as-is)
+    onMessage: (m) => {
+      const text = m.message?.trim();
+      if (!conv || s?.el !== conv || !text) return;
+      if (m.source !== "user") heardOut(h, ` ${text}`);
+      else if (!text.startsWith(SAY_MARK)) heardIn(h, ` ${text}`); // a say() request is the page's, not the visitor's
+    },
+    onModeChange: ({ mode }) => { if (conv && s?.el === conv) elSpeaking = mode === "speaking"; },
+    onVadScore: ({ vadScore }) => { if (conv && s?.el === conv) elVad = vadScore; },
+    onDisconnect: (x) => { if (conv && s?.el === conv && x.reason !== "user") stopLive(x.reason === "agent" ? ENDED.closed : ENDED.dropped); },
+    onError: (msg) => console.warn("[live]", msg),
+  });
+  if (mine !== gen) { void conv.endSession().catch(() => {}); throw new Error(""); }
+  return conv;
+}
+
 /** Closes the current session's connection and timers; `keep` hands its media to the next session instead of
  *  releasing it. Detaches its handlers first, so the old session's late events can't touch the new one. */
 function close(keep: boolean): Session | null {
   const x = s;
   s = null;
   if (!x) return null;
-  x.dc.onmessage = null;
-  x.pc.onconnectionstatechange = null;
-  x.pc.ontrack = null;
-  try { if (x.dc.readyState === "open") x.dc.send(JSON.stringify({ type: "session.close" })); } catch { /* closing anyway */ }
+  if (x.dc) x.dc.onmessage = null;
+  if (x.pc) { x.pc.onconnectionstatechange = null; x.pc.ontrack = null; }
+  try { if (x.dc?.readyState === "open") x.dc.send(JSON.stringify({ type: "session.close" })); } catch { /* closing anyway */ }
   x.timers.forEach(clearTimeout); clearInterval(x.idle);
   if (keep) spare = x.m; else release(x.m);
-  setTimeout(() => x.pc.close(), 300); // give session.close a moment to leave
+  void x.el?.endSession().catch(() => {}); // its callbacks check s, which no longer names it
+  setTimeout(() => x.pc?.close(), 300); // give session.close a moment to leave
   return x;
 }
 
@@ -515,7 +610,8 @@ async function applyTune() {
   const mine = ++tuneGen;
   await liveQuiet(QUIET_MAX_MS, QUIET_MS);
   if (mine !== tuneGen || !s || !want) return; // a newer change, or the session ended
-  const next = want, c = liveChange(s.tune, next);
+  const next = want, lc = liveChange(s.tune, next);
+  const c = lc.t === "append" && s.el ? { t: "swap" as const } : lc; // ElevenLabs fixes speed and voice per conversation
   if (c.t === "append") {
     if (append("instructions", c.text, "tune")) s.tune = next; // counts against the instructions budget, like say()
   } else if (c.t === "swap") {
@@ -531,12 +627,22 @@ async function applyTune() {
 /** Sends one session-wide append (delegation_id null: the documented way to steer a live session whose instructions
  *  are fixed), clamped to MAX_APPEND. False when no session is open or this kind's budget is spent (logged). */
 function append(kind: AppendKind, content: string, tag: string = kind): boolean {
-  if (!s || s.dc.readyState !== "open") return false;
+  if (!s || (!s.el && s.dc?.readyState !== "open")) return false;
   const used = s.m.used;
   if (used[kind] >= APPEND_BUDGET[kind]) { console.debug(`[live] ${kind} budget spent (${APPEND_BUDGET[kind]}), dropped:`, content.slice(0, 80)); return false; }
   used[kind]++;
-  s.dc.send(JSON.stringify({ type: `session.${kind}.append`, event_id: `${tag}_${++appendSeq}`, delegation_id: null, content: content.slice(0, MAX_APPEND) }));
+  if (s.el) { elAppend(s.el, kind, content.slice(0, MAX_APPEND)); return true; }
+  s.dc!.send(JSON.stringify({ type: `session.${kind}.append`, event_id: `${tag}_${++appendSeq}`, delegation_id: null, content: content.slice(0, MAX_APPEND) }));
   return true;
+}
+
+/** An append on ElevenLabs: a <say> line becomes a marked user message (/api/voice/llm speaks it verbatim), anything
+ *  else a contextual update, which the LLM route frames as page context. No server ack exists, so it is acked here. */
+function elAppend(el: Conversation, kind: AppendKind, content: string) {
+  const line = kind === "instructions" ? /^<say>([\s\S]*)<\/say>$/.exec(content)?.[1] : undefined;
+  if (line !== undefined) el.sendUserMessage(`${SAY_MARK} ${line}`);
+  else el.sendContextualUpdate(kind === "commentary" ? `Optional aside (commentary): ${content}` : content);
+  emit({ t: "appended", kind });
 }
 
 /** Background facts for the session (what is on screen, a tour's state) as session.thinking.append. Coalesced per

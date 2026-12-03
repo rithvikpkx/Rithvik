@@ -10,6 +10,9 @@ export type Usage = {
   feature: string;
   model?: string;
   tokensIn?: number; tokensOut?: number; tokensCached?: number; chars?: number;
+  audioMs?: number; credits?: number;
+  /** The provider's id for the call; a repeat (a redelivered webhook) is ignored. */
+  ref?: string;
   ok?: boolean; latencyMs?: number;
 };
 
@@ -24,8 +27,9 @@ export async function recordUsage(u: Usage): Promise<void> {
         provider: u.provider, feature: clip(u.feature, 40) ?? "other", model: clip(u.model, 80),
         tokens_in: safeInt(u.tokensIn), tokens_out: safeInt(u.tokensOut), tokens_cached: safeInt(u.tokensCached), chars: safeInt(u.chars),
         ok: u.ok !== false, latency_ms: safeInt(u.latencyMs), owner,
+        ...(u.audioMs !== undefined ? { audio_ms: safeInt(u.audioMs) } : {}), ...(u.credits !== undefined ? { credits: safeInt(u.credits) } : {}), ...(u.ref ? { ref: clip(u.ref, 120) } : {}),
       });
-      if (error) throw error;
+      if (error && error.code !== "23505") throw error; // 23505: a ref already recorded
     } catch (e) {
       console.error("[usage] record failed:", e instanceof Error ? e.message : e);
     }

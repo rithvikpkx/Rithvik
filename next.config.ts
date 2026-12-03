@@ -40,6 +40,8 @@ function contentSecurityPolicy(): string {
       // Supabase auth/PostgREST from the browser client (wss for realtime).
       ...(supabase ? [supabase, supabaseWs!] : ["https://*.supabase.co", "wss://*.supabase.co"]),
       ...(isDev ? ["ws:", "http://localhost:*"] : []),
+      // ElevenLabs voice mode (VOICE_PROVIDER=elevenlabs): its API and LiveKit signaling (wss://livekit.rtc.elevenlabs.io)
+      "https://*.elevenlabs.io", "wss://*.elevenlabs.io",
       ...(isProdDeploy ? [] : ["https://vercel.live", "wss://ws-us3.pusher.com"]),
     ],
     // Spoken replies play from a blob: URL built from /api/speak's mp3; the admin music page previews songs from Storage.
