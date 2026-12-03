@@ -185,7 +185,10 @@ export async function knownVisitor(visitorId: string | null): Promise<string> {
     if (!v) return "";
     const bits = [v.name && `name ${v.name}`, v.company_given && `company ${v.company_given}`, v.role && `role ${v.role}`, v.visitor_kind && `they said they are a ${v.visitor_kind}`,
       v.email && "has shared an email", v.job_posting && "has shared a job posting"].filter(Boolean);
-    const told = bits.length ? `Known visitor (from what they told you before; visit ${v.visits ?? 1}): ${bits.join(", ")}. Greet them by name when it fits, don't ask again for what you already know.` : "";
+    // without a name this browser may be someone else's (a shared computer), so the details stay unspoken until they bring them up
+    const care = v.name ? "Greet them by name when it fits, don't ask again for what you already know."
+      : "They gave no name, so this may be someone else on a shared computer: never bring these details up yourself; use them only if they raise the subject.";
+    const told = bits.length ? `Known visitor (from what they told you before; visit ${v.visits ?? 1}): ${bits.join(", ")}. ${care}` : "";
     const past = memoryLine(memory, v.name as string | null);
     return [told, past && `Known visitor: ${past}`].filter(Boolean).join("\n");
   } catch {
