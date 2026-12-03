@@ -6,6 +6,7 @@ import { PLAY } from "@/lib/play/games";
 import { useSite } from "../SiteProvider";
 import { Icon as Ic } from "../Glyph";
 import "../play/play.css";
+import Boundary from "./Boundary";
 
 // Each toy is its own chunk, so Web Audio and canvas code only load when its tab first opens.
 const Records = dynamic(() => import("../play/Records"), { ssr: false });
@@ -19,6 +20,7 @@ const GAME_VIEWS = {
 } as const;
 
 const indexOf = (id?: string) => Math.max(0, PLAY.findIndex((p) => p.id === id));
+const toyFailed = <p className="play-pane" role="alert">This toy hit an error. The other tabs still work.</p>;
 
 /** The Play window: a draggable, non-modal window with one tab per toy. Only the open tab is mounted (the Artboard stays once visited so a drawing survives a tab switch). */
 export default function PlayWindow({ initialId }: { initialId?: string }) {
@@ -113,10 +115,13 @@ export default function PlayWindow({ initialId }: { initialId?: string }) {
         <span className="win-actions"><button type="button" className="ui-ic" aria-label="Close" onClick={close}><Ic name="x" /></button></span>
       </header>
       <div className="play-body" id="play-panel" role="tabpanel" aria-labelledby={`play-tab-${active}`}>
-        {active === "records" && <div className="play-pane" data-pane="records"><Records /></div>}
-        {artSeen && <Artboard hidden={active !== "artboard"} />}
-        {active === "darkroom" && <div className="play-pane" data-pane="darkroom"><Darkroom /></div>}
-        {View && <div className="play-pane" data-pane="game"><div className="gf-body"><View /></div></div>}
+        {/* each toy in its own boundary: one that throws shows a note in its tab, the window and other tabs keep working */}
+        {artSeen && <Boundary name="artboard" fallback={active === "artboard" && toyFailed}><Artboard hidden={active !== "artboard"} /></Boundary>}
+        <Boundary key={active} name={`play:${active}`} fallback={toyFailed}>
+          {active === "records" && <div className="play-pane" data-pane="records"><Records /></div>}
+          {active === "darkroom" && <div className="play-pane" data-pane="darkroom"><Darkroom /></div>}
+          {View && <div className="play-pane" data-pane="game"><div className="gf-body"><View /></div></div>}
+        </Boundary>
       </div>
     </section>
   );
