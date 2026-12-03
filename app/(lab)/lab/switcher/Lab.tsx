@@ -24,7 +24,7 @@ export default function Lab({ extra }: { extra: number }) {
       <DesignProvider initial="lab-0" palettes={palettes}>
         <main className="lab-page">
           <h1>Look picker</h1>
-          <p>The picker is the pill at the bottom-left: tap it, then swipe (or wheel, or Up/Down) through the pills one look at a time, or skim the strip of stripes below them to jump to any look. {extra} fake palettes plus the real designs; add <code>?extra=30</code> to the URL to see the stripes shrink to fit.</p>
+          <p>The picker is the pill at the bottom-left: hover or tap it, then skim the stripes and let go on a look. {extra} fake palettes plus the real designs; add <code>?extra=30</code> to the URL to see the stripes shrink to fit.</p>
         </main>
         <Switcher />
       </DesignProvider>
