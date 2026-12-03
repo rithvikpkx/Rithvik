@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, type RefObject } from "react";
 import { kick, setUniform } from "@/lib/shader/runtime";
-import { PHOTO, VIEW } from "@/components/site/tether/sim";
+import { PHOTO, VIEW } from "@/components/site/tether/geometry";
 
 /** The photo fills this share of the prism's incircle, leaving an even rim of glass all round. */
 const FILL = 0.85;

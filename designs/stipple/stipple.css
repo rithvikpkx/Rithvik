@@ -90,11 +90,6 @@
 
 /* links rest stippled and print solid on hover */
 
-:root[data-design="stipple"] .st .pt-beam { stroke-dasharray: 0 5; stroke-linecap: round; stroke-width: 2.2; }
-:root[data-design="stipple"] .st .pt-node { box-shadow: 3px 3px 0 var(--st-ink); }
-:root[data-design="stipple"] .st .pt-email { background: var(--st-verm); color: var(--st-ink); }
-:root[data-design="stipple"] .st .pt-node::after { background: var(--st-ink); color: var(--st-paper); border-radius: 2px; font: 500 10px/1.2 var(--st-mono); letter-spacing: .08em; text-transform: uppercase; }
-
 :root[data-design="stipple"] .st-toc { text-align: left; }
 :root[data-design="stipple"] .st-toc a { display: flex; align-items: baseline; padding: 6px 0; text-decoration: none; font-size: 21px; letter-spacing: .05em; text-transform: uppercase; }
 :root[data-design="stipple"] .st-rn { font-size: 18px; color: var(--st-verm-ink); min-width: 1.8em; text-align: right; }
