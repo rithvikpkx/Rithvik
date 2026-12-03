@@ -1,12 +1,15 @@
 import { useSyncExternalStore } from "react";
 import type { Content } from "@/lib/content/types";
 import { TOUR_CONTROLS, TOUR_STARTED, buildTour, type TourAction, type TourKind, type TourStep } from "@/lib/agent/tour";
+import { demoLook } from "@/lib/agent/tour-features";
+import { tourDemos, type DemoHost, type TourDemos } from "./tourDemos";
 import { seqIndex, type SeqState } from "@/lib/agent/sequencer";
 import { narrate, type NarrateControl, type Narration } from "./narrate";
 import { calm, hideCursor, performAsync } from "./cursor";
 import { liveActive, onLive, think } from "./live";
 import { escElsewhere } from "./keys";
 import { panelCoversPage } from "./highlight";
+import { panelInTheWay, reveal } from "./visible";
 import { speechRate } from "./speech";
 import { tick } from "./sfx";
 
@@ -17,15 +20,17 @@ import { tick } from "./sfx";
  *  it stops when voice mode does. One tour at a time. `acting` marks RAG's own page actions so the co-pilot ignores
  *  them. */
 
-/** What a tour needs from the page. */
-export type TourHost = {
+/** What a tour needs from the page (the full tour's demos also run toys and switch looks: DemoHost). */
+export type TourHost = DemoHost & {
   content: Content;
   openCase: (slug: string) => void;
   openResume: () => void;
-  /** Closes the case sheet or the resume window. */
-  closeLayer: (kind: "case" | "resume") => void;
+  /** Closes the case sheet, the resume window or the Play window. */
+  closeLayer: (kind: "case" | "resume" | "play") => void;
   /** Gets the agent panel out of the way where it covers the page (phones). */
   hidePanel: () => void;
+  /** Floats the open chat to the side, so the stops show beside it rather than behind it (desktop). */
+  asidePanel?: () => void;
 };
 
 /** The HUD's view of the running tour. `voice`: the line is spoken (no caption needed). */
@@ -48,6 +53,8 @@ let cur: Run | null = null;
 const START_GRACE_MS = 2000;
 /** A stop's action gets this long before the co-pilot may react to what it opened. */
 const ACT_MS = 4000;
+/** The chat floating aside re-renders and moves over a few frames before the first stop measures the page (ms). */
+const ASIDE_MS = 250;
 
 const notify = () => subs.forEach((f) => f());
 
@@ -59,20 +66,22 @@ export function useTour(): TourSnap | null {
   return useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => snap, () => null);
 }
 
-/** Scrolls a section into view: at once when calm (performance mode, reduced motion), else smoothly. */
+/** Scrolls a section to the top of the part of the page the visitor can see (./visible): at once when calm
+ *  (performance mode, reduced motion), else smoothly. */
 function scrollTo(id: string) {
-  const behavior = calm() ? "auto" : "smooth";
-  if (id === "top") { window.scrollTo({ top: 0, behavior }); return; }
-  document.getElementById(id)?.scrollIntoView({ behavior, block: "start" });
+  if (id === "top") { window.scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); return; }
+  const el = document.getElementById(id);
+  if (el) void reveal(el, "start");
 }
 
 /** Acts out one stop: the cursor glides to what it opens or scrolls to and clicks it, then it happens. `alive` turns
  *  false once the visitor stopped the tour or skipped past this stop, so a glide still under way opens nothing. */
-async function act(host: TourHost, s: TourStep, alive: () => boolean) {
+async function act(host: TourHost, s: TourStep, alive: () => boolean, demos: TourDemos) {
   tick();
   markActing(ACT_MS);
   const t = s.target ?? "";
-  if (s.action === "section") await performAsync("show_section", { id: t || "top" }, () => scrollTo(t || "top"), undefined, alive);
+  if (s.action === "feature" || s.action === "demo" || s.action === "undo") await demos.act(s, alive);
+  else if (s.action === "section") await performAsync("show_section", { id: t || "top" }, () => scrollTo(t || "top"), undefined, alive);
   else if (s.action === "case") await performAsync("open_project", { slug: t }, () => host.openCase(t), undefined, alive);
   else if (s.action === "resume") await performAsync("open_resume", {}, host.openResume, undefined, alive);
   else host.closeLayer(s.action === "close-case" ? "case" : "resume");
@@ -113,10 +122,17 @@ function listen(): () => void {
  *  `caption`. `reply` is what the voice model hears: TOUR_STARTED, or why it didn't start. */
 export function startTour(kind: TourKind, host: TourHost, o: { focus?: string; caption?: (line: string) => void } = {}): { ok: boolean; reply: string } {
   if (cur) return { ok: false, reply: "A tour is already running. Use tour_control to pause, skip or stop it." };
-  const steps = buildTour(host.content, kind, o.focus);
+  const voice = liveActive(), lk = host.looks?.();
+  const look = lk ? demoLook(lk.current, lk.offered) : null; // chosen now, so the line can name it
+  // copies: a demo that can't run swaps its own step's line for the alt (./tourDemos)
+  const steps = buildTour(host.content, kind, o.focus, { look: look?.name, voice }).map((s) => ({ ...s }));
   if (!steps.length) return { ok: false, reply: "There's nothing to tour right now." };
-  const voice = liveActive(), n = steps.length, at = Date.now();
-  if (panelCoversPage()) host.hidePanel(); // on a phone the open chat would hide every stop
+  const demos = tourDemos(host, look), n = steps.length, at = Date.now();
+  // on a phone the open chat would hide every stop; on a laptop the docked panel would hide most of each one, so it
+  // floats to the side, and the first stop waits a moment for it to get there
+  let ready = Promise.resolve();
+  if (panelCoversPage()) host.hidePanel();
+  else if (host.asidePanel && panelInTheWay()) { host.asidePanel(); ready = new Promise<void>((r) => setTimeout(r, ASIDE_MS)); }
   const offKeys = listen();
   // talking over the cursor's glide pauses too (narrate itself catches talking over a line)
   const offLive = voice ? onLive((e) => { if (e.t === "in" && e.text.trim() && Date.now() - at > START_GRACE_MS) send("pause"); }) : () => {};
@@ -129,6 +145,7 @@ export function startTour(kind: TourKind, host: TourHost, o: { focus?: string; c
     const i = seqIndex(s);
     if (s.k === "done" || i === null) {
       off();
+      demos.undoAll(); // the visitor gets their own look back, and no window they didn't open
       if (cur === run) cur = null;
       snap = null;
       hideCursor();
@@ -142,7 +159,7 @@ export function startTour(kind: TourKind, host: TourHost, o: { focus?: string; c
     notify();
   };
   cur = run;
-  run.nar = narrate({ steps, voice, rate: speechRate(), act: (s, i) => act(host, s, () => cur === run && seqIndex(run.nar.state()) === i), caption: voice ? undefined : o.caption, onState });
+  run.nar = narrate({ steps, voice, rate: speechRate(), act: (s, i) => ready.then(() => act(host, s, () => cur === run && seqIndex(run.nar.state()) === i, demos)), caption: voice ? undefined : o.caption, onState });
   return { ok: true, reply: TOUR_STARTED };
 }
 

@@ -37,9 +37,11 @@ export const DWELL_MS = 12_000;      // a landmark at the viewport centre this l
 export const ACTIVE_MS = 30_000;     // ...if the visitor scrolled or moved within this long (an idle tab isn't reading)
 export const SELECTION_MIN = 20;     // characters of highlighted page text
 export const SELECTION_HOLD_MS = 2500;
-/** Phases that block a remark: the visitor talking, RAG talking or working, a parked session (an append would wake it
- *  at the active rate), and anything but a live one. */
-const BUSY = new Set(["listening", "speaking", "thinking", "resting", "connecting", "switching", "off", "error"]);
+/** Phases that block a remark: the visitor talking, RAG talking or working, and anything but a live one. A resting
+ *  (parked) session is allowed: standby starts 15 s after the last words, so a quiet visitor reading or highlighting
+ *  is nearly always resting, and blocking it meant remarks almost never came. The page shows the offer too (hintFor),
+ *  in case the append doesn't wake the voice. */
+const BUSY = new Set(["listening", "speaking", "thinking", "connecting", "switching", "off", "error"]);
 
 /** The subject a signal is about: a project is one subject whether it was read or opened, so it gets one remark. */
 export function subjectOf(s: CopilotSignal): string {
@@ -65,17 +67,27 @@ export function remarkFor(c: Content, s: CopilotSignal): string | null {
 }
 
 /** The remark `signal` earns at `now`, or null. Allowed only when the co-pilot is on; fewer than MAX_REMARKS so far;
- *  past WARMUP_MS; GAP_MS since the last; SPEECH_QUIET_MS since the visitor spoke; nobody talking, RAG not thinking
- *  and the session not resting; no tour running and ACTING_GRACE_MS past acting; this subject not remarked on yet; and
+ *  past WARMUP_MS (a highlight excepted); GAP_MS since the last; SPEECH_QUIET_MS since the visitor spoke; nobody
+ *  talking and RAG not thinking (a resting session is fine); no tour running and ACTING_GRACE_MS past acting; this subject not remarked on yet; and
  *  the signal names something real. */
 export function nextRemark(st: CopilotState, signal: CopilotSignal, now: number, c: Content): { text: string; subject: string } | null {
   if (!st.on || st.count >= MAX_REMARKS || st.tour || BUSY.has(st.phase)) return null;
-  if (now - st.startedAt < WARMUP_MS || now - st.lastAt < GAP_MS || now - st.lastSpeechAt < SPEECH_QUIET_MS) return null;
+  // the warm-up keeps a long read from triggering an offer in the first seconds; a highlight is a deliberate act, so
+  // it needs none
+  if ((signal.t !== "selection" && now - st.startedAt < WARMUP_MS) || now - st.lastAt < GAP_MS || now - st.lastSpeechAt < SPEECH_QUIET_MS) return null;
   if (now < st.actingUntil + ACTING_GRACE_MS) return null;
   const subject = subjectOf(signal);
   if (st.done.includes(subject)) return null;
   const text = remarkFor(c, signal);
   return text ? { text, subject } : null;
+}
+
+/** The offer as a short line on the page, shown while the session rests (an append may not wake the voice, but the
+ *  visitor's reply will): what to say to take it up. */
+export function hintFor(s: CopilotSignal): string {
+  if (s.t === "selection") return "Want that explained? Just say “explain this”.";
+  if (s.t === "resume") return "Ask me about any line on the resume.";
+  return "Want a walkthrough? Just ask.";
 }
 
 /** The selection as data for the session: whitespace collapsed, capped at 500 characters, quoted so it can't pass for

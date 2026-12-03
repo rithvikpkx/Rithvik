@@ -11,6 +11,7 @@ import { historyMessages, loadHistory, pushHistory, saveHistory, stepHistory } f
 import { IGNORE_SELECTOR } from "@/lib/agent/ask";
 import { isTyping } from "./keys";
 import { panelCoversPage } from "./highlight";
+import { lookPoint, reveal } from "./visible";
 import { resolveTarget } from "@/lib/agent/targets";
 import { parseArtifact } from "@/lib/agent/artifacts";
 import { parseDiagram } from "@/lib/agent/diagram";
@@ -19,6 +20,8 @@ import { meterNow } from "@/lib/agent/session-meter";
 import { sketchOnBoard } from "./whiteboard";
 import { parseWalk, type CodeWalk } from "@/lib/agent/code";
 import { startCodeWalk } from "./codeWalk";
+import { parseResumeWalk, RESUME_SHOWN } from "@/lib/agent/resume-walk";
+import { startResumeWalk } from "./resumeWalk";
 import { collectContext } from "@/lib/agent/context";
 import { citedNumbers } from "@/lib/agent/highlight";
 import { capOffers, MAX_OFFERS } from "@/lib/agent/offers";
@@ -37,7 +40,7 @@ import type { Design, Item, NewItem, Turn } from "./types";
 import { markActing, startTour, tourControl } from "./tour";
 import { setCopilot } from "./copilot";
 import { isTourKind, type TourKind } from "@/lib/agent/tour";
-import { isTourChip } from "@/lib/agent/starters";
+import { tourChip } from "@/lib/agent/starters";
 
 /** What the agent needs from the surrounding site. */
 export type Host = {
@@ -218,12 +221,12 @@ export function useAgent(host: Host) {
     if (r instanceof Promise) void r.then((ok) => { if (!ok) mark(false); });
   }, [patch]);
 
-  /** Scrolls the page to the first id that exists. On a phone the open panel covers the page, so it closes first. */
+  /** Scrolls the page to the first id that exists, its top at the top of what the visitor can see (beside or above the
+   *  chat, never behind it). On a phone the open panel covers the page, so it closes first. */
   const scroll = useCallback((ids: string[]) => {
     const el = ids.map((id) => document.getElementById(id)).find(Boolean);
     if (el && panelCoversPage()) host.close();
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    if (el) void reveal(el, "start");
   }, [host]);
 
   /** A scroll target's display name for its button. */
@@ -274,8 +277,16 @@ export function useAgent(host: Host) {
   /** Starts a tour on the page; typed chat captions each stop in the log. `ok` false: it didn't start, `reply` says why. */
   const beginTour = useCallback((kind: TourKind, focus?: string) => startTour(kind, {
     content: hostRef.current.content, openCase: (s) => hostRef.current.openCase(s), openResume: () => hostRef.current.openResume(),
-    closeLayer: (k) => { hostRef.current.arrange?.({ window: k === "case" ? "project" : "resume", action: "close" }); },
+    closeLayer: (k) => { hostRef.current.arrange?.({ window: k === "case" ? "project" : k, action: "close" }); },
     hidePanel: () => hostRef.current.close(),
+    asidePanel: () => { hostRef.current.arrange?.({ window: "chat", spot: "right", size: "small" }); },
+    openPlay: (id) => hostRef.current.openPlay(id), setLite: (on) => hostRef.current.setLite(on),
+    looks: () => {
+      const d = hostRef.current.design;
+      if (!d) return null; // a lab harness without the switcher
+      return { current: d.current, set: (id) => d.setDesign(id, undefined, { silent: true }), // the tour's line names it; no toast
+        offered: d.entries.flatMap((x) => (x.kind === "design" ? [{ id: x.id, name: x.meta.name }] : [])) };
+    },
   }, { focus, caption: (text) => add({ kind: "answer", text, streaming: false }) }), [add]);
   /** A tour the visitor asked for directly (/tour, the starter chip): it starts at once, logged as a row. */
   const tourNow = useCallback((kind: TourKind) => {
@@ -285,8 +296,8 @@ export function useAgent(host: Host) {
 
   /** Handles a model tool call the server already validated; the client re-checks names against content.
    *  Typed chat: side effects only become buttons, so nothing happens until the visitor clicks. Voice mode (`now`):
-   *  the visitor asked out loud, so they happen at once with a tool row, except a meeting request and recruiter mode
-   *  (it leaves the page), which still wait for a click. `e.payload` is the server-built structure of a tool that has
+   *  the visitor asked out loud, so they happen at once with a tool row (recruiter mode too: RAG asked first and the
+   *  visitor said yes), except a meeting request, which still waits for a click. `e.payload` is the server-built structure of a tool that has
    *  one (ValidCall.payload; rebuild it with the feature's parser). A case may return the result text for the voice
    *  model (or a promise of it), e.g. a toy's own state line; liveTool then sends that instead of the server's reply. */
   const runTool = useCallback((e: ToolEvent, now = false): void | string | Promise<string> => {
@@ -311,6 +322,14 @@ export function useAgent(host: Host) {
         if (!walk || !open) return "Rejected: the code window could not open here. Explain the code in words instead.";
         act(`code:${walk.repo}/${walk.path}`, `Walk through ${walk.path}`, () => startCodeWalk(walk, open));
         return;
+      }
+      case "show_resume": {
+        const walk = parseResumeWalk(e.payload); // rebuilt and re-checked: the page trusts no frame
+        const no = "Rejected: the resume can't be highlighted on this page. Describe those parts of the resume in words instead.";
+        if (!walk) return no;
+        // the server already replied "Shown": the page answers instead, once it knows a resume window came up (recruiter
+        // mode shows the resume inline and has none), or RAG would introduce a walk nobody sees
+        return new Promise<string>((done) => act("resume-walk", "Walk through the resume", () => { void startResumeWalk(walk, host.openResume).then((ok) => done(ok ? RESUME_SHOWN : no)); }));
       }
       case "remember_visitor": // saved on the server; the row keeps it visible that the agent noted it
         add({ kind: "tool", name: "Noted", args: Object.keys(a).join(", "), result: e.result ?? "Noted for Rithvik" });
@@ -340,7 +359,8 @@ export function useAgent(host: Host) {
       case "switch_design": {
         const d = host.design;
         const entry = d?.entries.find((x) => x.id === a.id);
-        if (!d || !entry) return;
+        // no design engine on this page (recruiter mode) or a look it doesn't list: never let the server's "done" stand
+        if (!d || !entry) return now ? "Rejected: the look can't be changed on this page." : undefined;
         const name = entry.kind === "design" ? entry.meta.name : entry.name;
         // acting at once, the agent may not flash the page: one look change per 3 s, three per 10 s
         if ((now || cursor) && !lookAllowed()) { if (now) return LOOK_WAIT; host.toast("The look just changed. Ask again in a moment."); return; }
@@ -370,15 +390,25 @@ export function useAgent(host: Host) {
         return;
       }
       case "open_resume": act("resume", "Open resume", host.openResume); return;
-      case "open_recruiter_mode":
-        // always a button, in voice and cursor mode too: leaving the page is the visitor's call, never the model's
-        if (location.pathname !== "/recruiter") offer("recruiter", "Open recruiter mode", () => {
-          // mid-conversation by voice: let it finish the sentence, and have the next page resume the session
+      case "open_recruiter_mode": {
+        // already there: say so, or the voice would announce a switch that never comes
+        if (location.pathname === "/recruiter") return now ? "Rejected: the visitor is already in recruiter mode." : undefined;
+        /** Leaves for recruiter mode; mid-conversation by voice it lets RAG finish the sentence and the next page resumes. */
+        const go = () => {
           if (!liveActive()) { toRecruiter(); return; }
           try { sessionStorage.setItem(RESUME_KEY, "1"); } catch { /* voice won't resume */ }
-          void liveQuiet().then(toRecruiter);
-        });
+          void liveQuiet().then(() => {
+            // the visitor ended voice mode while RAG finished its sentence: the next page must not start it again
+            if (!liveActive()) try { sessionStorage.removeItem(RESUME_KEY); } catch { /* nothing stored */ }
+            toRecruiter();
+          });
+        };
+        // by voice RAG asked out loud and the visitor said yes, so it switches over (no button, a tool row like the
+        // other voice actions); typed chat and cursor mode keep the button, since leaving the page there is a click
+        if (now && liveActive()) { add({ kind: "tool", name: tool.name, args: tool.args, result: "Switching to recruiter mode" }); go(); }
+        else offer("recruiter", "Open recruiter mode", go);
         return;
+      }
       case "operate": { // a toy, the open project or performance mode, through the toy bus (components/site/play/bus.ts)
         const label = operateLabel(a);
         if (!label) return now ? "Rejected: the page can't do that." : undefined; // never let the server's "done" stand
@@ -582,7 +612,7 @@ export function useAgent(host: Host) {
     const at = Date.now();
     const sel = selection.current;
     const quote = sel.text && Date.now() - sel.at < SELECTION_TTL ? sel.text : undefined;
-    const context = collectContext({ design: host.design?.current, caseSlug: host.caseSlug ?? undefined, selection: quote });
+    const context = collectContext({ design: host.design?.current, caseSlug: host.caseSlug ?? undefined, selection: quote }, lookPoint());
     selection.current = { text: "", at: 0 }; // a quote applies to one question
     let sources: Source[] = [];
     let answer = "";
@@ -730,7 +760,7 @@ export function useAgent(host: Host) {
   const submit = useCallback((raw: string): boolean => {
     const q = raw.trim();
     if (!q) return false;
-    const isSlash = q.startsWith("/");
+    const isSlash = q.startsWith("/"), chip = tourChip(q);
     if (!isSlash && cooldown && cooldown.until > Date.now()) {
       add({ kind: "note", tone: "warn", text: "Rate limited. Slash commands still work; questions resume when the timer clears." });
       return false;
@@ -751,7 +781,7 @@ export function useAgent(host: Host) {
         forget: () => void forgetMe(), tour: tourNow,
       });
     }
-    else if (isTourChip(q)) tourNow("quick"); // the "60-second tour" chip: the visitor's own click starts it
+    else if (chip) tourNow(chip); // a tour chip: the visitor's own click starts it
     // Starter chips answer instantly from content, with no /api/chat call.
     else if (!answerStarter(q, host.content, add, (a) => setTurns((p) => [...p, { q, a, suggestions: [], at: Date.now() }]))) void converse(q);
     return true;
@@ -807,6 +837,8 @@ export function useAgent(host: Host) {
   }, [add, patch, liveCommit]);
   /** Ends voice mode's open rows and logs what is left (voice mode stopped). Safe to call more than once. */
   const liveTurnEnd = useCallback(() => liveApply(flushTurns(live.current)), [liveApply]);
+  /** Voice mode ended by itself: a lasting row says why and how to pick it back up. */
+  const liveEnded = useCallback((message: string) => add({ kind: "note", tone: "warn", text: message }), [add]);
   /** Appends one live transcript delta to its speaker's row. */
   const liveText = useCallback((who: Who, delta: string) => liveApply(feedDelta(live.current, who, delta, Date.now())), [liveApply]);
 
@@ -839,7 +871,7 @@ export function useAgent(host: Host) {
 
   /** What the visitor is looking at (design, open case sheet, section in view), without a selection: voice mode's start
    *  context and its page feed. */
-  const pageContext = useCallback(() => collectContext({ design: host.design?.current, caseSlug: host.caseSlug ?? undefined }), [host]);
+  const pageContext = useCallback(() => collectContext({ design: host.design?.current, caseSlug: host.caseSlug ?? undefined }, lookPoint()), [host]);
 
-  return { refreshUsage, forgetMe, liveText, liveTurnEnd, liveTool, pageContext, items, turns, usage, canExport: items.some((i) => i.kind === "user"), copyChat, downloadChat, canShare: !!sessionId && turns.length > 0, share, history, busySince, cooldown, submit, interrupt, press, recall, resetRecall, undo, clear, copy };
+  return { refreshUsage, forgetMe, liveText, liveTurnEnd, liveEnded, liveTool, pageContext, items, turns, usage, canExport: items.some((i) => i.kind === "user"), copyChat, downloadChat, canShare: !!sessionId && turns.length > 0, share, history, busySince, cooldown, submit, interrupt, press, recall, resetRecall, undo, clear, copy };
 }

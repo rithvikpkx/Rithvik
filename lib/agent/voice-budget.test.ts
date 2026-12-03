@@ -5,7 +5,7 @@ import { BURST_CAP, CAPS, SESSION_WINDOW_S, budgetChecks, budgetClass, isLiveId,
 test("budgetClass: every listed tool maps to its class; free tools to null; anything else is a side effect", () => {
   const want: Record<string, BudgetClass | null> = {
     render_artifact: "art", read_code: "code", show_code: "code", draw_diagram: "draw", show_xray: "draw",
-    check_availability: "cal", suggest_times: "cal", remember_visitor: "note", start_tour: "tour",
+    check_availability: "cal", suggest_times: "cal", remember_visitor: "note", start_tour: "tour", show_resume: "resume",
     operate: "fx", open_project: "fx", switch_design: "fx", arrange_window: "fx", some_new_tool: "fx",
     local_time: null, tour_control: null, set_copilot: null, forget_me: null,
   };
@@ -13,7 +13,7 @@ test("budgetClass: every listed tool maps to its class; free tools to null; anyt
 });
 
 test("CAPS: the package's per-conversation table", () => {
-  assert.deepEqual(Object.fromEntries(Object.entries(CAPS).map(([k, v]) => [k, v.perSession])), { art: 4, code: 6, draw: 3, cal: 6, note: 6, tour: 3, fx: 40 });
+  assert.deepEqual(Object.fromEntries(Object.entries(CAPS).map(([k, v]) => [k, v.perSession])), { art: 4, code: 6, draw: 3, cal: 6, note: 6, tour: 3, resume: 6, fx: 40 });
   assert.equal(CAPS.code.perIpHour, 20);
   assert.equal(CAPS.draw.perIpHour, 6);
   assert.equal(CAPS.draw.perHourSite, 60);

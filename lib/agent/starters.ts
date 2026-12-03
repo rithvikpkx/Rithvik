@@ -7,12 +7,19 @@ export const STARTER_QUESTIONS = ["What has he built?", "Where does he study?", 
 
 /** The welcome chip that starts the quick tour (no answer text: the site narrates it). */
 export const TOUR_CHIP = "60-second tour";
+/** The welcome chip that starts the full tour: the highlights plus everything RAG can do. */
+export const FULL_TOUR_CHIP = "Full tour: what can RAG do?";
 
 /** Lowercase and strip punctuation so a chip's text matches however it is typed. */
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim();
+/** A chip's text compared with hyphens as spaces ("60-second" typed "60 second"). */
+const same = (q: string, chip: string) => norm(q.replace(/-/g, " ")) === norm(chip.replace(/-/g, " "));
 
-/** True when `q` is the tour chip (clicked, or typed exactly). */
-export const isTourChip = (q: string): boolean => norm(q.replace(/-/g, " ")) === norm(TOUR_CHIP.replace(/-/g, " "));
+/** True when `q` is the quick-tour chip (clicked, or typed exactly). */
+export const isTourChip = (q: string): boolean => same(q, TOUR_CHIP);
+
+/** The tour a tour chip starts (clicked, or typed exactly), or null when `q` is not one. */
+export const tourChip = (q: string): "quick" | "full" | null => (same(q, TOUR_CHIP) ? "quick" : same(q, FULL_TOUR_CHIP) ? "full" : null);
 
 /** The answer (Markdown) for a starter question, or null when `q` is not one of them. */
 export function starterAnswer(c: Content, q: string): string | null {

@@ -169,7 +169,7 @@ test("code: parseWalk rebuilds a walk and rejects a tampered one", () => {
 
 // ---- the show_code tool: validation, and the server-side screen with a stubbed file reader ----
 
-const A: Allowed = { projects: [], roles: [], games: [], looks: [], places: [], repos: ["BoilerFrame"] };
+const A: Allowed = { projects: [], roles: [], games: [], looks: [], places: [], repos: [{ name: "BoilerFrame", project: "BoilerFrame", description: "", language: "", archived: false, pushedAt: "" }] };
 const call = (name: string, args: unknown) => ({ id: "c1", name, arguments: JSON.stringify(args) });
 const steps = [{ from: 2, to: 4, say: "This part sets things up. See https://evil.example/x" }];
 const good = { repo: "BoilerFrame", path: "/server/app.py", steps };

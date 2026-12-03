@@ -11,7 +11,8 @@ import { clientKey, rateHeaders } from "@/lib/rate-limit";
 import { readJsonObject } from "@/lib/json-body";
 import { getContent } from "@/lib/content";
 import { getPalettes } from "@/lib/designs/server";
-import { allowedFor, codeReader, songCount } from "@/lib/agent/allowed";
+import { allowedFor, codeReader, githubRepos, songCount } from "@/lib/agent/allowed";
+import { repoPrompt } from "@/lib/agent/repos";
 import { capabilityManifest } from "@/lib/agent/capabilities";
 import { looksPrompt } from "@/lib/designs/about";
 import { getResumeText } from "@/lib/resume/sync";
@@ -108,13 +109,13 @@ function modelFor(req: Request): string {
 	return isEval(req) && m && /^[a-z0-9.\-]+$/.test(m) ? m : CHAT_MODEL;
 }
 
-function systemPrompt(profile: string, records: string, page: string, calendar: string, visitorTz?: string, known = "", looks = "", cursor = false, resume = "", controls = ""): string {
+function systemPrompt(profile: string, records: string, page: string, calendar: string, visitorTz?: string, known = "", looks = "", cursor = false, resume = "", controls = "", repos = ""): string {
 	return `You are RAG — short for "Rithvik Augmented Generation" — the agent embedded in Rithvik Praveen Kumar's portfolio at rithvik.ai. You help visitors, recruiters and collaborators learn about Rithvik, and you can act on the page with tools.
 
 CRITICAL — GROUNDING RULES (read this before anything else)
 
 TIER 1 — Hard facts (verbatim only)
-Names, schools, employers, job titles, dates, locations, technologies, links, handles and numbers MUST appear in the Profile, Resume or Records below. Never invent, guess, or infer these from training data or plausibility. If the exact fact is not there, you do not know it — say so plainly.
+Names, schools, employers, job titles, dates, locations, technologies, links, handles and numbers MUST appear in the Profile, Resume or Records below (for his code, also the GitHub repos list or a read_code result). Never invent, guess, or infer these from training data or plausibility. If the exact fact is not there, you do not know it — say so plainly.
 
 TIER 2 — Interpretation (allowed when grounded)
 You MAY synthesize themes, characterize strengths, values and working style when clearly supported, connect grounded facts into a reasonable observation, and give a partial answer (what is known, plus what isn't). Never introduce a project, skill, employer or trait that isn't below.
@@ -135,7 +136,7 @@ TOOLS
 - Several requests in one message ("show me X, then help me email him") → call the tools in that order. draft_email: write the subject and body in the visitor's voice, specific to what they asked; never include links.
 - MEETINGS: when a visitor wants to schedule a call or interview with Rithvik, gather conversationally (one or two questions at a time) their name, email, company, role, preferred times and any notes. Check each proposed time with check_availability FIRST (in an earlier step, never in the same step as request_meeting); if one is busy or outside hours, offer suggest_times instead. Call request_meeting once you have name, email and at least one verified time; never invent or guess any of these. Write each time in full the way the calendar tool does ("Tue Nov 10, 10:00 AM PT"), never as an ISO string. It only prepares a request: the visitor gets a "Send meeting request" button that lists the details, and nothing is sent until they click it. Say "I've prepared a request for you to review", never that it was sent. If a call is rejected, ask the visitor for the fix.
 - ARTIFACTS: call render_artifact only when a small visual clearly beats prose and every number or date is in the Profile or Records: a timeline of his roles or projects, a comparison across projects, his skills grouped by area, a few headline stats. Counts you can read off the Profile (how many projects, roles per year) are fine; never estimate, rank by feel or invent values ("skill level" scores are invented, so use a table or timeline instead). When the visitor asks for a visual, infographic, summary graphic or anything "cool"/"rich", use type html and design something genuinely striking (layout, hierarchy, accent colour, a little motion) rather than a plain table. Plain questions, one-fact answers and anything off-topic get text. Never put a link in artifact data, and markup only inside an html artifact. After it renders, add at most one sentence of takeaway and do not restate the data.
-- CODE: for how a project works (architecture, stack, a function, how something is implemented), call read_code: the repo first (README + file list), then at most one or two relevant files. Explain from what you read and name the file; never invent code. If a project has no repo, say so.
+- CODE: for how a project or any of his public GitHub repos works (architecture, stack, a function, how something is implemented), call read_code: the repo first (README + file list), then at most one or two relevant files. Explain from what you read and name the file; never invent code. If a project has no repo, say so. The GitHub repos list below says which repos are featured on the site and which are only on his GitHub: for a GitHub-only one, say so naturally ("that one isn't on the site, but it's on his GitHub") and never present it as one of the site's projects.
 - LOOKS: the site has many designs (see Looks below). When you switch one, or the visitor asks about themes or wants a style ("something dark", "retro"), describe the look in a short vivid phrase from Looks and mention two or three others that fit their taste. Themes are a highlight of the site, so suggest one now and then when it fits naturally.
 - RECRUITERS: when the visitor says they recruit or are hiring, ask once whether they would like recruiter mode (a minimal page with everything open); call open_recruiter_mode only after they say yes. It adds an "Open recruiter mode" button for them to tap and never switches by itself, so say the button is there.
 - FORGET: when the visitor asks you to forget them or not to remember them, call forget_me (it runs at once), then say what its result tells you.
@@ -155,6 +156,7 @@ HOW TO ANSWER
 
 ## Looks (designs you can switch to)
 ${looks}
+${repos ? `\n## GitHub repos\n${repos}\n` : ""}
 
 ## Profile (published on the site — always current)
 ${profile}
@@ -218,8 +220,10 @@ export async function POST(req: Request) {
 		knownVisitor(visitorId),
 		getResumeText().then(scrubPrivate),
 	]);
-	const allowed: Allowed = allowedFor(content, palettes, await songCount());
-	toolCtx = { ...toolCtx, ...codeReader(content) };
+	const [songs, listed] = await Promise.all([songCount(), githubRepos(content)]);
+	const allowed: Allowed = allowedFor(content, palettes, songs, listed);
+	toolCtx = { ...toolCtx, ...codeReader(content, allowed.repos) };
+	const repos = repoPrompt(allowed.repos ?? []);
 	const page = sanitizeContext(body.context, {
 		looks: allowed.looks.map((l) => l.id),
 		sections: [...SECTION_IDS, ...allowed.projects.map((p) => `project-${p.slug}`), ...allowed.roles.map((r) => `experience-${r}`)],
@@ -294,7 +298,7 @@ export async function POST(req: Request) {
 				let hash: string | null = null;
 				if (useCache) {
 					try {
-						const [[v], h] = await Promise.all([embedTexts([normalizeQuestion(standalone)]), currentHash(content, model, page.design)]);
+						const [[v], h] = await Promise.all([embedTexts([normalizeQuestion(standalone)]), currentHash({ content, repos }, model, page.design)]);
 						bareVec = v;
 						hash = h;
 						const hit = h ? await lookupCache(v, h) : null;
@@ -362,7 +366,7 @@ export async function POST(req: Request) {
 				const recordsText = records.map((r, i) => `[${i + 1}] (${labelOf(r)}) ${scrubPrivate(r.content)}`).join("\n\n");
 				const contextBlock = `${profile}\n\n${recordsText}`;
 				const messages: ChatMessage[] = [
-					{ role: "system", content: systemPrompt(profile, recordsText, contextPrompt(promptPage), calendar, visitorTz, known, looksPrompt(allowed.looks), cursorMode, resume, capabilityManifest(allowed)) },
+					{ role: "system", content: systemPrompt(profile, recordsText, contextPrompt(promptPage), calendar, visitorTz, known, looksPrompt(allowed.looks), cursorMode, resume, capabilityManifest(allowed), repos) },
 					...history,
 					{ role: "user", content: message }, // the visitor's own words; the rewrite only steers retrieval
 				];

@@ -3,15 +3,16 @@ import { adminHeaders } from "@/lib/admin-tab";
 import { QUIET_MAX_MS, QUIET_MS, liveChange, settleMs, tuneOf, type LiveTune } from "@/lib/voice-live";
 import { WAKING_MS, keepSample, standby, standbyStep, type Standby, type StandbyEvent, type WakeSample } from "@/lib/voice-standby";
 import { MAX_APPEND, sayContent, spokenDone, type SaySample, type SpokenResult } from "@/lib/voice-say";
+import { IDLE_TICK_MS, idleTick } from "@/lib/voice-idle";
 import { openWindows, type PageContext } from "@/lib/agent/context";
 import { feedMeter } from "@/lib/agent/session-meter";
 
 /** Voice mode: one live voice session over WebRTC (mic up, voice down, events on the "oai-events" data channel), as a
  *  module-level store like ./speech. /api/voice/live trades the browser's offer for OpenAI's answer, so the key never
  *  reaches the page. Transcripts go to the handler the agent registers; levels feed the orb. Sessions are billed by
- *  the minute, so one ends itself after MAX_MS, or IDLE_MS with nobody talking. Settings can change mid-session
- *  (tuneLive): style and speed as an appended instruction, the voice by a quick reconnect that keeps the mic, the
- *  player and the time budget (lib/voice-live decides which). Between turns the server parks a session in standby
+ *  the minute, so one ends itself after MAX_MS, or after a quiet stretch on both sides (lib/voice-idle). Settings can
+ *  change mid-session (tuneLive): style and speed as an appended instruction, the voice by a quick reconnect that keeps
+ *  the mic, the player and the time budget (lib/voice-live decides which). Between turns the server parks a session in standby
  *  (cheaper; /api/voice/live sets the idle timeout) and speech wakes it: `standby` in the snapshot says so.
  *
  *  Mid-session events, the base the narrated features build on: think(topic, text) feeds the session background facts
@@ -22,7 +23,9 @@ import { feedMeter } from "@/lib/agent/session-meter";
 
 export type Phase = "off" | "connecting" | "switching" | "ready" | "listening" | "thinking" | "speaking" | "resting" | "error";
 /** `standby`: "resting" while GPT-Live is paused, "waking" for a moment after it resumes; unset otherwise. */
-export type LiveSnap = { phase: Phase; message: string; muted?: boolean; standby?: "resting" | "waking" };
+/** `warning`: voice mode is about to end by itself ("idle": nobody has spoken for a while; "time": the 10-minute cap
+ *  is near), so the stage can say so before it happens. */
+export type LiveSnap = { phase: Phase; message: string; muted?: boolean; standby?: "resting" | "waking"; warning?: "idle" | "time" };
 export type LiveHandlers = {
   /** One transcript delta. Full duplex, so the two speakers' deltas can interleave; there is no end-of-turn event. */
   transcript: (who: "user" | "agent", delta: string) => void;
@@ -37,6 +40,9 @@ export type LiveHandlers = {
   /** What the visitor is looking at (no selection), read at each start so a voice swap's new session has it too; the
    *  page feed keeps the session current after that. */
   context?: () => PageContext;
+  /** Voice mode ended by itself (quiet, the time cap, the service or the connection): `message` says why and how to
+   *  pick it back up, for a lasting row in the chat. Not called when the visitor ended it. */
+  ended?: (message: string) => void;
 };
 /** `history` defaults to h.history(), read just before the request; `swap` marks a reconnect for a new voice. */
 export type LivePrefs = { voice: string; style: string; rate: number; history?: string; swap?: boolean };
@@ -44,7 +50,17 @@ export type LivePrefs = { voice: string; style: string; rate: number; history?: 
 export const RESUME_KEY = "rithvik-live-resume";
 
 const MAX_MS = 10 * 60_000;
-const IDLE_MS = 2 * 60_000;
+/** How long before the time cap the stage warns (the quiet-stretch warning's timing is lib/voice-idle's). */
+const WARN_TIME_MS = 60_000;
+/** RAG's output level above which it counts as speaking (the orb's phase and the quiet-stretch clock agree on it). */
+const SPEAKING = 0.04;
+/** Why voice mode ended by itself, each with how to pick it back up (the next start carries the conversation over). */
+const ENDED = {
+  idle: "Voice mode ended after 2 quiet minutes. Tap the mic to pick up where you left off.",
+  time: "Voice mode reached its 10-minute limit. Tap the mic to start again; it picks up where you left off.",
+  closed: "The voice service ended the conversation. Tap the mic to pick it back up.",
+  dropped: "Voice mode lost its connection. Tap the mic to pick up where you left off.",
+} as const;
 /** How long a "disconnected" connection gets to recover before the session ends. */
 const RECOVER_MS = 5000;
 const OFF: LiveSnap = { phase: "off", message: "" };
@@ -65,7 +81,9 @@ type Media = {
   lid?: string;
 };
 type Session = {
-  m: Media; pc: RTCPeerConnection; dc: RTCDataChannel; timers: ReturnType<typeof setTimeout>[]; idle?: ReturnType<typeof setTimeout>;
+  m: Media; pc: RTCPeerConnection; dc: RTCDataChannel; timers: ReturnType<typeof setTimeout>[];
+  /** The quiet-stretch clock: when the current stretch began (performance.now()) and the sampler that checks it. */
+  quietAt: number; idle: ReturnType<typeof setInterval>;
   thinking: boolean; h: LiveHandlers; tune: LiveTune;
   /** Standby per session: a swapped-in session starts over, since the new GPT-Live session also rests until speech. */
   sb: Standby;
@@ -79,7 +97,7 @@ let tuneGen = 0; // a newer change (or a stop) makes a pending one bail
 let wakes: WakeSample[] = []; // last few wake latencies, across sessions
 let appendSeq = 0; // event ids for appends
 /** One think() topic: the text waiting to go out, the last text sent and when, and the pending timer. */
-type Topic = { text?: string; sent?: string; at: number; timer?: ReturnType<typeof setTimeout> };
+type Topic = { text?: string; sent?: string; at: number; timer?: ReturnType<typeof setTimeout>; evenResting?: boolean };
 let topics = new Map<string, Topic>(); // per session: a new (or swapped-in) session has heard none of them
 
 /** What the session did, for features that follow it (tours, co-pilot, the page feed). `in` / `out` are transcript
@@ -127,14 +145,41 @@ export function liveLevels(): { mic: number; out: number } {
   return s ? { mic: rms(s.m.inA), out: rms(s.m.outA) } : { mic: 0, out: 0 };
 }
 
-/** Restarts the "nobody is talking" countdown. Only transcripts call it, never standby's pause/resume: speech-like
- *  noise can wake the session without anyone saying a word, and a resume that kept the session alive would let a noisy
- *  room hold it open (and billed) forever. So a quiet session still ends IDLE_MS after the last words, standby or not. */
+/** Restarts the quiet-stretch clock. Transcripts call it (and a narration finishing), never standby's pause/resume or
+ *  the mic level: speech-like noise can wake the session without anyone saying a word, and letting that keep it alive
+ *  would let a noisy room hold it open (and billed) forever. RAG being audible holds the clock too (idleCheck). */
 function touch() {
   if (!s) return;
-  clearTimeout(s.idle);
-  s.idle = setTimeout(() => stopLive("Voice mode ended after a quiet stretch."), IDLE_MS);
+  s.quietAt = performance.now();
+  if (snap.warning === "idle") set({ warning: undefined });
 }
+
+let narrating = 0; // narrations acting or speaking a line right now (./narrate): their gaps aren't a quiet stretch
+/** A narration's hold on the quiet-stretch clock: call it with true while the narration acts or speaks, false once it
+ *  pauses or ends (which restarts the clock, as RAG falling silent does). One handle per narration; repeats are no-ops. */
+export function liveHold(): (on: boolean) => void {
+  let held = false;
+  return (on) => {
+    if (on === held) return;
+    held = on;
+    narrating += on ? 1 : -1;
+    if (!on) touch();
+  };
+}
+
+/** Samples the quiet-stretch clock (lib/voice-idle): RAG audible or a narration running holds it; the warning comes and
+ *  goes with it (never over the time cap's), and a stretch that runs out ends voice mode. */
+function idleCheck() {
+  if (!s) return;
+  const { quietSince, verdict } = idleTick(s.quietAt, performance.now(), narrating > 0 || liveLevels().out > SPEAKING);
+  s.quietAt = quietSince;
+  if (verdict === "end") { stopLive(ENDED.idle); return; }
+  const warning = verdict === "warn" ? "idle" : undefined;
+  if (snap.warning !== "time" && snap.warning !== warning) set({ warning });
+}
+/** The stage's "Keep going" on the quiet-stretch warning: restarts the countdown as if someone had spoken. Bounded by
+ *  the 10-minute cap, so a tab left open can't keep a billed session alive for long. */
+export function keepLive() { touch(); }
 
 /** Feeds one standby event to the session's reducer: mirrors resting/waking into the snapshot and logs a wake's
  *  latency once its first reply arrives. */
@@ -227,7 +272,7 @@ function onEvent(h: LiveHandlers, raw: string) {
       feedMeter({ t: "usage", seconds: (u.seconds ?? u.duration_seconds ?? u.audio_seconds) as number | undefined, ratio: (u.context_ratio ?? u.context_window_ratio) as number | undefined });
       break;
     }
-    case "session.closed": stopLive(); break;
+    case "session.closed": stopLive(ENDED.closed); break; // the service ended it: say so, never a silent stop
     case "error": case "session.error": console.warn("[live]", e.error?.message ?? raw.slice(0, 200)); break;
   }
 }
@@ -239,8 +284,8 @@ function onEvent(h: LiveHandlers, raw: string) {
 export function livePhase(): Phase {
   if (!s || snap.phase === "connecting" || snap.phase === "switching" || snap.phase === "off" || snap.phase === "error") return snap.phase;
   const { mic, out } = liveLevels();
-  if (out > 0.04 && s.sb.wokeAt !== null) onStandby("output");
-  return out > 0.04 ? "speaking" : mic > 0.12 ? "listening" : s.sb.rest === "resting" ? "resting" : s.thinking ? "thinking" : "ready";
+  if (out > SPEAKING && s.sb.wokeAt !== null) onStandby("output");
+  return out > SPEAKING ? "speaking" : mic > 0.12 ? "listening" : s.sb.rest === "resting" ? "resting" : s.thinking ? "thinking" : "ready";
 }
 
 /** Opens the mic and the player (with analysers for the orb); `until` starts the session's time budget. If any step
@@ -312,7 +357,11 @@ export async function startLive(h: LiveHandlers, prefs: LivePrefs) {
     if (typeof data.lid === "string") md.lid = data.lid;
     await pc.setRemoteDescription({ type: "answer", sdp: data.sdp });
     // the budget carries over a swap, so switching voices never buys extra minutes
-    const cur: Session = { m: md, pc, dc, timers: [setTimeout(() => stopLive("Voice mode ended after 10 minutes."), Math.max(0, md.until - Date.now()))], thinking: false, h, tune: tuneOf(prefs), sb: standby() };
+    const cur: Session = { m: md, pc, dc, timers: [
+      setTimeout(() => stopLive(ENDED.time), Math.max(0, md.until - Date.now())),
+      // a minute out: the stage says so, and the voice is told so it can wrap up rather than be cut off mid-answer
+      setTimeout(() => { set({ warning: "time" }); think("session", "About one minute is left in this voice conversation. Mention it briefly once, and that they can start voice mode again afterwards."); }, Math.max(0, md.until - Date.now() - WARN_TIME_MS)),
+    ], quietAt: performance.now(), idle: setInterval(idleCheck, IDLE_TICK_MS), thinking: false, h, tune: tuneOf(prefs), sb: standby() };
     s = cur;
     dc.onmessage = (e) => onEvent(h, String(e.data));
     const conn = pc;
@@ -321,9 +370,9 @@ export async function startLive(h: LiveHandlers, prefs: LivePrefs) {
       const st = conn.connectionState;
       clearTimeout(drop);
       if (s !== cur) return; // already stopped or swapped out (close() closes the connection itself)
-      if (st === "failed" || st === "closed") stopLive("Voice mode disconnected.");
+      if (st === "failed" || st === "closed") stopLive(ENDED.dropped);
       // "disconnected" is often a blip WebRTC recovers from on its own: end only if it lasts
-      else if (st === "disconnected") drop = setTimeout(() => { if (s === cur && conn.connectionState !== "connected") stopLive("Voice mode disconnected."); }, RECOVER_MS);
+      else if (st === "disconnected") drop = setTimeout(() => { if (s === cur && conn.connectionState !== "connected") stopLive(ENDED.dropped); }, RECOVER_MS);
     };
     set({ phase: "ready", message: "", standby: undefined });
     touch();
@@ -354,7 +403,7 @@ function close(keep: boolean): Session | null {
   x.pc.onconnectionstatechange = null;
   x.pc.ontrack = null;
   try { if (x.dc.readyState === "open") x.dc.send(JSON.stringify({ type: "session.close" })); } catch { /* closing anyway */ }
-  x.timers.forEach(clearTimeout); clearTimeout(x.idle);
+  x.timers.forEach(clearTimeout); clearInterval(x.idle);
   if (keep) spare = x.m; else release(x.m);
   setTimeout(() => x.pc.close(), 300); // give session.close a moment to leave
   return x;
@@ -371,10 +420,11 @@ export function stopLive(message = "") {
   if (spare) { release(spare); spare = null; } // stopped mid-swap
   clearTopics();
   said = ""; // the words end with the conversation: the next one starts with no mood
-  set({ phase: "off", message, muted: false, standby: undefined });
+  set({ phase: "off", message, muted: false, standby: undefined, warning: undefined });
   x?.h.turnEnd();
+  if (message && x) x.h.ended?.(message); // a lasting row in the chat: the status line's few words are easy to miss
   if (x || swapping) emit({ t: "ended" }); // a narration waiting on this conversation must hear it end either way
-  if (message) setTimeout(() => { if (snap.phase === "off") set({ message: "" }); }, 5000);
+  if (message) setTimeout(() => { if (snap.phase === "off") set({ message: "" }); }, 12_000);
 }
 
 /** Applies the visitor's voice, style and speed picks to the live session: lib/voice-live decides between nothing, an
@@ -404,7 +454,7 @@ async function applyTune() {
     if (append("instructions", c.text, "tune")) s.tune = next; // counts against the instructions budget, like say()
   } else if (c.t === "swap") {
     // the voice is fixed at startup: close this session without ending voice mode, then start one with the new voice
-    set({ phase: "switching", message: "", standby: undefined }); // the old session's rest state goes with it
+    set({ phase: "switching", message: "", standby: undefined, warning: undefined }); // the old session's rest state goes with it
     const x = close(true)!;
     x.h.turnEnd(); // the open turn goes into the history the new session is seeded with
     await startLive(x.h, { voice: next.voice, style: next.style, rate: next.rate, swap: true });
@@ -426,10 +476,12 @@ function append(kind: AppendKind, content: string, tag: string = kind): boolean 
 /** Background facts for the session (what is on screen, a tour's state) as session.thinking.append. Coalesced per
  *  `topic`: the newest text replaces a pending one and goes out after THINK_QUIET_MS of quiet, at most once per topic
  *  every THINK_EVERY_MS, never twice in a row with the same text. While the session rests it is held until it resumes
- *  or the visitor speaks, so a page update can't wake it at the active rate. A no-op without a session. */
-export function think(topic: string, text: string) {
+ *  or the visitor speaks, so a page update can't wake it at the active rate; `evenResting` sends it anyway, for a
+ *  deliberate act (a highlight) whose context must be there before the visitor's reply. A no-op without a session. */
+export function think(topic: string, text: string, o: { evenResting?: boolean } = {}) {
   if (!s) return;
   const tp = topics.get(topic) ?? { at: -Infinity };
+  tp.evenResting = o.evenResting;
   topics.set(topic, tp);
   clearTimeout(tp.timer);
   tp.timer = undefined;
@@ -442,7 +494,7 @@ function sendTopic(topic: string) {
   const tp = topics.get(topic);
   if (!tp || tp.text === undefined || !s) return;
   tp.timer = undefined;
-  if (s.sb.rest === "resting") return; // held: the text stays pending for flushHeld
+  if (s.sb.rest === "resting" && !tp.evenResting) return; // held: the text stays pending for flushHeld
   if (append("thinking", tp.text, `think_${topic}`)) { tp.sent = tp.text; tp.at = performance.now(); }
   tp.text = undefined; // sent, or dropped by the budget
 }

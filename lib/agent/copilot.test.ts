@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { fixture } from "../content/fixture.ts";
 import {
   ACTING_GRACE_MS, GAP_MS, MAX_REMARKS, SPEECH_QUIET_MS, WARMUP_MS,
-  nextRemark, remarkFor, selectionNote, subjectOf, type CopilotSignal, type CopilotState,
+  hintFor, nextRemark, remarkFor, selectionNote, subjectOf, type CopilotSignal, type CopilotState,
 } from "./copilot.ts";
 import { LIVE_ONLY, screenCalls, toolDefs, validateToolCall, type Allowed } from "./tools.ts";
 
@@ -32,10 +32,25 @@ test("copilot: not in the first seconds, and not too soon after the last remark"
   assert.ok(at({ lastAt: NOW - GAP_MS }));
 });
 
-test("copilot: never over speech, thinking or a resting session", () => {
+test("copilot: a highlight is deliberate, so it skips the warm-up (but not the other gates)", () => {
+  const sel: CopilotSignal = { t: "selection" };
+  assert.ok(at({ startedAt: NOW - 1000 }, sel));
+  assert.equal(at({ startedAt: NOW - 1000, lastSpeechAt: NOW - 1000 }, sel), null);
+  assert.equal(at({ startedAt: NOW - 1000, phase: "speaking" }, sel), null);
+});
+
+test("copilot: hintFor says what to reply, for every signal", () => {
+  assert.match(hintFor({ t: "selection" }), /explain this/);
+  assert.match(hintFor({ t: "resume" }), /resume/);
+  assert.match(hintFor({ t: "case", slug: "boilerframe" }), /walkthrough/);
+  assert.match(hintFor(read), /walkthrough/);
+});
+
+test("copilot: never over speech or thinking; a resting session may get one", () => {
   assert.equal(at({ lastSpeechAt: NOW - SPEECH_QUIET_MS + 1 }), null);
   assert.ok(at({ lastSpeechAt: NOW - SPEECH_QUIET_MS }));
-  for (const phase of ["listening", "speaking", "thinking", "resting", "connecting", "switching", "off"]) assert.equal(at({ phase }), null, phase);
+  for (const phase of ["listening", "speaking", "thinking", "connecting", "switching", "off"]) assert.equal(at({ phase }), null, phase);
+  assert.ok(at({ phase: "resting" }), "a quiet visitor's session is usually resting");
 });
 
 test("copilot: never during a tour, nor while or just after RAG acts", () => {

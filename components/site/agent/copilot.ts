@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from "react";
 import type { Content } from "@/lib/content/types";
-import { ACTIVE_MS, DWELL_MS, SELECTION_HOLD_MS, SELECTION_MIN, nextRemark, selectionNote, type CopilotSignal } from "@/lib/agent/copilot";
+import { ACTIVE_MS, DWELL_MS, SELECTION_HOLD_MS, SELECTION_MIN, hintFor, nextRemark, selectionNote, type CopilotSignal } from "@/lib/agent/copilot";
 import { IGNORE_SELECTOR } from "@/lib/agent/ask";
 import { collectContext } from "@/lib/agent/context";
+import { lookPoint } from "./visible";
 import { comment, livePhase, onLive, think } from "./live";
 import { isTyping } from "./keys";
 import { acting, tourRunning } from "./tour";
@@ -21,8 +22,13 @@ const TICK_MS = 1000;
 /** think() sends after 1.5 s of quiet: the selection note gets this long to land before the remark that refers to it. */
 const NOTE_LEAD_MS = 1700;
 
+/** How long the on-page offer stays when the session was resting (the visitor's reply, or speech, clears it sooner). */
+const HINT_MS = 12_000;
+
 const subs = new Set<() => void>();
 let on: boolean | null = null;
+let hint = "";
+let hintT: ReturnType<typeof setTimeout> | undefined;
 
 /** Whether co-pilot remarks are on (default on; the choice is remembered per browser). */
 export function copilotOn(): boolean {
@@ -39,6 +45,18 @@ export function setCopilot(v: boolean) {
 /** Co-pilot state for the UI. */
 export function useCopilot(): boolean {
   return useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, copilotOn, () => true);
+}
+
+/** Shows (or, with "", clears) the on-page offer the voice stage displays in place of its phase label. */
+function setHint(text: string) {
+  clearTimeout(hintT);
+  hint = text;
+  if (text) hintT = setTimeout(() => setHint(""), HINT_MS);
+  subs.forEach((f) => f());
+}
+/** The co-pilot's current on-page offer, or "" (Voice.tsx shows it while it lasts). */
+export function useCopilotHint(): string {
+  return useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => hint, () => "");
 }
 
 /** The page text the visitor has selected, or "" when it is in the agent, a window, a form field or an editor (the
@@ -71,21 +89,23 @@ export function startCopilot(content: () => Content): () => void {
     const r = gate(sig);
     if (!r || !comment(r.text)) return; // comment() is false once the commentary budget is spent
     st.count++; st.lastAt = Date.now(); st.done.push(r.subject);
+    // a resting session may not voice an append until the visitor speaks, so the page shows the offer meanwhile
+    if (livePhase() === "resting") setHint(hintFor(sig));
   };
 
   const offLive = onLive((e) => {
-    if (e.t === "in" && e.text.trim()) st.lastSpeechAt = Date.now();
+    if (e.t === "in" && e.text.trim()) { st.lastSpeechAt = Date.now(); if (hint) setHint(""); } // they answered
     // the warm-up counts from the session being up, not from the click that started connecting (a voice swap keeps it)
     else if (e.t === "ready" && !e.swap && st.count === 0) st.startedAt = Date.now();
   });
   const seen = () => { activeAt = Date.now(); };
 
-  // Dwell: one project or role at the viewport centre for DWELL_MS, in a visible tab the visitor is using, with no
+  // Dwell: one project or role at the centre of what the visitor can see (beside the chat) for DWELL_MS, in a visible tab the visitor is using, with no
   // window open over the page (the case sheet and the resume are windows: what is read then is the window, not the
   // landmark behind it).
   const iv = setInterval(() => {
     const now = Date.now();
-    const id = document.visibilityState === "visible" && !document.querySelector(".win, .sheet") ? collectContext({}).section ?? "" : "";
+    const id = document.visibilityState === "visible" && !document.querySelector(".win, .sheet") ? collectContext({}, lookPoint()).section ?? "" : "";
     if (!/^(project|experience)-/.test(id)) { dwell = { id: "", since: now }; return; }
     if (id !== dwell.id) { dwell = { id, since: now }; return; }
     if (now - dwell.since >= DWELL_MS && now - activeAt <= ACTIVE_MS) deliver({ t: "dwell", target: id });
@@ -99,7 +119,8 @@ export function startCopilot(content: () => Content): () => void {
     if (text.length < SELECTION_MIN) return;
     selT = setTimeout(() => {
       if (pageSelection() !== text || !gate({ t: "selection" })) return;
-      think("selection", selectionNote(text));
+      // sent even while resting: the visitor's reply ("explain this") must find the highlighted text already there
+      think("selection", selectionNote(text), { evenResting: true });
       clearTimeout(noteT);
       noteT = setTimeout(() => deliver({ t: "selection" }), NOTE_LEAD_MS);
     }, SELECTION_HOLD_MS);
@@ -118,6 +139,7 @@ export function startCopilot(content: () => Content): () => void {
   for (const ev of ["scroll", "pointermove", "pointerdown", "keydown"]) addEventListener(ev, seen, { passive: true, capture: true });
   return () => {
     clearInterval(iv); clearTimeout(selT); clearTimeout(noteT);
+    setHint("");
     offLive();
     document.removeEventListener("selectionchange", onSel);
     removeEventListener(OVERLAY_EVENT, onOverlay);

@@ -5,7 +5,7 @@
  *  Pure (no "@/" imports) so node:test can load it. */
 
 /** A tool's budget class. Tools that don't exist yet are listed so their budget is decided in one place. */
-export type BudgetClass = "art" | "code" | "draw" | "cal" | "note" | "tour" | "fx";
+export type BudgetClass = "art" | "code" | "draw" | "cal" | "note" | "tour" | "resume" | "fx";
 
 /** One class's caps: per voice conversation, and optionally per IP-hour and per hour site-wide. */
 export type ClassCaps = { tools: readonly string[]; perSession: number; perIpHour?: number; perHourSite?: number };
@@ -18,6 +18,9 @@ export const CAPS: Record<BudgetClass, ClassCaps> = {
   cal: { tools: ["check_availability", "suggest_times"], perSession: 6 },
   note: { tools: ["remember_visitor"], perSession: 6 },
   tour: { tools: ["start_tour"], perSession: 3 },
+  // a resume walk costs a cached read and some speech, no outside API: its own class, so pointing at single lines for
+  // a recruiter neither spends the code budget nor is refused once the code budget is spent; no hourly cap needed
+  resume: { tools: ["show_resume"], perSession: 6 },
   // operate plus every other side effect: any tool not named elsewhere and not FREE lands here
   fx: { tools: ["operate"], perSession: 40 },
 };

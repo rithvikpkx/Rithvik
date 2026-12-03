@@ -13,6 +13,8 @@ import { EDGE_LABELS, MAX_ARROWS, MAX_BOXES, MAX_LABEL, MAX_SAY, MAX_TITLE, MIN_
 import { clampMeter, cleanNames, xrayReply, type XrayNames } from "./xray.ts";
 import type { Meter } from "./session-meter.ts";
 import { checkSteps, cleanSteps, langOf, okPath, viewEnd, viewWindow, MAX_SAY as MAX_CODE_SAY, MAX_WALK_STEPS, type CodeStep, type CodeWalk } from "./code.ts";
+import { MAX_RESUME_RANGE, RESUME_SHOWN, RESUME_STEPS_HELP, screenResumeWalk, type ResumeStep } from "./resume-walk.ts";
+import { findRepo, type RepoEntry } from "./repos.ts";
 
 // The window names live with page awareness (context.ts), so the browser's page feed can allow-list them too.
 export { WINDOWS };
@@ -36,6 +38,9 @@ const MAX_CALENDAR = 4;
 const SIDE_EFFECTS = new Set(["open_project", "show_section", "open_resume", "start_game", "switch_design", "draft_email", "request_meeting", "open_recruiter_mode", "operate", "start_tour"]);
 /** Never run without a click, even in voice or cursor mode: sending something, or leaving the page. */
 const ALWAYS_A_BUTTON = new Set(["request_meeting", "open_recruiter_mode"]);
+/** Waits for a click in this context. By voice, recruiter mode is the exception (Rithvik's call, Dec 3): RAG asks out
+ *  loud first, and the visitor's spoken yes is the go-ahead, so the page switches over without a button. */
+const needsButton = (name: string, ctx: ToolCtx) => ALWAYS_A_BUTTON.has(name) && !(name === "open_recruiter_mode" && ctx.live);
 /** arrange_window opening or closing a window is a side effect (a button outside voice/cursor mode, counted against the
  *  per-step cap); moving, resizing or raising one is layout and applies at once. */
 const isWindowToggle = (v: { name: string; args: Record<string, string> }) => v.name === "arrange_window" && (v.args.action === "open" || v.args.action === "close");
@@ -49,9 +54,9 @@ export type Allowed = {
   games: { id: string; name: string }[];
   looks: { id: string; name: string }[]; // design ids + palette slugs
   places: { key: string; city: string; tz: string }[];
-  repos?: string[]; // GitHub repos linked from project pages (read_code)
+  repos?: RepoEntry[]; // his public GitHub repos (read_code, show_code), each featured on the site or GitHub-only
   songs?: number; // records in the Play deck's crate (operate records track)
-  subjects?: string[]; // what the whiteboard may sketch (draw_diagram): project-<slug>, experience-<slug>, site, rag
+  subjects?: string[]; // what the whiteboard may sketch (draw_diagram): project-<slug>, experience-<slug>, repo-<name>, site, rag
 };
 
 /** `artifact` is set only for render_artifact: the rebuilt spec the route sends as an `artifact` frame (no tool row).
@@ -62,13 +67,17 @@ export type ValidCall = { id: string; name: string; args: Record<string, string>
 
 /** Voice-only tools: toolDefs adds their definitions only with { live: true } (the voice route), and screenCalls refuses
  *  them unless ctx.live. A voice-only feature adds its name here and its definition in toolDefs' live list. */
-export const LIVE_ONLY: ReadonlySet<string> = new Set<string>(["set_copilot", "draw_diagram", "show_xray", "show_code"]);
+export const LIVE_ONLY: ReadonlySet<string> = new Set<string>(["set_copilot", "draw_diagram", "show_xray", "show_code", "show_resume"]);
 
 const fn = (name: string, description: string, properties: Record<string, unknown> = {}, required: string[] = []): ToolDef => ({
   type: "function",
   function: { name, description, parameters: { type: "object", properties, required, additionalProperties: false } },
 });
 const enumOf = (values: string[], description: string) => ({ type: "string", enum: values, description });
+/** The repo argument of read_code and show_code: the allowed names, or a plain string when there are none. */
+const repoArg = (a: Allowed) => a.repos?.length
+  ? enumOf(a.repos.map((r) => r.name), "One of his public GitHub repos; your instructions say which are featured on the site and which are only on GitHub")
+  : { type: "string", description: "Repository" };
 
 /** Function definitions for this turn. Enums carry the valid names so the model rarely guesses. `live` (voice mode's
  *  backend only, never /api/chat) adds the voice-only tools in LIVE_ONLY. */
@@ -77,7 +86,7 @@ export function toolDefs(a: Allowed, opts: { live?: boolean } = {}): ToolDef[] {
   const live: ToolDef[] = opts.live ? [
     // voice-only definitions go here (each name also in LIVE_ONLY)
     fn("set_copilot", "Turn your occasional unprompted remarks (co-pilot offers, like explaining what the visitor highlighted) off when the visitor says stop commenting or similar, or back on when they ask.", { state: enumOf(["on", "off"], "on or off") }, ["state"]),
-    fn("draw_diagram", "Sketch how one of Rithvik's projects or roles, this site (site) or you yourself (rag) fit together, on the Play window's whiteboard: boxes appear one by one as each box's say line is spoken. Only for those subjects, never anything else (another company's system, a flowchart for the visitor, a picture). Label boxes only with parts named in the Profile or in code you read with read_code; generic words like client, server, database or API are fine, but at least half the boxes must name something specific to the subject. You give a labelled graph only; the page lays it out and draws it.", {
+    fn("draw_diagram", "Sketch how one of Rithvik's projects or roles, one of his public GitHub repos that isn't on the site (repo-<name>), this site (site) or you yourself (rag) fit together, on the Play window's whiteboard: boxes appear one by one as each box's say line is spoken. Only for those subjects, never anything else (another company's system, a flowchart for the visitor, a picture). Label boxes only with parts named in the Profile or in code you read with read_code; generic words like client, server, database or API are fine, but at least half the boxes must name something specific to the subject. You give a labelled graph only; the page lays it out and draws it.", {
       subject: enumOf(a.subjects ?? [], "What to sketch"),
       title: { type: "string", description: `Max ${MAX_TITLE} chars` },
       nodes: { type: "array", minItems: MIN_BOXES, maxItems: MAX_BOXES, items: { type: "object", properties: {
@@ -92,7 +101,7 @@ export function toolDefs(a: Allowed, opts: { live?: boolean } = {}): ToolDef[] {
     }, ["subject", "title", "nodes", "edges"]),
     fn("show_xray", "X-ray: show how you (RAG) work. Draws your own pipeline on the whiteboard (a card on phones) with this conversation's live numbers: time live, tool calls, typical reply gap, estimated cost, and the models' names. Use it for \"how do you work?\", \"what powers you?\" or \"what model are you?\". You supply nothing: the page measures, the server writes the result.", {}),
     fn("show_code", "Open a code window on one file from Rithvik's GitHub and walk the visitor through it: each step's lines glow in turn while the page speaks that step's `say`. Use it when they ask how something works in the code or to see the code. Read the file with read_code first and take every line number from that reading. `say` is plain spoken words about what those lines do; never code, symbols or line numbers read aloud.", {
-      repo: a.repos?.length ? enumOf(a.repos, "Repository (from his project pages)") : { type: "string", description: "Repository" },
+      repo: repoArg(a),
       path: { type: "string", description: "File path inside the repo" },
       steps: { type: "array", minItems: 1, maxItems: MAX_WALK_STEPS, description: "The ranges to walk through, in order", items: { type: "object", properties: {
         from: { type: "integer", minimum: 1, description: "First line of the range" },
@@ -100,6 +109,13 @@ export function toolDefs(a: Allowed, opts: { live?: boolean } = {}): ToolDef[] {
         say: { type: "string", description: `One or two spoken sentences, max ${MAX_CODE_SAY} chars` },
       }, required: ["from", "to", "say"], additionalProperties: false } },
     }, ["repo", "path", "steps"]),
+    fn("show_resume", "Open Rithvik's resume and walk the visitor through it: each step's lines glow in turn while the page speaks that step's `say`. Use it for \"walk me through his resume\", \"what should I notice on the resume?\" or a question about one line or section of it (then one or two steps). Take every line number from the numbered Resume in your instructions, and point each step at one thing: a section heading, a role, a bullet, a project line. `say` is plain spoken words on why those lines matter; never the line read out word for word, and never a line number, phone number, graduation date or GPA.", {
+      steps: { type: "array", minItems: 1, maxItems: MAX_WALK_STEPS, description: "The parts of the resume to point at, in order", items: { type: "object", properties: {
+        from: { type: "integer", minimum: 1, description: "First resume line of the part" },
+        to: { type: "integer", minimum: 1, description: `Last resume line of the part (at most ${MAX_RESUME_RANGE} lines)` },
+        say: { type: "string", description: `One or two spoken sentences, max ${MAX_CODE_SAY} chars` },
+      }, required: ["from", "to", "say"], additionalProperties: false } },
+    }, ["steps"]),
   ] : [];
   return [
     fn("open_project", "Open a project's case sheet on the page.", { slug: enumOf(a.projects.map((p) => p.slug), "Project slug") }, ["slug"]),
@@ -111,8 +127,8 @@ export function toolDefs(a: Allowed, opts: { live?: boolean } = {}): ToolDef[] {
       subject: { type: "string", description: "Short subject line" },
       body: { type: "string", description: "Draft message body, written as the visitor" },
     }, ["subject", "body"]),
-    fn("read_code", `Read Rithvik's public GitHub code to answer how a project works: its architecture, stack, structure or a specific function. With a repo and no path you get its README and file list; with a path, that file. With no repo, a list of his public repos. Read the README first, then at most one or two files that matter. Cite what you read ("in BoilerFrame's app.py…"); never invent code.`, {
-      ...(a.repos?.length ? { repo: enumOf(a.repos, "Repository (from his project pages)") } : {}),
+    fn("read_code", `Read Rithvik's public GitHub code to answer how one of his projects or public repos works: its architecture, stack, structure or a specific function. With a repo and no path you get its README and file list; with a path, that file. With no repo, a list of his public repos and where each lives. Read the README first, then at most one or two files that matter. Cite what you read ("in BoilerFrame's app.py…"); never invent code. A repo that is only on his GitHub is not one of the site's projects: say so when you talk about it, and never present it as a featured project.`, {
+      ...(a.repos?.length ? { repo: repoArg(a) } : {}),
       path: { type: "string", description: "A file path inside the repo, from its file list (optional)" },
       start: { type: "integer", minimum: 1, description: "First line to read, for the next part of a long file (optional)" },
     }),
@@ -125,7 +141,9 @@ export function toolDefs(a: Allowed, opts: { live?: boolean } = {}): ToolDef[] {
       job: { type: "string", description: "A job posting they shared: its link or its text" },
     }),
     fn("forget_me", "Forget this visitor: erase the conversation memory you keep between visits and the details they shared about themselves, and stop remembering them on this browser. Call it only when they clearly ask you to forget them or not to remember them.", {}),
-    fn("open_recruiter_mode", "Switch to recruiter mode: a minimal, content-first page with the resume, experience, projects and an email form all open. Offer it when the visitor says they are a recruiter, hiring manager or hiring, or asks for just the essentials. It never opens by itself: the visitor gets an \"Open recruiter mode\" button.", {}),
+    fn("open_recruiter_mode", `Switch to recruiter mode: a minimal, content-first page with the resume, experience, projects and an email form all open. Offer it when the visitor says they are a recruiter, hiring manager or hiring, or asks for just the essentials. ${opts.live
+      ? "Ask out loud first and call it only after the visitor says yes: by voice the page switches over at once and the conversation carries on there."
+      : "It never opens by itself: the visitor gets an \"Open recruiter mode\" button."}`, {}),
     fn("arrange_window", "Open, close, move, resize or bring forward one of the site's floating windows: chat (this conversation, floated as a window), email (the composer), resume, play (the games), project (the open project; open one with open_project). Use it when the visitor asks to open, close, move, resize, tile or arrange windows, e.g. resume on the left and chat on the right. Moving, resizing and bringing forward apply at once; opening or closing follows the same rule as the other actions.", {
       window: enumOf([...WINDOWS], "Which window"),
       action: enumOf([...WINDOW_ACTIONS], "open (also places it), close, move (and/or resize), or front"),
@@ -154,7 +172,7 @@ html: for "make a visual / infographic / summary card / something cool", design 
       times: { type: "array", items: { type: "string" }, maxItems: 5, description: "1-5 proposed times, each with a date and time, ideally checked free" },
       notes: { type: "string", description: "Anything else the visitor wants Rithvik to know" },
     }, ["name", "email", "times"]),
-    fn("start_tour", "Start a narrated tour of the site when the visitor asks for a tour, a walkthrough or the highlights: the page scrolls and opens things while the site itself speaks (or captions) each stop. quick: the 60-second overview; engineer: projects in depth with their stacks; recruiter: roles, the resume and the numbers. Never narrate the stops yourself.", {
+    fn("start_tour", "Start a narrated tour of the site when the visitor asks for a tour, a walkthrough or the highlights: the page scrolls and opens things while the site itself speaks (or captions) each stop. quick: the 60-second overview; engineer: projects in depth with their stacks; recruiter: roles, the resume and the numbers; full: the in-depth tour, the highlights plus everything you (RAG) can do, some of it shown live (for \"the full tour\", \"show me everything\" or \"what can you do?\"). Never narrate the stops yourself.", {
       kind: enumOf([...TOUR_KINDS], "Which tour"), focus: enumOf(a.projects.map((p) => p.slug), "Optional project to centre an engineer tour on"),
     }, ["kind"]),
     fn("tour_control", "Pause, resume, skip forward or back, or stop the running tour when the visitor asks.", { action: enumOf([...TOUR_CONTROLS], "What to do") }, ["action"]),
@@ -246,20 +264,27 @@ export function validateToolCall(call: ToolCall, a: Allowed, now = new Date()): 
       return ok ? { id, name: call.name, args: { id: v } } : null;
     }
     case "read_code": {
-      const repo = typeof raw.repo === "string" ? raw.repo.trim() : "";
+      const named = typeof raw.repo === "string" ? raw.repo.trim() : "";
       const path = typeof raw.path === "string" ? raw.path.trim().replace(/^\/+/, "") : "";
-      if (repo && !a.repos?.includes(repo)) return null;
+      // only his allowed repos, by their own spelling (GitHub names are case-insensitive per owner)
+      const repo = named ? findRepo(a.repos, named)?.name : "";
+      if (repo === undefined) return null;
       if (path && (!repo || !okPath(path))) return null;
       const start = path && Number.isInteger(raw.start) && (raw.start as number) > 1 ? Math.min(raw.start as number, 1_000_000) : 0; // 0 = from the top
       return { id, name: call.name, args: { ...(repo ? { repo } : {}), ...(path ? { path } : {}), ...(start ? { start: String(start) } : {}) } };
     }
     case "show_code": {
-      const repo = typeof raw.repo === "string" ? raw.repo.trim() : "";
+      const repo = typeof raw.repo === "string" ? findRepo(a.repos, raw.repo.trim())?.name : undefined;
       const path = typeof raw.path === "string" ? raw.path.trim().replace(/^\/+/, "") : "";
       const steps = cleanSteps(raw.steps, plain);
-      if (!repo || !a.repos?.includes(repo) || !okPath(path) || !steps) return null;
+      if (!repo || !okPath(path) || !steps) return null;
       // the ranges are checked in screenCalls, once the file is fetched; until then the steps ride as the payload
       return { id, name: call.name, args: { repo, path }, payload: steps };
+    }
+    case "show_resume": {
+      const steps = cleanSteps(raw.steps, plain);
+      // the lines are checked in screenCalls, against the resume as it stands; until then the steps ride as the payload
+      return steps ? { id, name: call.name, args: {}, payload: steps } : null;
     }
     case "remember_visitor": {
       const f: Record<string, string> = {};
@@ -361,6 +386,8 @@ export type ToolCtx = {
   models?: XrayNames | null;
   /** show_code: one file's text and its GitHub page (built from allow-listed names), or why it can't be read. */
   readFile?: (repo: string, path: string) => Promise<{ ok: true; body: string; href: string } | { ok: false; error: string }>;
+  /** show_resume: the current resume's text (redacted at sync), "" when there is none. */
+  resumeText?: () => Promise<string>;
 };
 
 /** Validates a step's calls in order, caps side effects, and runs calendar lookups (`visitorTz` is the server-checked
@@ -375,6 +402,7 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
   let draws = 0;
   for (const c of calls) {
     const v = validateToolCall(c, a, now);
+    if (!v && c.name === "show_resume") { replies.push({ id: c.id, content: RESUME_STEPS_HELP }); continue; }
     if (!v) {
       const why = c.name === "request_meeting" ? meetingError(c.arguments) : "";
       const bad = c.name === "render_artifact" ? artifactError(c.arguments) : "";
@@ -441,6 +469,13 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
       replies.push({ id: c.id, content: "Shown. The page narrates each step; say one short intro sentence only." });
       continue;
     }
+    if (v.name === "show_resume") {
+      // the steps are checked against the same numbered lines the backend's instructions carry (resumeLines)
+      const r = screenResumeWalk(v.payload as ResumeStep[], ctx.resumeText ? await ctx.resumeText() : "");
+      if (r.ok) kept.push({ ...v, result: `${r.walk.steps.length} step${r.walk.steps.length === 1 ? "" : "s"}`, payload: r.walk });
+      replies.push({ id: c.id, content: r.ok ? RESUME_SHOWN : r.reply });
+      continue;
+    }
     if (v.name === "remember_visitor") {
       const ok = ctx.remember ? await ctx.remember(v.args) : false;
       kept.push({ ...v, result: ok ? "Noted for Rithvik" : "Not saved" });
@@ -459,8 +494,10 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
     if ((SIDE_EFFECTS.has(v.name) || toggle) && ++effects > MAX_SIDE_EFFECTS) { replies.push({ id: c.id, content: "Rejected: too many actions this step." }); continue; }
     kept.push(v);
     // say what really happened: moving windows always applies at once; other screen actions (opening or closing a
-    // window too) do in voice/cursor mode; a meeting request and recruiter mode always wait for the visitor's click
-    const acted = (v.name === "arrange_window" && !toggle) || (ctx.immediate && !ALWAYS_A_BUTTON.has(v.name) && !(v.name === "operate" && needsClick(v.args)));
+    // window too) do in voice/cursor mode; a meeting request always waits for the visitor's click, and recruiter mode does
+    // except by voice
+    const acted = (v.name === "arrange_window" && !toggle) || (ctx.immediate && !needsButton(v.name, ctx) && !(v.name === "operate" && needsClick(v.args)));
+    if (v.name === "open_recruiter_mode" && acted) { replies.push({ id: c.id, content: "Switching to recruiter mode now. Say one short line like \"Switching you over now\"; the conversation carries on there." }); continue; }
     if (v.name === "start_tour" && acted) { replies.push({ id: c.id, content: TOUR_STARTED }); continue; }
     if (v.name === "tour_control") { replies.push({ id: c.id, content: "Sent to the tour on the visitor's screen; say so in a few words." }); continue; }
     const button = v.name === "open_recruiter_mode"
