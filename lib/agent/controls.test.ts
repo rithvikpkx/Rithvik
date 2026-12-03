@@ -14,6 +14,9 @@ test("controls: params are clamped through fill(), unknown keys dropped", () => 
   assert.deepEqual(Object.keys(p).sort(), ["bleed", "snow", "track"]);
   assert.equal(p.bleed, 14);
   assert.equal(p.snow, 0);
+  // a choice is a whole option index: 1.5 would look up no palette and break the render
+  assert.equal(JSON.parse(validateOperate(op("darkroom", "add", { id: "bayer", params: { pal: 1.5, size: 0.4 } }), A)!.params).pal, 2);
+  assert.equal(readSteps('[{"id":"ascii","params":{"set":2.6,"ink":-4}}]')![0].params.set, 3);
   const s = JSON.parse(validateOperate(op("darkroom", "set_stack", { steps: [{ id: "halftone", params: { size: 1000 } }] }), A)!.steps);
   assert.equal(s[0].params.size, 24);
 });
