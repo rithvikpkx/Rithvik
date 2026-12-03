@@ -154,7 +154,7 @@ html: for "make a visual / infographic / summary card / something cool", design 
       times: { type: "array", items: { type: "string" }, maxItems: 5, description: "1-5 proposed times, each with a date and time, ideally checked free" },
       notes: { type: "string", description: "Anything else the visitor wants Rithvik to know" },
     }, ["name", "email", "times"]),
-    fn("start_tour", "Start a narrated tour of the site when the visitor asks for a tour, a walkthrough or the highlights: the page scrolls and opens things while the site itself speaks (or captions) each stop. quick: the 60-second overview; engineer: projects in depth with their stacks; recruiter: roles, the resume and the numbers. Never narrate the stops yourself.", {
+    fn("start_tour", "Start a narrated tour of the site when the visitor asks for a tour, a walkthrough or the highlights: the page scrolls and opens things while the site itself speaks (or captions) each stop. quick: the 60-second overview; engineer: projects in depth with their stacks; recruiter: roles, the resume and the numbers; full: the in-depth tour, the highlights plus everything you (RAG) can do, some of it shown live (for \"the full tour\", \"show me everything\" or \"what can you do?\"). Never narrate the stops yourself.", {
       kind: enumOf([...TOUR_KINDS], "Which tour"), focus: enumOf(a.projects.map((p) => p.slug), "Optional project to centre an engineer tour on"),
     }, ["kind"]),
     fn("tour_control", "Pause, resume, skip forward or back, or stop the running tour when the visitor asks.", { action: enumOf([...TOUR_CONTROLS], "What to do") }, ["action"]),
