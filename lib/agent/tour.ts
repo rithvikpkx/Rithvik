@@ -24,8 +24,10 @@ export const MAX_LINE_WORDS = 30;
 /** True for a known tour kind. */
 export const isTourKind = (v: unknown): v is TourKind => typeof v === "string" && (TOUR_KINDS as readonly string[]).includes(v);
 
-/** A sentence that mentions a GPA or graduation timing: dropped from any line, whatever the content says. */
-const PRIVATE = /\bGPA\b|\bgraduat|\bclass of\b/i; // \b: "Undergraduate Researcher" is fine
+/** A sentence that mentions a GPA or graduation timing: dropped from any line, whatever the content says. Covers
+ *  "graduating", "grad", "class of", an apostrophe year ("Purdue '28", the usual shorthand for a graduation year),
+ *  "expected May 2028" and a grade like "3.9/4.0". */
+const PRIVATE = /\bGPA\b|\bgraduat|\bgrad\b|\bclass of\b|['‘’]\d\d\b|\bexpected\b[^.!?]{0,20}\b(?:19|20)\d\d\b|\b[0-4]\.\d{1,2}\s*\/\s*4(?:\.0+)?\b/i; // \b: "Undergraduate Researcher" is fine
 
 /** Reads well aloud: "CS + Math @ Purdue" becomes "CS and Math at Purdue". */
 const speakable = (s: string) => s.replace(/\s\+\s/g, " and ").replace(/\s@\s/g, " at ");
@@ -36,13 +38,14 @@ const stop = (s: string) => (/[.!?…]$/.test(s) ? s : `${s}.`);
 /** "a, b and c". */
 const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
-/** The spoken line from its parts: private sentences out, made speakable, whole parts kept while they fit in
- *  MAX_LINE_WORDS (a first part that is too long on its own is cut at the limit), then made safe for <say>. */
+/** The spoken line from its parts: made safe for <say>, private sentences out, made speakable, whole parts kept while
+ *  they fit in MAX_LINE_WORDS (a first part that is too long on its own is cut at the limit). */
 export function tourLine(...parts: (string | false | undefined)[]): string {
   const kept: string[] = [];
   let words = 0;
   for (const raw of parts) {
-    const p = (raw || "").split(/(?<=[.!?])\s+/).filter((s) => s.trim() && !PRIVATE.test(s)).join(" ").trim();
+    // sanitised before counting: sayContent turns "<b>" into spaces, which would add words after the count
+    const p = sayContent(raw || "").split(/(?<=[.!?])\s+/).filter((s) => s.trim() && !PRIVATE.test(s)).join(" ").trim();
     if (!p) continue;
     const w = p.split(/\s+/);
     if (words + w.length > MAX_LINE_WORDS) {
