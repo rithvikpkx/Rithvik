@@ -34,7 +34,7 @@ export function splitLines(body: string): string[] {
  *  always at least one). `from`..`to` is what was kept (0..0 for an empty file or a start past the end). */
 export function numberLines(body: string, maxChars: number, start = 1): { text: string; from: number; to: number; total: number } {
   const lines = splitLines(body), total = body ? lines.length : 0;
-  const from = Math.max(1, Math.floor(start));
+  const from = Number.isNaN(start) ? 1 : Math.max(1, Math.floor(start)); // NaN would make every comparison false
   const out: string[] = [];
   let used = 0;
   for (let n = from; n <= total; n++) {
@@ -54,15 +54,14 @@ export const rangeHeader = (r: { from: number; to: number; total: number }): str
 export function viewWindow(body: string, from = 1): CodeView {
   const all = splitLines(body), total = body ? all.length : 0;
   const fits = total <= VIEW_LINES && body.length <= VIEW_CHARS;
-  const start = fits || from > total ? 1 : Math.max(1, Math.min(from - VIEW_LEAD, total - VIEW_LINES + 1));
-  const lines: string[] = [];
-  let used = 0;
-  for (let n = start; n <= total && lines.length < VIEW_LINES; n++) {
-    used += all[n - 1].length + 1;
-    if (lines.length && used > VIEW_CHARS) break;
-    lines.push(all[n - 1]);
-  }
-  return { start, lines, total };
+  let start = fits || !(from <= total) ? 1 : Math.max(1, Math.floor(from) - VIEW_LEAD);
+  let end = start - 1, used = 0; // lines start..end are in the window, `used` characters with their newlines
+  const room = (n: number) => end - start + 1 < VIEW_LINES && used + all[n - 1].length + 1 <= VIEW_CHARS;
+  while (end < total && (end < start || room(end + 1))) used += all[end++].length + 1; // always at least one line
+  // reached the end with room to spare: take lines from above instead, so a step near the end isn't on a near-empty
+  // page. Counted in characters too, or a short file of long lines would start at line 1 and lose its last steps.
+  while (end === total && start > 1 && room(start - 1)) used += all[--start - 1].length + 1;
+  return { start, lines: all.slice(start - 1, end), total };
 }
 
 /** The last line number a view shows. */

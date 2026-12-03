@@ -34,6 +34,11 @@ test("code: numberLines prefixes each line and cuts at a whole line", () => {
   assert.equal(numberLines("x".repeat(5000), 100).to, 1, "one over-long line still comes back");
   assert.deepEqual(numberLines(body, 2000, 999), { text: "", from: 0, to: 0, total: 640 });
   assert.equal(numberLines("", 100).total, 0);
+  // odd start values: NaN and anything below 1 read from the top, Infinity is past the end
+  assert.equal(numberLines(body, 2000, NaN).from, 1);
+  assert.equal(numberLines(body, 2000, -5).from, 1);
+  assert.equal(numberLines(body, 2000, 2.7).from, 2);
+  assert.equal(numberLines(body, 2000, Infinity).to, 0);
 });
 
 test("code: viewWindow shows a whole small file, and a window around the first step of a long one", () => {
@@ -53,6 +58,13 @@ test("code: viewWindow shows a whole small file, and a window around the first s
   // the character cap ends the window early, at a whole line
   const wide = viewWindow(file(300, () => "x".repeat(200)));
   assert.ok(wide.lines.length < 300 && wide.lines.length * 201 <= 24_000 + 201);
+  // fewer than VIEW_LINES lines but over the character cap: a step near the end must still be in view
+  const late = viewWindow(file(300, () => "x".repeat(100)), 280);
+  assert.equal(viewEnd(late), 300);
+  assert.ok(late.start > 1 && late.start <= 277 && checkSteps([{ from: 280, to: 290, say: "x" }], late));
+  assert.ok(late.lines.join("\n").length <= 24_000);
+  assert.deepEqual(viewWindow("", 5), { start: 1, lines: [], total: 0 });
+  assert.equal(viewWindow(long, NaN).start, 1);
 });
 
 test("code: checkSteps keeps every range inside the shown lines", () => {
