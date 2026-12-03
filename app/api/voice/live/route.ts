@@ -14,11 +14,14 @@ import { isOwner } from "@/lib/track/owner";
 import { knownVisitor } from "@/lib/track/store";
 import { visitorIdFromCookie } from "@/lib/track/schema";
 import { STYLES, clampRate, paceOf, pickStyle, pickVoice } from "@/lib/voice";
+import { standbySession } from "@/lib/voice-standby";
 
 const PER_KEY = LIVE_PER_KEY; // voice sessions per IP (IPv6: per /64) per hour: each is billed by the minute
 const GLOBAL = 30;      // all visitors per hour: worst case ~$15/hr at the 10-minute cap
 const MAX_SDP = 20_000; // a browser offer is ~3-6 KB
 const BACKEND = process.env.VOICE_LIVE_BACKEND_MODEL || CHAT_MODEL;
+// standby after VOICE_IDLE_S quiet seconds (billed at the lower standby rate); speech above VOICE_WAKE_VAD wakes it
+const STANDBY = standbySession(process.env.VOICE_IDLE_S, process.env.VOICE_WAKE_VAD);
 
 /** POST { sdp, voice?, style?, rate? } -> { sdp }: starts a voice-mode session for the browser's WebRTC offer and returns
  *  the answer. The API key stays here. The backend model gets the published profile, the grounding rules and the site's
@@ -55,6 +58,7 @@ export async function POST(req: Request) {
           model: "gpt-live-1.1",
           instructions: liveInstructions(STYLES[pickStyle(style)], paceOf(clampRate(rate))) + (known ? `\n${known}` : "") + carry,
           audio: { output: { voice: pickVoice(voice) } },
+          ...STANDBY,
           delegation: { type: "responses", responses: { model: BACKEND, instructions: liveBackendInstructions(profile, calendar, looksPrompt(allowed.looks)) + (known ? `\n\nVisitor:\n${known}` : "") + carry, tools, tool_choice: "auto" } },
         },
         transport: { type: "webrtc", sdp },
