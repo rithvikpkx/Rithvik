@@ -69,9 +69,6 @@
 :root[data-design="clay"] .ly-status { font: 500 13px/1.4 var(--cy-mono); letter-spacing: .02em; color: var(--cy-clay-ink); }
 :root[data-design="clay"] .ly-status::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 10px 1px 0; border-radius: 50%; background: var(--cy-clay); box-shadow: 0 0 0 3px rgba(217, 119, 87, .22); }
 :root[data-design="clay"] .ly-line { color: var(--cy-ink2); font: 400 clamp(1.1rem, 1.45vw, 1.3rem)/1.5 var(--cy-serif); }
-:root[data-design="clay"] .pt-node { border-width: 1.5px; box-shadow: 2px 2px 0 var(--cy-ink); }
-:root[data-design="clay"] .pt-node::after { border: 1px solid var(--cy-ink); border-radius: 6px; background: var(--cy-paper); color: var(--cy-ink); font: 500 11.5px/1.2 var(--cy-mono); box-shadow: 2px 2px 0 var(--cy-ink); }
-@media (hover: hover) and (pointer: fine) { :root[data-design="clay"] .pt-node:hover { background: var(--cy-clay); color: var(--cy-ink); } }
 
 /* ───────── sections ───────── */
 :root[data-design="clay"] .cy-sec { position: relative; }

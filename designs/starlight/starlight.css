@@ -108,9 +108,6 @@
 :root[data-design="starlight"] .sl-acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
 
 /* channel 2: a neutral colour display inside the HUD; the photo is never touched */
-:root[data-design="starlight"] .pt-node { border-width: 1px; transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, scale 200ms var(--ease-out); }
-:root[data-design="starlight"] .pt-node::after { border-radius: 2px; border: 1px solid var(--ui-line); font: 500 10.5px/1.2 var(--sl-m); letter-spacing: .08em; text-transform: uppercase; }
-@media (hover: hover) and (pointer: fine) { :root[data-design="starlight"] .pt-node:hover { background: var(--sl-ph); border-color: var(--sl-ph); color: var(--sl-ink); } }
 
 /* ───────── sections ───────── */
 :root[data-design="starlight"] .sl-sec { position: relative; z-index: 2; max-width: 1120px; margin: 0 auto; padding: clamp(110px, 17vh, 190px) var(--sl-pad); }
