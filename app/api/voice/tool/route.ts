@@ -6,7 +6,7 @@ import { screenCalls } from "@/lib/agent/tools";
 import { cleanTimeZone } from "@/lib/agent/context";
 import { getPalettes } from "@/lib/designs/server";
 import { isOwner } from "@/lib/track/owner";
-import { rememberVisitor } from "@/lib/track/store";
+import { forgetVisitor, rememberVisitor } from "@/lib/track/store";
 import { visitorIdFromCookie } from "@/lib/track/schema";
 import { readJsonObject } from "@/lib/json-body";
 
@@ -27,7 +27,7 @@ export async function POST(req: Request) {
   const [content, palettes] = await Promise.all([getContent(), getPalettes()]);
   const visitorId = isOwner(req) ? null : visitorIdFromCookie(req.headers.get("cookie"));
   const { kept, replies } = await screenCalls([{ id: "live", name: body.name, arguments: args }], allowedFor(content, palettes), new Date(), cleanTimeZone(body.timeZone),
-    { immediate: true, ...codeReader(content), ...(visitorId ? { remember: (f: Record<string, string>) => rememberVisitor(visitorId, f) } : {}) });
+    { immediate: true, ...codeReader(content), ...(visitorId ? { remember: (f: Record<string, string>) => rememberVisitor(visitorId, f), forget: () => forgetVisitor(visitorId) } : {}) });
   // in voice mode the visitor asked out loud, so screen actions happen at once (a meeting request still waits for a click)
   return Response.json({ call: kept[0] ?? null, reply: replies[0]?.content ?? "Rejected." }, { headers: { "Cache-Control": "no-store" } });
 }

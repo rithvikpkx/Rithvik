@@ -25,6 +25,7 @@ export const COMMANDS: [name: string, help: string][] = [
   ["/voice", "How to talk to the agent"],
   ["/history", "Show recent prompts"],
   ["/usage", "Rate limit, tokens and timings"],
+  ["/forget", "Forget what RAG remembers about you"],
   ["/clear", "Clear the conversation"],
   ["/fullscreen", "Toggle full screen"],
   ["/quit", "Close the agent"],
@@ -45,7 +46,7 @@ export function isAdminCommand(cmd: { name: string; arg: string }): boolean {
 }
 
 /** Commands that take no argument, so the palette runs them on Enter instead of completing. */
-export const NO_ARG = new Set(["/help", "/home", "/about", "/work", "/resume", "/experience", "/contact", "/status", "/buffett", "/now", "/share", "/copy", "/download", "/voice", "/clear", "/export", "/history", "/usage", "/fullscreen", "/quit", "/embed", "/docs", "/resume sync"]);
+export const NO_ARG = new Set(["/help", "/home", "/about", "/work", "/resume", "/experience", "/contact", "/status", "/buffett", "/now", "/share", "/copy", "/download", "/voice", "/clear", "/export", "/history", "/usage", "/forget", "/fullscreen", "/quit", "/embed", "/docs", "/resume sync"]);
 
 /** Commands that do nothing without an argument: a /help chip fills the input instead of running them. */
 export const NEEDS_ARG = new Set(["/palette"]);

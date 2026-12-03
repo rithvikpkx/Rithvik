@@ -272,6 +272,10 @@ export function useAgent(host: Host) {
       case "remember_visitor": // saved on the server; the row keeps it visible that the agent noted it
         add({ kind: "tool", name: "Noted", args: Object.keys(a).join(", "), result: e.result ?? "Noted for Rithvik" });
         return;
+      case "forget_me": // erased on the server; the chip goes with the memory
+        add({ kind: "tool", name: "Forget", args: "", result: e.result ?? "Forgot this visitor" });
+        setUsage((p) => ({ ...p, memory: false }));
+        return;
       case "arrange_window":
         // opening or closing a window is a side effect like the others: a button (at once in voice/cursor mode)
         if (a.action === "open" || a.action === "close") {
@@ -411,9 +415,9 @@ export function useAgent(host: Host) {
     try {
       const r = await fetch("/api/chat/usage", { cache: "no-store", headers: adminHeaders() });
       if (!r.ok) return;
-      const j = (await r.json()) as { admin?: boolean; limit?: number; remaining?: number; reset?: number | null; voice?: { limit: number; remaining: number; reset: number | null } | null };
+      const j = (await r.json()) as { admin?: boolean; limit?: number; remaining?: number; reset?: number | null; voice?: { limit: number; remaining: number; reset: number | null } | null; memory?: boolean };
       setUsage((p) => (j.admin ? { ...p, admin: true }
-        : { ...p, limit: j.limit, remaining: j.remaining, reset: j.reset ?? undefined, voice: j.voice ? { limit: j.voice.limit, remaining: j.voice.remaining, reset: j.voice.reset ?? undefined } : p.voice }));
+        : { ...p, limit: j.limit, remaining: j.remaining, reset: j.reset ?? undefined, voice: j.voice ? { limit: j.voice.limit, remaining: j.voice.remaining, reset: j.voice.reset ?? undefined } : p.voice, memory: j.memory === true }));
     } catch { /* the status bar keeps what it had */ }
   }, []);
 
@@ -430,6 +434,22 @@ export function useAgent(host: Host) {
       }
     } catch { /* fall back to what the last response said */ }
     patch(rid, (i) => (i.kind === "tool" ? { ...i, result: "This visitor, this session", lines: usageLines(u, process.env.NEXT_PUBLIC_CHAT_MODEL, Date.now()) } : i));
+  }, [add, patch]);
+
+  /** "Forget me" from /forget or the status-line chip: erases this browser's memory and shared details on the server,
+   *  then reports what happened as a row. */
+  const forgetMe = useCallback(async () => {
+    const rid = add({ kind: "tool", name: "Forget", args: "", result: "forgetting…" });
+    let result = "Could not reach the server; try again, or email Rithvik to delete everything";
+    try {
+      const r = await fetch("/api/agent/forget", { method: "POST", headers: adminHeaders() });
+      if (r.ok) {
+        const j = (await r.json()) as { forgotten?: boolean };
+        result = j.forgotten ? "Forgot this visitor · logs follow /privacy; email Rithvik to delete everything" : "Nothing remembered about this browser";
+        setUsage((p) => ({ ...p, memory: false }));
+      } else if (r.status === 429) result = "Too many requests; try again later";
+    } catch { /* keeps the could-not-reach result */ }
+    patch(rid, (i) => (i.kind === "tool" ? { ...i, result } : i));
   }, [add, patch]);
 
   /** Marks every answer row of the turn as finished. */
@@ -626,12 +646,13 @@ export function useAgent(host: Host) {
         openCase: host.openCase, openResume: host.openResume, openComposer: compose,
         openPlay: host.openPlay, lite: host.lite, setLite: host.setLite, share: () => void share(true), canShare: !!sessionId && turns.length > 0, download: downloadChat,
         canExport: items.some((i) => i.kind === "user"), // the same test as the header's Copy/Download buttons
+        forget: () => void forgetMe(),
       });
     }
     // Starter chips answer instantly from content, with no /api/chat call.
     else if (!answerStarter(q, host.content, add, (a) => setTurns((p) => [...p, { q, a, suggestions: [], at: Date.now() }]))) void converse(q);
     return true;
-  }, [add, clear, compose, converse, cooldown, copy, exportMd, downloadChat, history, host, interrupt, items, scroll, sessionId, share, showUsage, turns]);
+  }, [add, clear, compose, converse, cooldown, copy, exportMd, downloadChat, forgetMe, history, host, interrupt, items, scroll, sessionId, share, showUsage, turns]);
 
   /** ↑/↓ through prompt history; returns the text to put in the input, or null when there is none. */
   const recall = useCallback((dir: 1 | -1): string | null => {
@@ -710,5 +731,5 @@ export function useAgent(host: Host) {
     return j.reply ?? "Rejected.";
   }, [add, runTool, flushOffers]);
 
-  return { refreshUsage, liveText, liveTurnEnd, liveTool, items, turns, usage, canExport: items.some((i) => i.kind === "user"), copyChat, downloadChat, canShare: !!sessionId && turns.length > 0, share, history, busySince, cooldown, submit, interrupt, press, recall, resetRecall, undo, clear, copy };
+  return { refreshUsage, forgetMe, liveText, liveTurnEnd, liveTool, items, turns, usage, canExport: items.some((i) => i.kind === "user"), copyChat, downloadChat, canShare: !!sessionId && turns.length > 0, share, history, busySince, cooldown, submit, interrupt, press, recall, resetRecall, undo, clear, copy };
 }

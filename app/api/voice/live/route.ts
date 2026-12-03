@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { clientKey, peekRateLimit, rateHeaders } from "@/lib/rate-limit";
 import { LIVE_PER_KEY, agentLimit } from "@/lib/agent-limit";
 import { getContent } from "@/lib/content";
@@ -12,6 +13,7 @@ import { CHAT_MODEL } from "@/lib/openai";
 import { getResumeText } from "@/lib/resume/sync";
 import { isOwner } from "@/lib/track/owner";
 import { knownVisitor } from "@/lib/track/store";
+import { catchUpRecap } from "@/lib/track/recap";
 import { visitorIdFromCookie } from "@/lib/track/schema";
 import { STYLES, clampRate, paceOf, pickStyle, pickVoice } from "@/lib/voice";
 import { standbySession } from "@/lib/voice-standby";
@@ -92,5 +94,7 @@ export async function POST(req: Request) {
     console.error("[voice] live session failed:", res.status, data.error?.message?.slice(0, 200));
     return Response.json({ error: "Voice mode could not start." }, { status: 502 });
   }
+  // a voice start (not a swap) is a first turn: fold the visitor's last quiet conversation into memory for their next one
+  if (swap !== true) after(() => catchUpRecap(req, visitorId));
   return Response.json({ sdp: data.transport.sdp }, { headers: { "Cache-Control": "no-store", ...rateHeaders(limited.info) } });
 }

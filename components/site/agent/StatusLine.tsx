@@ -4,12 +4,14 @@ import Mark from "@/components/site/mark/Mark";
 import { SPIN_INTERVAL, statusSegments, type StatusState, type Usage } from "@/lib/agent/status";
 import { verbAt, verbOrder } from "@/lib/agent/verbs";
 
-/** The panel's bottom line, styled like Claude Code's. Owns its own clock so the spinner never re-renders the transcript. */
-export default function StatusLine({ usage, busySince, cooldown, model }: {
+/** The panel's bottom line, styled like Claude Code's. Owns its own clock so the spinner never re-renders the transcript.
+ *  While idle with a conversation memory it ends in a "memory on · forget" chip whose button runs `onForget`. */
+export default function StatusLine({ usage, busySince, cooldown, model, onForget }: {
   usage: Usage;
   busySince: number | null;
   cooldown: { until: number; status: 429 | 503 } | null;
   model?: string;
+  onForget?: () => void;
 }) {
   const [now, setNow] = useState(() => Date.now());
   const limited = cooldown !== null && cooldown.until > now;
@@ -46,6 +48,9 @@ export default function StatusLine({ usage, busySince, cooldown, model }: {
         if (state.kind === "busy" && i === 0) return <span key={i} className={cls} aria-hidden="true"><Mark kind="tiny" draw className="spinning ag-ouro" label="" /></span>;
         return <span key={i} className={cls}>{s.text}</span>;
       })}
+      {state.kind === "idle" && usage.memory && onForget && (
+        <span className="s-memory">memory on · <button type="button" onClick={onForget} title="Erase what RAG remembers about this browser">forget</button></span>
+      )}
     </div>
   );
 }

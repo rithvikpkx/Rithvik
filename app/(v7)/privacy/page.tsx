@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { pageMeta } from "@/lib/seo";
+import ForgetMe from "@/components/agent-log/ForgetMe";
 import "@/components/agent-log/log.css";
 
 export const metadata: Metadata = pageMeta({
@@ -33,6 +34,12 @@ export default function Privacy() {
             and <b>everything you type into forms and the chat, as you type it</b>, including text you do not send. The only fields never recorded are the owner&rsquo;s admin login boxes.
           </li>
           <li><b>Agent conversations</b>: your messages, the agent&rsquo;s replies, and which tools and sources it used. They are linked to your visitor record.</li>
+          <li>
+            <b>Conversation memory.</b> RAG remembers a short summary of what you asked about on this browser for 90 days so it can pick up where you left off.
+            A summarizer writes it from your questions after a conversation goes quiet: the topics (such as a project or a role) and, if you gave your name, a line or two on
+            what you wanted. It never keeps your words verbatim, anything about other people, contact details, or health, religion, politics, sexuality, ethnicity,
+            immigration, money or family matters. Without a name, RAG only ever mentions a topic back. Say &lsquo;forget me&rsquo; or type <code>/forget</code> anytime.
+          </li>
           <li><b>Details you give</b>: if you send an email through the composer or a meeting request, the name, email, company, message and times you enter. Your email address is then attached to your visitor record, so earlier and later visits from this browser are tied to it.</li>
         </ul>
 
@@ -51,6 +58,7 @@ export default function Privacy() {
           <li>Visits, clicks and other events: 400 days.</li>
           <li>Session recordings: 90 days.</li>
           <li>Agent conversations: 180 days after the last message.</li>
+          <li>Conversation memory: 90 days after it was last updated, then deleted.</li>
           <li>The visitor cookie: one year, renewed on each visit. Clear your cookies to become a new visitor.</li>
           <li>Anonymous counts for the public status page (response times, token counts, errors; no message text): 400 days.</li>
         </ul>
@@ -61,6 +69,12 @@ export default function Privacy() {
           <a href="mailto:rithvikpkx@gmail.com">rithvikpkx@gmail.com</a> with the approximate time of your visit and, if you have it, the IP address you were
           using or the email you gave, and everything tied to it will be removed.
         </p>
+        <p>
+          To erase the conversation memory now, press Forget me (or say &lsquo;forget me&rsquo; to RAG, or type <code>/forget</code>). It deletes the summary and the
+          details you gave RAG about yourself (name, email, company, role, job posting) and stops RAG remembering this browser. Conversation logs are kept as above;
+          email for full deletion.
+        </p>
+        <ForgetMe />
 
         <p><Link href="/">Back to rithvik.ai</Link></p>
       </div>

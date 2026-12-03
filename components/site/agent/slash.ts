@@ -34,6 +34,8 @@ export type SlashCtx = {
   scroll: (ids: string[]) => void;
   /** Copies text; resolves to whether the clipboard took it. */
   copy: (text: string, msg: string) => Promise<boolean>;
+  /** Erases this browser's conversation memory and shared details (/api/agent/forget); logs its own row. */
+  forget: () => void;
 };
 
 /** Local time in the owner's current city, e.g. "7:42 PM PST". */
@@ -142,6 +144,7 @@ export function runSlash(raw: string, c: SlashCtx): void {
       break;
     }
     case "/usage": c.usage(); break;
+    case "/forget": c.forget(); break;
     case "/history": tool("History", "recent", c.history.slice(0, 6).join(" · ") || "No prompts yet"); break;
     case "/fullscreen": c.toggleFull(); break;
     case "/quit": c.close(); break;

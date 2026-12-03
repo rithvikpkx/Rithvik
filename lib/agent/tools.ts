@@ -77,6 +77,7 @@ export function toolDefs(a: Allowed): ToolDef[] {
       kind: enumOf(["recruiter", "engineer", "student", "founder", "other"], "What kind of visitor they said they are"),
       job: { type: "string", description: "A job posting they shared: its link or its text" },
     }),
+    fn("forget_me", "Forget this visitor: erase the conversation memory you keep between visits and the details they shared about themselves, and stop remembering them on this browser. Call it only when they clearly ask you to forget them or not to remember them.", {}),
     fn("open_recruiter_mode", "Switch to recruiter mode: a minimal, content-first page with the resume, experience, projects and an email form all open. Offer it when the visitor says they are a recruiter, hiring manager or hiring, or asks for just the essentials. It never opens by itself: the visitor gets an \"Open recruiter mode\" button.", {}),
     fn("arrange_window", "Open, close, move, resize or bring forward one of the site's floating windows: chat (this conversation, floated as a window), email (the composer), resume, play (the games), project (the open project; open one with open_project). Use it when the visitor asks to open, close, move, resize, tile or arrange windows, e.g. resume on the left and chat on the right. Moving, resizing and bringing forward apply at once; opening or closing follows the same rule as the other actions.", {
       window: enumOf([...WINDOWS], "Which window"),
@@ -193,6 +194,7 @@ export function validateToolCall(call: ToolCall, a: Allowed, now = new Date()): 
     }
     case "open_resume":
     case "open_recruiter_mode":
+    case "forget_me":
       return { id, name: call.name, args: {} };
     case "arrange_window": {
       const w = s("window"), act = s("action"), spot = s("spot"), size = s("size");
@@ -247,6 +249,8 @@ export type ToolCtx = {
   /** Screen actions run at once (voice mode, cursor mode) rather than becoming buttons; the replies say so. */
   immediate?: boolean;
   remember?: (facts: Record<string, string>) => Promise<boolean>;
+  /** forget_me: erases this browser's memory and self-given details (absent for the owner and evals). */
+  forget?: () => Promise<boolean>;
   readCode?: (repo?: string, path?: string) => Promise<{ text: string; summary: string }>;
 };
 
@@ -288,6 +292,14 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
       const ok = ctx.remember ? await ctx.remember(v.args) : false;
       kept.push({ ...v, result: ok ? "Noted for Rithvik" : "Not saved" });
       replies.push({ id: c.id, content: ok ? "Saved. Thank them briefly (Rithvik will see it); don't repeat it back in full." : "Could not save; carry on without mentioning it." });
+      continue;
+    }
+    if (v.name === "forget_me") {
+      const ok = ctx.forget ? await ctx.forget() : false;
+      kept.push({ ...v, result: ok ? "Forgot this visitor" : "Nothing remembered" });
+      replies.push({ id: c.id, content: ok
+        ? "Forgotten. Tell them conversation logs are kept as the privacy page says, and they can email Rithvik to delete everything."
+        : "Nothing is remembered about this visitor between visits. Tell them so; conversation logs are kept as the privacy page says, and they can email Rithvik to delete everything." });
       continue;
     }
     const toggle = isWindowToggle(v);

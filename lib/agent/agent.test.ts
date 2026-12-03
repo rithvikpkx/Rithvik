@@ -63,7 +63,7 @@ test("parseCommand splits name and arg, flags unknown", () => {
 });
 
 test("every documented command parses as known", () => {
-  assert.equal(COMMANDS.length, 26);
+  assert.equal(COMMANDS.length, 27);
   for (const [c] of COMMANDS) assert.equal(parseCommand(c)?.known, true);
 });
 
