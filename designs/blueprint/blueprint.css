@@ -97,15 +97,11 @@
 :root[data-design="blueprint"] .ly-status { font: 500 13px/1.45 var(--bp-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--bp-cyan); }
 :root[data-design="blueprint"] .ly-line { color: var(--bp-soft); }
 /* the photo: hairline frame, corner registration ticks a few mm outside it */
-:root[data-design="blueprint"] .pt::before { content: ""; position: absolute; left: calc(var(--pt-x) - 12px); top: calc(var(--pt-y) - 12px); width: calc(var(--pt-w) + 24px); height: calc(var(--pt-w) * .8 + 24px); pointer-events: none;
+:root[data-design="blueprint"] .pt::before { content: ""; position: absolute; left: calc(var(--pt-x) - 12px); top: calc(var(--pt-y) - 12px); width: calc(var(--pt-w) + 24px); height: calc(var(--pt-w) + 24px); pointer-events: none;
   --c: var(--bp-ink2);
   background: linear-gradient(var(--c), var(--c)) 0 0 / 14px 1px, linear-gradient(var(--c), var(--c)) 0 0 / 1px 14px, linear-gradient(var(--c), var(--c)) 100% 0 / 14px 1px, linear-gradient(var(--c), var(--c)) 100% 0 / 1px 14px,
     linear-gradient(var(--c), var(--c)) 0 100% / 14px 1px, linear-gradient(var(--c), var(--c)) 0 100% / 1px 14px, linear-gradient(var(--c), var(--c)) 100% 100% / 14px 1px, linear-gradient(var(--c), var(--c)) 100% 100% / 1px 14px;
   background-repeat: no-repeat; }
-:root[data-design="blueprint"] .pt-sheath { stroke-dasharray: 7 5; } /* a construction line until the ink runs down it */
-:root[data-design="blueprint"] .pt-node { border-width: 1.25px; transition: background-color 160ms ease, color 160ms ease, scale 200ms var(--ease-out); box-shadow: 0 0 0 4px var(--bp-paper2), 0 0 0 5px var(--bp-line); }
-:root[data-design="blueprint"] .pt-node::after { border-radius: 2px; font: 500 11px/1.2 var(--bp-mono); letter-spacing: .06em; text-transform: uppercase; border: 1px solid var(--bp-ink3); }
-@media (hover: hover) and (pointer: fine) { :root[data-design="blueprint"] .pt-node:hover { background: var(--bp-ink); color: var(--bp-paper2); } }
 
 /* ───────── the header: a title-block strip ───────── */
 :root[data-design="blueprint"] .ly-head { font: 500 11.5px/1 var(--bp-mono); letter-spacing: .1em; text-transform: uppercase; border-bottom: 1px solid var(--bp-line); }

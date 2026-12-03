@@ -93,10 +93,6 @@
 :root[data-design="foil"] .fo .pt { width: 100%; }
 /* a foil ring sits behind the photo, never over it */
 :root[data-design="foil"] .fo .pt::before { content: ""; position: absolute; left: calc(var(--pt-x) - 6px); top: calc(var(--pt-y) - 6px); width: calc(var(--pt-w) + 12px); aspect-ratio: 1; border-radius: 50%; background: conic-gradient(from 200deg, #8BF0D3, #94D4FF, #B9A8FF, #FFB3DA, #FFD79E, #8BF0D3); }
-:root[data-design="foil"] .fo .pt-node { box-shadow: 0 10px 24px -10px rgba(0, 0, 0, .8); }
-:root[data-design="foil"] .fo .pt-email { background: var(--fo-foil); color: #0A0A10; border-color: transparent; }
-:root[data-design="foil"] .fo .pt-node::after { background: var(--fo-fg); color: var(--fo-bg); font: 500 11px/1.2 var(--fo-m); border-radius: 6px; }
-@media (hover: hover) and (pointer: fine) { :root[data-design="foil"] .fo .pt-node:not(.pt-email):hover { border-color: var(--fo-mint); color: var(--fo-mint); } }
 :root[data-design="foil"] .fo-thesis { display: flex; flex-wrap: wrap; gap: 8px; margin: 30px 0 0; padding: 0; list-style: none; }
 :root[data-design="foil"] .fo-thesis li { display: inline-flex; align-items: center; gap: 9px; padding: 9px 14px; border-radius: 999px; border: 1px solid var(--fo-line); background: var(--fo-panel); font: 500 13.5px/1 var(--fo-m); }
 :root[data-design="foil"] .fo-thesis i { width: 7px; height: 7px; border-radius: 2px; rotate: 45deg; background: var(--fo-mint); }
@@ -280,8 +276,8 @@
 :root[data-design="foil"] .ly-last { font-weight: 500; }
 :root[data-design="foil"] .ly-status { font: 500 13px/1.4 var(--fo-m); letter-spacing: .06em; color: var(--fo-mint); }
 :root[data-design="foil"] .ly-line { color: var(--fo-mut); }
-/* the holo card behind the portrait: the photo is its art, the strings hang across its face */
-:root[data-design="foil"] .ly-hero-pt > .fo-hero-card { position: absolute; z-index: 0; left: -6%; right: -6%; top: -15%; perspective: 1100px; }
+/* the holo card behind the portrait: the photo is its art, the contact cloud floats across its face */
+:root[data-design="foil"] .ly-hero-pt > .fo-hero-card { position: absolute; z-index: 0; left: -6%; right: -6%; top: 50%; translate: 0 -50%; perspective: 1100px; }
 :root[data-design="foil"] .ly-hero-pt > .fo-hero-card .fo-tilt { width: 100%; }
 :root[data-design="foil"] .ly-hero-pt > .pt { z-index: 1; }
 :root[data-design="foil"] .fo-sec > .fo-h2 { margin: 0 0 clamp(40px, 5vw, 64px); }

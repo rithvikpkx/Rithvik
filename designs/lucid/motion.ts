@@ -125,7 +125,7 @@ export function useLucidMotion(root: RefObject<HTMLElement | null>) {
     }
 
     // ---------- the contact membrane: the buttons are drops of one liquid, necking where they come close ----------
-    const cl = el.querySelector<HTMLElement>(".cl");
+    const cl = el.querySelector<HTMLElement>(".cl:not(.cl-orbit)"); // the Contact cloud; the hero's keeps its filament
     const NS = "http://www.w3.org/2000/svg";
     let goo: SVGSVGElement | null = null, graf = 0, gvis = false;
     if (cl) {

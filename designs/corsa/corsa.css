@@ -127,12 +127,9 @@
 :root[data-design="corsa"] .co-tk[data-red] { stroke: var(--co-red-t); }
 :root[data-design="corsa"] .co-tn { fill: var(--co-mut); font: italic 700 15px/1 var(--co-sans); text-anchor: middle; dominant-baseline: central; }
 :root[data-design="corsa"] .co-tn[data-red] { fill: var(--co-red-t); }
-:root[data-design="corsa"] .co-needle { transform-box: view-box; transform-origin: 200px 150px; transform: rotate(calc(150deg + var(--rpm) * 240deg)); }
+:root[data-design="corsa"] .co-needle { transform-box: view-box; transform-origin: 200px 200px; transform: rotate(calc(150deg + var(--rpm) * 240deg)); } /* the photo centre in geometry.ts units */
 :root[data-design="corsa"] .co-needle path { fill: var(--co-red-t); filter: drop-shadow(0 0 4px rgba(255, 42, 20, .8)); }
 :root[data-design="corsa"] .pt-photo { box-shadow: 0 0 0 var(--pt-ring-w) var(--pt-ring), 0 0 0 calc(var(--pt-ring-w) + 1.5px) rgba(244, 241, 234, .55), var(--pt-shadow); }
-:root[data-design="corsa"] .pt-node { border-width: 1px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), 0 10px 18px -8px #000; transition: background 160ms ease, color 160ms ease, border-color 160ms ease, scale 200ms var(--ease-out); }
-:root[data-design="corsa"] .pt-node::after { border-radius: 3px; font: 500 11px/1.2 var(--co-mono); border: 1px solid var(--co-line2); }
-@media (hover: hover) and (pointer: fine) { :root[data-design="corsa"] .pt-node:hover { background: var(--co-red); color: #fff; border-color: transparent; } }
 
 /* ───────── sections: a sector marker on a livery stripe, then the title ───────── */
 :root[data-design="corsa"] .co-sec { position: relative; max-width: 1280px; margin: 0 auto; padding: clamp(112px, 13vw, 184px) clamp(20px, 5vw, 64px) 0; }

@@ -61,9 +61,6 @@
 
 /* whoami */
 @keyframes glyph-blink { 50% { opacity: 0; } }
-:root[data-design="glyph"] .pt-node { border-width: 1px; transition: background-color 120ms ease, color 120ms ease, scale 160ms var(--ease-out); }
-:root[data-design="glyph"] .pt-node::after { border-radius: 0; border: 1px solid var(--ui-line); font: 500 11px/1.2 var(--gl-d); }
-@media (hover: hover) and (pointer: fine) { :root[data-design="glyph"] .pt-node:hover { background: var(--gl-hue); color: #050505; } }
 
 /* ───────── work: ls + preview ───────── */
 

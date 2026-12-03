@@ -79,9 +79,6 @@
 
 /* ───────── about ───────── */
 @media (hover: hover) and (pointer: fine) { :root[data-design="nimbus"] .nb-pt-wrap:hover .nb-pt-c1 { transform: translateX(-16px); } :root[data-design="nimbus"] .nb-pt-wrap:hover .nb-pt-c2 { transform: translateX(16px); } }
-:root[data-design="nimbus"] .nb .pt-node { box-shadow: 0 4px 0 var(--nb-pale); transition: scale 200ms var(--ease-out), background-color 200ms ease; }
-:root[data-design="nimbus"] .nb .pt-node::after { background: var(--nb-ink); color: #FFFFFF; border-radius: 4px; font-family: var(--nb-mono); }
-@media (hover: hover) and (pointer: fine) { :root[data-design="nimbus"] .nb .pt-node:hover { background: var(--nb-sun); } }
 :root[data-design="nimbus"] .nb-about-txt .nb-p { margin: 0 0 1.1em; max-width: 32em; font-size: clamp(17px, 1.35vw, 19px); line-height: 1.65; color: var(--nb-muted); }
 :root[data-design="nimbus"] .nb-about-txt .nb-p:first-of-type { color: var(--nb-ink); }
 :root[data-design="nimbus"] .nb-thesis { display: flex; flex-wrap: wrap; gap: 8px; margin: 28px 0 0; padding: 0; list-style: none; }
