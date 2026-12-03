@@ -139,7 +139,8 @@ function fakePage(uniforms: [string, number][]) {
 }
 
 test("u_voice is a built-in: setUniform rejects it, setVoice feeds it (30 Hz, real changes only, never when calm)", async () => {
-  const { sent, frames, state, run, host } = fakePage([["u_time", 5126], ["u_voice", 35666], ["u_gain", 5126]]);
+  const uniforms: [string, number][] = [["u_time", 5126], ["u_voice", 35666], ["u_gain", 5126]];
+  const { sent, frames, state, run, host } = fakePage(uniforms);
   const rt = await import("./runtime.ts");
   const { GLSL_HEAD } = await import("./head.ts");
   assert.match(GLSL_HEAD, /uniform vec4 u_voice;/);
@@ -193,6 +194,17 @@ test("u_voice is a built-in: setUniform rejects it, setVoice feeds it (30 Hz, re
   state.now += 100;
   assert.equal(rt.setVoice([0.9, 0, 0, 0]), false);
   assert.equal(frames.length, 0);
+
+  // an on-demand look that never reads u_voice is not redrawn for it
+  state.lite = false;
+  uniforms.splice(uniforms.findIndex(([n]) => n === "u_voice"), 1); // the next link finds no u_voice
+  assert.equal(rt.mount(host, { source: "void main(){ gl_FragColor = vec4(1.); }", colors, scale: 0.5, onDemand: true }, false), true);
+  run();
+  state.now += 100;
+  assert.equal(rt.setVoice([0.6, 0, 0, 0]), true);
+  assert.equal(frames.length, 0);
+  assert.equal(rt.voiceLevel(), 0.6); // still held for a look that draws without the shader (Corsa)
+  rt.setVoice(null);
 
   rt.unmount();
 });
