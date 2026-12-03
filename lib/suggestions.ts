@@ -28,6 +28,7 @@ import { embedTexts } from "@/lib/embeddings";
 import { AUX_MODEL, complete } from "@/lib/openai";
 import {
   normalizeSuggestions,
+  answeredBy,
   containsGrounding,
   isRedundant,
   cosineSimilarity,
@@ -192,8 +193,9 @@ export async function generateSuggestions(
     const candidates = parseCandidates(parsed.suggestions);
     if (candidates.length === 0) return [];
 
-    // Gate 0a: cheap lexical repeat check, no network.
-    const lexFresh = candidates.filter((c) => !isRedundant(c.question, avoid));
+    // Gate 0a: cheap lexical repeat check, no network: not a question already asked or offered, and not one whose
+    // answer (its evidence) the visitor just read in this turn's answer.
+    const lexFresh = candidates.filter((c) => !isRedundant(c.question, avoid) && !answeredBy(answerJustGiven, c.evidence));
 
     // Gate 1: the quoted evidence must really be in the context we gave it.
     // Runs before the embedding call so we never pay to embed a candidate that
