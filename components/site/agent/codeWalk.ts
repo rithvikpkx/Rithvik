@@ -28,8 +28,10 @@ export function useCodeWalk(): WalkSnap {
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("lite");
 /** Resolves after `ms`, or as soon as `signal` aborts. */
 const hold = (ms: number, signal: AbortSignal) => new Promise<void>((r) => {
-  const t = setTimeout(r, ms);
-  signal.addEventListener("abort", () => { clearTimeout(t); r(); }, { once: true });
+  // the listener goes when the time is up too: mounted() polls through dozens of holds on one walk's signal
+  const end = () => { clearTimeout(t); signal.removeEventListener("abort", end); r(); };
+  const t = setTimeout(end, ms);
+  signal.addEventListener("abort", end, { once: true });
 });
 
 /** The code window once it has mounted (its chunk loads on first use), or null after ~4 s or an abort. */
@@ -46,7 +48,7 @@ async function mounted(signal: AbortSignal): Promise<HTMLElement | null> {
  *  step's line queues behind it (say() waits for quiet) instead of racing it. */
 function introStarted(signal: AbortSignal, max = 3000): Promise<void> {
   return new Promise((resolve) => {
-    const done = () => { off(); clearTimeout(t); resolve(); };
+    const done = () => { off(); clearTimeout(t); signal.removeEventListener("abort", done); resolve(); };
     const off = onLive((e) => { if (e.t === "out" && e.text.trim()) done(); });
     const t = setTimeout(done, max);
     signal.addEventListener("abort", done, { once: true });

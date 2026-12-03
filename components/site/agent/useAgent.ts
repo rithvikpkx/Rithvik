@@ -307,7 +307,9 @@ export function useAgent(host: Host) {
       case "show_code": {
         // the page trusts no frame: the walk is rebuilt through its own parser before anything is shown
         const walk = parseWalk(e.payload), open = host.openCode;
-        if (walk && open) act(`code:${walk.repo}/${walk.path}`, `Walk through ${walk.path}`, () => startCodeWalk(walk, open));
+        // the server already replied "Shown": say otherwise, or RAG would talk about a window nobody sees
+        if (!walk || !open) return "Rejected: the code window could not open here. Explain the code in words instead.";
+        act(`code:${walk.repo}/${walk.path}`, `Walk through ${walk.path}`, () => startCodeWalk(walk, open));
         return;
       }
       case "remember_visitor": // saved on the server; the row keeps it visible that the agent noted it
