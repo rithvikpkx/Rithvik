@@ -9,7 +9,9 @@ import { adminHeaders } from "@/lib/admin-tab";
 export type Phase = "off" | "connecting" | "ready" | "listening" | "thinking" | "speaking" | "error";
 export type LiveSnap = { phase: Phase; message: string; muted?: boolean };
 export type LiveHandlers = {
+  /** One transcript delta. Full duplex, so the two speakers' deltas can interleave; there is no end-of-turn event. */
   transcript: (who: "user" | "agent", delta: string) => void;
+  /** Voice mode ended: close the open rows and log what is left. Called once by stopLive. */
   turnEnd: () => void;
   /** Runs one tool call on the page (validated by the server first) and resolves to the result text for the model. */
   tool: (name: string, args: string) => Promise<string>;
@@ -30,7 +32,7 @@ let snap: LiveSnap = OFF;
 let s: {
   pc: RTCPeerConnection; dc: RTCDataChannel; mic: MediaStream; audio: HTMLAudioElement; ac: AudioContext;
   inA: AnalyserNode; outA: AnalyserNode; timers: ReturnType<typeof setTimeout>[]; idle?: ReturnType<typeof setTimeout>;
-  thinking: boolean; last: "user" | "agent" | null;
+  thinking: boolean; h: LiveHandlers;
 } | null = null;
 let gen = 0; // a stop() during connecting makes the late connect bail
 
@@ -81,12 +83,12 @@ function onEvent(h: LiveHandlers, raw: string) {
   switch (e.type) {
     case "session.started": set({ phase: "ready", message: "" }); touch(); break;
     case "session.input_transcript.delta":
-      if (s) { if (s.last === "agent") h.turnEnd(); s.last = "user"; s.thinking = true; }
+      if (s) s.thinking = true; // the deltas carry no turn boundaries; the agent's transcript groups them (lib/voice-turns)
       if (text) h.transcript("user", text);
       touch();
       break;
     case "session.output_transcript.delta":
-      if (s) { s.last = "agent"; s.thinking = false; }
+      if (s) s.thinking = false;
       if (text) h.transcript("agent", text);
       touch();
       break;
@@ -146,7 +148,7 @@ export async function startLive(h: LiveHandlers, prefs: LivePrefs) {
     if (!res.ok || !data.sdp) throw new Error(data.error ?? "Voice mode could not start.");
     if (mine !== gen) throw new Error("");
     await pc.setRemoteDescription({ type: "answer", sdp: data.sdp });
-    s = { pc, dc, mic, audio, ac, inA, outA, timers: [setTimeout(() => stopLive("Voice mode ended after 10 minutes."), MAX_MS)], thinking: false, last: null };
+    s = { pc, dc, mic, audio, ac, inA, outA, timers: [setTimeout(() => stopLive("Voice mode ended after 10 minutes."), MAX_MS)], thinking: false, h };
     dc.onmessage = (m) => onEvent(h, String(m.data));
     pc.onconnectionstatechange = () => { if (pc?.connectionState === "failed" || pc?.connectionState === "disconnected") stopLive("Voice mode disconnected."); };
     set({ phase: "ready", message: "" });
@@ -161,7 +163,8 @@ export async function startLive(h: LiveHandlers, prefs: LivePrefs) {
   }
 }
 
-/** Ends the session and releases the mic; `message` explains why when it ended by itself. */
+/** Ends the session and releases the mic, then closes the open transcript rows (however it ended: a click, Esc, the
+ *  timers or a dropped connection); `message` explains why when it ended by itself. */
 export function stopLive(message = "") {
   gen++;
   const x = s;
@@ -175,6 +178,7 @@ export function stopLive(message = "") {
     setTimeout(() => x.pc.close(), 300); // give session.close a moment to leave
   }
   set({ phase: "off", message, muted: false });
+  x?.h.turnEnd();
   if (message) setTimeout(() => { if (snap.phase === "off") set({ message: "" }); }, 5000);
 }
 
