@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clusterQuestions, delta, fillSeries, foldCountries, headline, parsePeriod, periodRange, questionKey, rankFeatures, rankLeads, scoreLead, shapeKpis } from "./shape.ts";
+import { clusterQuestions, dayLabel, delta, fillSeries, foldCountries, headline, parsePeriod, periodRange, questionKey, rankFeatures, rankLeads, scoreLead, shapeKpis } from "./shape.ts";
 import { centroid, countryName, toPoints } from "./geo.ts";
 import { rowsToItems } from "./replica.ts";
-import { hash32, hourRhythm, sessionStrip, visitorActivity } from "./strips.ts";
+import { countsAsActivity, hash32, hourRhythm, sessionStrip, visitorActivity } from "./strips.ts";
 
 const NOW = Date.UTC(2026, 10, 9, 14, 30);
 
@@ -135,4 +135,24 @@ test("strips: hour rhythm, conversation glyphs, visitor activity", () => {
   assert.deepEqual(a.a.keys, { agent_turn: 2 });
   assert.equal(hash32("x"), hash32("x"));
   assert.notEqual(hash32("x"), hash32("y"));
+});
+
+test("dayLabel groups by the owner's calendar day, not UTC's", () => {
+  const now = Date.parse("2026-12-03T03:00:00Z"); // Dec 2, 22:00 in Indianapolis
+  assert.equal(dayLabel("2026-12-02T23:00:00Z", now), "Today"); // UTC would call this yesterday
+  assert.equal(dayLabel("2026-12-02T04:00:00Z", now), "Yesterday"); // Dec 1, 23:00 local
+  assert.equal(dayLabel("2026-11-30T12:00:00Z", now), "Nov 30");
+  assert.equal(dayLabel("2026-12-02T23:00:00Z", now, "UTC"), "Yesterday");
+  assert.equal(dayLabel("garbage", now), "–");
+  const dst = Date.parse("2026-11-02T05:30:00Z"); // 00:30 local the day after the fall-back (a 25-hour day)
+  assert.equal(dayLabel("2026-11-01T05:00:00Z", dst), "Yesterday"); // Nov 1, 00:00 local
+});
+
+test("activity counts only case-study overlays and resume opens", () => {
+  const ev = [
+    { visit_id: "v", type: "overlay", data: { kind: "case" } }, { visit_id: "v", type: "overlay", data: { kind: "agent" } },
+    { visit_id: "v", type: "resume", data: { action: "open" } }, { visit_id: "v", type: "resume", data: { action: "close" } },
+    { visit_id: "v", type: "resume", data: { action: "download" } }, { visit_id: "v", type: "agent_turn" }, { visit_id: "v", type: "overlay", data: null },
+  ];
+  assert.deepEqual(ev.filter(countsAsActivity).map((e) => `${e.type}:${e.data?.kind ?? e.data?.action ?? ""}`), ["overlay:case", "resume:open", "agent_turn:"]);
 });
