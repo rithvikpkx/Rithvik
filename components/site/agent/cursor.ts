@@ -142,6 +142,17 @@ export function performAsync(name: string, a: Record<string, string>, go: () => 
 /** Hides the cursor now (a tour stopped). */
 export const hideCursor = () => hide(0);
 
+/** Glides the cursor to `target` and rests there, with no click (a tour pointing out part of RAG's UI). Queued with
+ *  the other actions; nothing moves when calm, and `alive` false skips it. */
+export function pointAsync(target: Element, alive: () => boolean = () => true): Promise<void> {
+  queue = queue.then(async () => {
+    if (!alive() || calm()) return;
+    await moveTo(target);
+    hide();
+  }).catch(() => { /* a failed animation never blocks the next action */ });
+  return queue;
+}
+
 /** Moves into the open composer and types the subject, then the message. */
 async function fill(d: { subject: string; body: string }) {
   const subj = (await appear("#cmp-subj")) as HTMLInputElement | null;

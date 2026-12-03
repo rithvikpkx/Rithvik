@@ -37,7 +37,7 @@ import type { Design, Item, NewItem, Turn } from "./types";
 import { markActing, startTour, tourControl } from "./tour";
 import { setCopilot } from "./copilot";
 import { isTourKind, type TourKind } from "@/lib/agent/tour";
-import { isTourChip } from "@/lib/agent/starters";
+import { tourChip } from "@/lib/agent/starters";
 
 /** What the agent needs from the surrounding site. */
 export type Host = {
@@ -274,8 +274,15 @@ export function useAgent(host: Host) {
   /** Starts a tour on the page; typed chat captions each stop in the log. `ok` false: it didn't start, `reply` says why. */
   const beginTour = useCallback((kind: TourKind, focus?: string) => startTour(kind, {
     content: hostRef.current.content, openCase: (s) => hostRef.current.openCase(s), openResume: () => hostRef.current.openResume(),
-    closeLayer: (k) => { hostRef.current.arrange?.({ window: k === "case" ? "project" : "resume", action: "close" }); },
+    closeLayer: (k) => { hostRef.current.arrange?.({ window: k === "case" ? "project" : k, action: "close" }); },
     hidePanel: () => hostRef.current.close(),
+    openPlay: (id) => hostRef.current.openPlay(id), setLite: (on) => hostRef.current.setLite(on),
+    looks: () => {
+      const d = hostRef.current.design;
+      if (!d) return null; // a lab harness without the switcher
+      return { current: d.current, set: (id) => d.setDesign(id, undefined, { silent: true }), // the tour's line names it; no toast
+        offered: d.entries.flatMap((x) => (x.kind === "design" ? [{ id: x.id, name: x.meta.name }] : [])) };
+    },
   }, { focus, caption: (text) => add({ kind: "answer", text, streaming: false }) }), [add]);
   /** A tour the visitor asked for directly (/tour, the starter chip): it starts at once, logged as a row. */
   const tourNow = useCallback((kind: TourKind) => {
@@ -730,7 +737,7 @@ export function useAgent(host: Host) {
   const submit = useCallback((raw: string): boolean => {
     const q = raw.trim();
     if (!q) return false;
-    const isSlash = q.startsWith("/");
+    const isSlash = q.startsWith("/"), chip = tourChip(q);
     if (!isSlash && cooldown && cooldown.until > Date.now()) {
       add({ kind: "note", tone: "warn", text: "Rate limited. Slash commands still work; questions resume when the timer clears." });
       return false;
@@ -751,7 +758,7 @@ export function useAgent(host: Host) {
         forget: () => void forgetMe(), tour: tourNow,
       });
     }
-    else if (isTourChip(q)) tourNow("quick"); // the "60-second tour" chip: the visitor's own click starts it
+    else if (chip) tourNow(chip); // a tour chip: the visitor's own click starts it
     // Starter chips answer instantly from content, with no /api/chat call.
     else if (!answerStarter(q, host.content, add, (a) => setTurns((p) => [...p, { q, a, suggestions: [], at: Date.now() }]))) void converse(q);
     return true;
