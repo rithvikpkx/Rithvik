@@ -182,3 +182,7 @@ html.lite .vo-invite { animation: none; }
 /* stills: the dim stays, the motion goes */
 @media (prefers-reduced-motion: reduce) { .vo-rest-chip { animation: none; } .vo-rest-tip { transition: none; translate: none; } }
 html.lite .vo-rest-chip { animation: none; }
+
+/* the co-pilot dot on the status line (StatusLine.tsx): voice mode with co-pilot remarks on */
+.agent-status .s-copilot { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.agent-status .s-copilot i { width: 6px; height: 6px; border-radius: 50%; background: var(--a-accent); }

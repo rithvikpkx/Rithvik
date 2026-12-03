@@ -55,7 +55,7 @@ export type ValidCall = { id: string; name: string; args: Record<string, string>
 
 /** Voice-only tools: toolDefs adds their definitions only with { live: true } (the voice route), and screenCalls refuses
  *  them unless ctx.live. A voice-only feature adds its name here and its definition in toolDefs' live list. */
-export const LIVE_ONLY: ReadonlySet<string> = new Set<string>([]);
+export const LIVE_ONLY: ReadonlySet<string> = new Set<string>(["set_copilot"]);
 
 const fn = (name: string, description: string, properties: Record<string, unknown> = {}, required: string[] = []): ToolDef => ({
   type: "function",
@@ -69,6 +69,7 @@ export function toolDefs(a: Allowed, opts: { live?: boolean } = {}): ToolDef[] {
   const sections = [...SECTION_IDS, ...a.projects.map((p) => `project-${p.slug}`), ...a.roles.map((r) => `experience-${r}`)];
   const live: ToolDef[] = opts.live ? [
     // voice-only definitions go here (each name also in LIVE_ONLY)
+    fn("set_copilot", "Turn your occasional unprompted remarks (co-pilot offers, like explaining what the visitor highlighted) off when the visitor says stop commenting or similar, or back on when they ask.", { state: enumOf(["on", "off"], "on or off") }, ["state"]),
   ] : [];
   return [
     fn("open_project", "Open a project's case sheet on the page.", { slug: enumOf(a.projects.map((p) => p.slug), "Project slug") }, ["slug"]),
@@ -260,6 +261,10 @@ export function validateToolCall(call: ToolCall, a: Allowed, now = new Date()): 
     case "tour_control": {
       const action = s("action");
       return (TOUR_CONTROLS as readonly string[]).includes(action) ? { id, name: call.name, args: { action } } : null;
+    }
+    case "set_copilot": {
+      const state = s("state");
+      return state === "on" || state === "off" ? { id, name: call.name, args: { state } } : null;
     }
     case "local_time": {
       const v = s("place");

@@ -26,6 +26,7 @@ import { runSlash } from "./slash";
 import { answerStarter } from "./starters";
 import type { Design, Item, NewItem, Turn } from "./types";
 import { markActing, startTour, tourControl } from "./tour";
+import { setCopilot } from "./copilot";
 import { isTourKind, type TourKind } from "@/lib/agent/tour";
 import { isTourChip } from "@/lib/agent/starters";
 
@@ -382,6 +383,12 @@ export function useAgent(host: Host) {
         const r = tourControl(a.action ?? "");
         add({ kind: "tool", name: tool.name, args: tool.args, result: r });
         return r;
+      }
+      case "set_copilot": { // voice only ("stop commenting"): the switch in the voice picker follows
+        const on = a.state === "on";
+        setCopilot(on);
+        add({ kind: "tool", name: tool.name, args: tool.args, result: on ? "Co-pilot on" : "Co-pilot off" });
+        return on ? "Co-pilot remarks are on." : "Co-pilot remarks are off: no more unprompted remarks. Say so in a few words.";
       }
     }
   }, [add, offer, compose, host, scroll, sectionName, sendMeeting, beginTour]);
