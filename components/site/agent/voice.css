@@ -49,6 +49,11 @@
 .vo-chips button[aria-checked="true"] { border-color: var(--a-accent); color: var(--a-accent); }
 .vo-chips button:focus-visible, .vo-try:focus-visible { outline: 2px solid var(--a-accent); outline-offset: 1px; }
 .vo-note { color: var(--a-muted); margin-top: -2px; }
+.vo-cap { text-transform: capitalize; }
+/* the voice list: grouped chips in a short scrolling box, so 22 voices don't push the card off a phone screen */
+.vo-voices { display: grid; gap: 8px; max-height: min(176px, 30vh); overflow-y: auto; overscroll-behavior: contain; padding: 3px; margin: -3px; /* room for the focus ring inside the scroll clip */ scrollbar-width: thin; }
+.vo-vgroup { display: grid; gap: 4px; }
+.vo-vk { color: var(--a-muted); font-size: 10px; letter-spacing: .04em; }
 .vo-rate { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
 .vo-rate b { color: var(--a-fg); font-weight: 500; }
 .vo-rate input { grid-column: 1 / -1; width: 100%; accent-color: var(--a-accent); }
