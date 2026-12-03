@@ -182,9 +182,12 @@ export async function POST(req: Request) {
 	const limited = await agentLimit(req, "chat", clientKey(req), RATE_LIMIT, RATE_LIMIT_GLOBAL); // none for the signed-in admin
 	if (!limited.ok) {
 		after(() => logRequest({ status: limited.status, errorKind: "rate_limited" }));
-		const text = limited.status === 429
-			? "You've reached the message limit. Please try again later."
-			: "Chat is temporarily unavailable. Please try again shortly.";
+		// a global-cap refusal is not the visitor's own limit, so it reads as busy (its headers carry their real window)
+		const text = limited.status !== 429
+			? "Chat is temporarily unavailable. Please try again shortly."
+			: limited.scope === "global"
+				? "Chat is busy right now. Please try again in a few minutes."
+				: "You've reached the message limit. Please try again later.";
 		return new Response(text, {
 			status: limited.status,
 			headers: { "Retry-After": String(limited.retryAfter), "Content-Type": "text/plain; charset=utf-8", ...rateHeaders(limited.info) },
