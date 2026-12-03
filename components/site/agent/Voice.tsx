@@ -1,7 +1,7 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyEvent } from "react";
 import { Icon } from "../Glyph";
-import { RATE_MAX, RATE_MIN, STYLES, VOICES, type StyleId } from "@/lib/voice";
+import { RATE_MAX, RATE_MIN, STYLES, VOICES, VOICE_GROUPS, ttsVoice, type StyleId, type Voice as VoiceInfo } from "@/lib/voice";
 import { setSpeaker, setVoicePrefs, speak, stopSpeaking, useSpeaker } from "./speech";
 import { RESUME_KEY, liveLevels, livePhase, startLive, stopLive, tuneLive, unmuteLive, useLive, type LiveHandlers, type Phase } from "./live";
 import { useVoice } from "./useVoice";
@@ -14,6 +14,42 @@ const STYLE_NAMES: Record<StyleId, string> = { natural: "Natural", upbeat: "Upbe
 const PREVIEW = "Hi, I'm RAG, Rithvik's agent. Ask me anything about his work.";
 const PHASE_TEXT: Record<Phase, string> = { off: "", connecting: "Connecting…", switching: "Switching voice…", ready: "Go ahead, I'm listening", listening: "Listening…", thinking: "Thinking…", speaking: "Speaking…", resting: "Resting, just start talking", error: "" };
 
+/** The voice picker: one radiogroup in a short scrolling box, its chips under Feminine / Masculine / Neutral labels.
+ *  A roving tabindex keeps it one tab stop; the arrow keys move through every voice in display order (across groups),
+ *  picking as they go, and Home/End jump to the ends. Opening it scrolls the current pick into view. */
+function VoiceChips({ value }: { value: string }) {
+  const box = useRef<HTMLSpanElement>(null);
+  const flat = VOICE_GROUPS.flatMap((g) => VOICES.filter((v) => v.group === g.id));
+  useEffect(() => {
+    const b = box.current, c = b?.querySelector<HTMLElement>('[aria-checked="true"]');
+    if (b && c) b.scrollTop = Math.max(0, c.offsetTop - b.offsetTop - b.clientHeight / 2); // the box only: scrollIntoView could move the page
+  }, []); // once, on open: later picks are made in view
+  const onKey = (e: ReactKeyEvent<HTMLSpanElement>) => {
+    const i = flat.findIndex((v) => v.id === value);
+    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    const to = e.key === "Home" ? 0 : e.key === "End" ? flat.length - 1 : step ? (i + step + flat.length) % flat.length : -1;
+    if (to < 0) return;
+    e.preventDefault(); // the arrows would otherwise scroll the box under the focus
+    setVoicePrefs({ voice: flat[to].id });
+    e.currentTarget.querySelector<HTMLButtonElement>(`[data-voice="${flat[to].id}"]`)?.focus();
+  };
+  return (
+    <span className="vo-voices" ref={box} role="radiogroup" aria-label="Voice" onKeyDown={onKey}>
+      {VOICE_GROUPS.map((g) => (
+        <span key={g.id} className="vo-vgroup" role="group" aria-labelledby={`vo-vg-${g.id}`}>
+          <span className="vo-vk" id={`vo-vg-${g.id}`}>{g.label}</span>
+          <span className="vo-chips">
+            {VOICES.filter((v) => v.group === g.id).map((v) => (
+              <button key={v.id} type="button" role="radio" data-voice={v.id} aria-checked={value === v.id} tabIndex={value === v.id ? 0 : -1}
+                title={v.note} onClick={() => setVoicePrefs({ voice: v.id })}>{v.id}</button>
+            ))}
+          </span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /** Voice controls for the agent bar. One voice system: the visitor's voice, style and speed picks drive both modes.
  *  - voice mode: a live, full-duplex conversation (./live) that can use the site's tools, transcripts flowing into the
  *    log through `live`, with a reactive orb (it swells with the visitor's voice and the agent's, swirls while thinking);
@@ -25,6 +61,7 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
   const lv = useLive();
   const on = lv.phase !== "off" && lv.phase !== "error";
   const [open, setOpen] = useState(false);
+  const picked: VoiceInfo = VOICES.find((v) => v.id === sp.voice) ?? VOICES[0];
   const pop = useRef<HTMLSpanElement>(null);
   const orb = useRef<HTMLSpanElement>(null);
   const label = useRef<HTMLSpanElement>(null);
@@ -179,12 +216,9 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
             {/* on phones the capsule keeps only voice mode and this popover, so read-aloud moves in here */}
             <label className="vo-k vo-aloud"><input type="checkbox" checked={sp.on} onChange={(e) => setSpeaker(e.target.checked)} /> Read replies aloud</label>
             <span className="vo-k">Voice</span>
-            <span className="vo-chips" role="radiogroup" aria-label="Voice">
-              {VOICES.map((v) => (
-                <button key={v.id} type="button" role="radio" aria-checked={sp.voice === v.id} title={v.note} onClick={() => setVoicePrefs({ voice: v.id })}>{v.id}</button>
-              ))}
-            </span>
-            <span className="vo-note">{VOICES.find((v) => v.id === sp.voice)?.note}</span>
+            <VoiceChips value={sp.voice} />
+            <span className="vo-note">{picked.note}</span>
+            {!picked.tts && <span className="vo-note">Read-aloud uses <span className="vo-cap">{ttsVoice(picked.id)}</span> for this voice</span>}
             {on && <span className="vo-note">Switching voice reconnects for a second</span>}
             <span className="vo-k">Style</span>
             <span className="vo-chips" role="radiogroup" aria-label="Style">
