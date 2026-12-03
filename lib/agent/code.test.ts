@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blockedPath, checkSteps, cleanSteps, fileText, langOf, numberLines, okPath, parseWalk, rangeHeader, splitLines, viewEnd, viewWindow, MAX_LINE, MAX_RANGE, VIEW_LINES, type CodeWalk } from "./code.ts";
+import { blockedPath, checkSteps, cleanSteps, fileHref, fileText, langOf, numberLines, okPath, parseWalk, rangeHeader, splitLines, viewEnd, viewWindow, MAX_LINE, MAX_RANGE, VIEW_LINES, type CodeWalk } from "./code.ts";
 import { screenCalls, validateToolCall, type Allowed, type ToolCtx } from "./tools.ts";
 
 const file = (n: number, line = (i: number) => `line ${i}`) => Array.from({ length: n }, (_, i) => line(i + 1)).join("\n") + "\n";
@@ -148,6 +148,10 @@ test("code: parseWalk rebuilds a walk and rejects a tampered one", () => {
     { ...WALK, href: "https://evil.example/rithvikpkx/BoilerFrame/blob/HEAD/app.py" },
     { ...WALK, href: "javascript:alert(1)" },
     { ...WALK, href: `${WALK.href}?x=1` },
+    { ...WALK, href: "https://github.com/rithvikpkx/BoilerFrame/blob/HEAD/../../attacker/repo" },
+    { ...WALK, href: "https://github.com/rithvikpkx/Other/blob/HEAD/server/app.py" }, // not the repo on show
+    { ...WALK, href: "https://github.com/rithvikpkx/BoilerFrame/blob/HEAD/server/other.py" },
+    { ...WALK, href: "https://github.com.evil.example/rithvikpkx/BoilerFrame/blob/HEAD/server/app.py" },
     { ...WALK, path: ".env" },
     { ...WALK, lines: [] },
     { ...WALK, lines: ["a", 2] },
@@ -157,6 +161,10 @@ test("code: parseWalk rebuilds a walk and rejects a tampered one", () => {
     { ...WALK, steps: [] },
   ];
   for (const b of bad) assert.equal(parseWalk(b), null, JSON.stringify(b)?.slice(0, 80));
+  // a path with a space: each segment encoded the same way on both ends
+  const spaced = { ...WALK, path: "src/Home page.jsx", href: fileHref("rithvikpkx", "BoilerFrame", "src/Home page.jsx") };
+  assert.equal(spaced.href, "https://github.com/rithvikpkx/BoilerFrame/blob/HEAD/src/Home%20page.jsx");
+  assert.deepEqual(parseWalk(spaced), spaced);
 });
 
 // ---- the show_code tool: validation, and the server-side screen with a stubbed file reader ----

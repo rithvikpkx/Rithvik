@@ -142,14 +142,23 @@ export function fileText(raw: unknown, path: string, maxBytes: number): FileText
   return { ok: true, body: new TextDecoder().decode(bytes) };
 }
 
+/** The GitHub page of `path` in `user`'s `repo` on its default branch, each segment encoded. The server builds a
+ *  walk's link with it from allow-listed names; the page checks a walk's link against it. */
+export const fileHref = (user: string, repo: string, path: string): string =>
+  `https://github.com/${user}/${encodeURIComponent(repo)}/blob/HEAD/${path.split("/").map(encodeURIComponent).join("/")}`;
+
 /** Rebuilds a walk that crossed the network (the page trusts no frame): every field re-checked, the link accepted only
- *  as a github.com file page, the lines re-capped, the steps re-validated against them. Null when anything is off. */
+ *  as the github.com page of this very repo and path, the lines re-capped, the steps re-validated against them. Null
+ *  when anything is off. */
 export function parseWalk(raw: unknown): CodeWalk | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
   const str = (v: unknown) => (typeof v === "string" ? v : "");
   const repo = str(r.repo), path = str(r.path), href = str(r.href), lang = str(r.lang);
-  if (!NAME.test(repo) || !okPath(path) || !/^https:\/\/github\.com\/[\w.\-]+\/[\w.\-]+\/blob\/[\w.\-/%]+$/.test(href)) return null;
+  if (!NAME.test(repo) || !okPath(path)) return null;
+  // the owner is the one part the page can't know; the rest must be the file on show, so no "../" can lead elsewhere
+  const user = href.match(/^https:\/\/github\.com\/([A-Za-z0-9-]{1,39})\//)?.[1];
+  if (!user || href !== fileHref(user, repo, path)) return null;
   if (!Array.isArray(r.lines) || !r.lines.length || r.lines.length > VIEW_LINES || !r.lines.every((l) => typeof l === "string" && l.length <= MAX_LINE + 1)) return null;
   const start = r.start, total = r.total;
   if (!Number.isInteger(start) || (start as number) < 1 || !Number.isInteger(total) || (total as number) < (start as number) + r.lines.length - 1) return null;

@@ -1,5 +1,5 @@
 import "server-only";
-import { fileText, numberLines, rangeHeader, type FileText } from "./code";
+import { fileHref, fileText, numberLines, rangeHeader, type FileText } from "./code";
 
 /** Reads Rithvik's public GitHub code for the agent's read_code tool: a repo's README and file tree, or one file, or a
  *  list of his public repos; and one file's text for the code window (readFile, show_code). Responses are cached an
@@ -55,7 +55,7 @@ export async function readFile(user: string, repo: string, path: string): Promis
     const f = fileText(await r.json(), path, MAX_BYTES);
     if (!f.ok) return { ok: false, error: `${path} ${WHY[f.why]}.`, summary: f.why === "elsewhere" ? "not shown" : f.why };
     // HEAD resolves to the default branch, the one the contents API just read
-    return { ok: true, body: f.body, href: `https://github.com/${user}/${encodeURIComponent(repo)}/blob/HEAD/${where}` };
+    return { ok: true, body: f.body, href: fileHref(user, repo, path) };
   } catch {
     return { ok: false, error: "GitHub timed out; answer from the profile.", summary: "GitHub unavailable" };
   }
