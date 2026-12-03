@@ -15,6 +15,7 @@ function replay(events: [StandbyEvent, number][]) {
 }
 
 test("session settings: defaults, clamping and junk", () => {
+  assert.equal(IDLE_S, 15); // standby after 15 quiet seconds unless VOICE_IDLE_S says otherwise
   assert.deepEqual(standbySession(), { wake_policy: { type: "speech", vad_threshold: WAKE_VAD }, idle_timeout_s: IDLE_S });
   assert.equal(standbySession("2").idle_timeout_s, 5);
   assert.equal(standbySession("600").idle_timeout_s, 60);

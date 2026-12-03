@@ -2,8 +2,8 @@
  *  and a small reducer that tracks resting / waking and measures how long the first reply takes after each wake.
  *  Docs: https://developers.openai.com/api/docs/guides/live-conversations ("Managing idle sessions"). */
 
-/** Defaults: 20 s of quiet before standby; a wake threshold a little above the API's 0.5 so room noise stays asleep. */
-export const IDLE_S = 20;
+/** Defaults: 15 s of quiet before standby; a wake threshold a little above the API's 0.5 so room noise stays asleep. */
+export const IDLE_S = 15;
 export const WAKE_VAD = 0.6;
 /** How long the "Waking up" chip stays after a resume. */
 export const WAKING_MS = 1500;

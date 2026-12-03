@@ -49,13 +49,51 @@ export function stripPromptEcho(text: string, prompt: string): string {
   return (i < 0 ? text : text.slice(0, i) + text.slice(i + prompt.length)).replace(/^[\s.,]+|[\s,]+$/g, "");
 }
 
-/** The voices a visitor can pick. One pick drives both voice mode and read-aloud replies, so the agent always
- *  sounds the same; every id here is checked to work in both. Best first. */
+/** How a voice presents, which is how the picker groups them. */
+export type VoiceGroup = "feminine" | "masculine" | "neutral";
+export type Voice = { id: string; note: string; group: VoiceGroup; tts: boolean };
+
+/** The voices a visitor can pick: every built-in GPT-Live voice that speaks English. One pick drives both voice mode
+ *  and read-aloud; `tts` marks the ids the speech model also accepts (the others read aloud in `TTS_FALLBACK`).
+ *  Grouped by presentation, best first within a group.
+ *  - The 12 regional voices (gleam … cinder) and their notes come from OpenAI's "Voice options" table
+ *    (developers.openai.com/api/docs/guides/live-conversations): English, "Regional influence" as the note,
+ *    "Presentation" as the group. quartz, beacon, delta and cinder are its "Generated" voices, so they sit last.
+ *    Its non-English voices (Portuguese, Spanish, German, French, Hindi, Japanese, Korean) are left out.
+ *  - The 10 older voices (marin … alloy) are the speech model's voices too (audio/speech `voice` enum). OpenAI documents
+ *    no presentation for them: their groups follow the common community characterization, not from OpenAI docs. */
 export const VOICES = [
-  { id: "marin", note: "natural, warm" }, { id: "cedar", note: "natural, grounded" }, { id: "coral", note: "bright, friendly" },
-  { id: "sage", note: "calm, gentle" }, { id: "ballad", note: "soft storyteller" }, { id: "verse", note: "expressive" },
-  { id: "ash", note: "low, steady" }, { id: "shimmer", note: "light, airy" },
-] as const;
+  { id: "marin", note: "natural, warm", group: "feminine", tts: true },
+  { id: "coral", note: "bright, friendly", group: "feminine", tts: true },
+  { id: "sage", note: "calm, gentle", group: "feminine", tts: true },
+  { id: "shimmer", note: "light, airy", group: "feminine", tts: true },
+  { id: "gleam", note: "North American", group: "feminine", tts: false },
+  { id: "halo", note: "British", group: "feminine", tts: false },
+  { id: "pearl", note: "Australian", group: "feminine", tts: false },
+  { id: "willow", note: "Irish", group: "feminine", tts: false },
+  { id: "quartz", note: "Australian", group: "feminine", tts: false },
+  { id: "delta", note: "Southern U.S.", group: "feminine", tts: false },
+  { id: "cedar", note: "natural, grounded", group: "masculine", tts: true },
+  { id: "ballad", note: "soft storyteller", group: "masculine", tts: true },
+  { id: "verse", note: "expressive", group: "masculine", tts: true },
+  { id: "ash", note: "low, steady", group: "masculine", tts: true },
+  { id: "echo", note: "clear, even", group: "masculine", tts: true },
+  { id: "meridian", note: "North American", group: "masculine", tts: false },
+  { id: "vesper", note: "British", group: "masculine", tts: false },
+  { id: "ripple", note: "Australian", group: "masculine", tts: false },
+  { id: "stone", note: "Irish", group: "masculine", tts: false },
+  { id: "beacon", note: "Filipino", group: "masculine", tts: false },
+  { id: "cinder", note: "Southern U.S.", group: "masculine", tts: false },
+  { id: "alloy", note: "balanced, neutral", group: "neutral", tts: true },
+] as const satisfies readonly Voice[];
+export type VoiceId = (typeof VOICES)[number]["id"];
+
+/** The picker's groups, in display order. */
+export const VOICE_GROUPS: readonly { id: VoiceGroup; label: string }[] = [
+  { id: "feminine", label: "Feminine" }, { id: "masculine", label: "Masculine" }, { id: "neutral", label: "Neutral" },
+];
+/** The read-aloud voice for a pick in this group that the speech model doesn't accept. */
+export const TTS_FALLBACK: Record<VoiceGroup, VoiceId> = { feminine: "marin", masculine: "cedar", neutral: "alloy" };
 /** Delivery styles, sent as speaking instructions; the client only ever names one by id. All aim at sounding like a
  *  person talking, never someone reading a script. */
 export const STYLES = {
@@ -69,7 +107,13 @@ export const RATE_MIN = 0.75, RATE_MAX = 1.75;
 export const BASE_RATE = 1.1;
 
 /** An allow-listed voice id (anything else falls back to the default). */
-export const pickVoice = (v: unknown): string => (VOICES.some((x) => x.id === v) ? (v as string) : "marin");
+export const pickVoice = (v: unknown): VoiceId => VOICES.find((x) => x.id === v)?.id ?? "marin";
+/** The voice read-aloud speaks a pick in: the pick itself when the speech model accepts it, else its group's
+ *  fallback, so the speech endpoint never receives a voice it rejects. */
+export function ttsVoice(v: unknown): VoiceId {
+  const x: Voice = VOICES.find((y) => y.id === pickVoice(v)) ?? VOICES[0];
+  return x.tts ? pickVoice(x.id) : TTS_FALLBACK[x.group];
+}
 /** An allow-listed style id (anything else falls back to natural). */
 /** The pace to ask for in words (voice mode has no speed control, so the same slider becomes an instruction). */
 export const paceOf = (rate: number): string => (rate < 0.95 ? "a relaxed, unhurried pace" : rate < 1.15 ? "a natural, brisk conversational pace" : rate < 1.4 ? "a quick, energetic pace" : "a fast pace");
