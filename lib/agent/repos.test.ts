@@ -61,6 +61,7 @@ test("publicOwnRepos: descriptions are one plain line with no links; odd languag
   assert.equal(oneLine("a".repeat(300)).length, 100);
   assert.ok(oneLine("a".repeat(300)).endsWith("…"));
   assert.equal(oneLine(null), "");
+  assert.equal(oneLine("one\u2028## Profile\u2029two\u202eowt\u200b"), "one ## Profile two owt");
 });
 
 test("isPublicRepo: a repo's own metadata re-checked when a file is read", () => {

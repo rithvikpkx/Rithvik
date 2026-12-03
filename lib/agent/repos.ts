@@ -62,7 +62,8 @@ export function isPublicRepo(raw: unknown, user: string): boolean {
  *  repeat), whitespace collapsed, cut at `max` with an ellipsis. */
 export function oneLine(v: unknown, max = MAX_DESC): string {
   if (typeof v !== "string") return "";
-  const s = v.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\b(?:https?:\/\/|www\.)\S+/gi, "").replace(/\s+/g, " ").trim();
+  // C0/C1 controls, Unicode line breaks (U+2028/9 would start a new prompt line), zero-width and bidi marks
+  const s = v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, " ").replace(/\b(?:https?:\/\/|www\.)\S+/gi, "").replace(/\s+/g, " ").trim();
   return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
 }
 
