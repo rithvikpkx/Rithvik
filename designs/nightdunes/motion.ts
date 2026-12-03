@@ -255,7 +255,7 @@ export function useNightDunesMotion(root: RefObject<HTMLElement | null>) {
     // the first paint may come before the canvas has its program: hand the sky its start once it does
     let tries = 0;
     /** Retries the first uniform for a few frames until the shader accepts it. */
-    const prime = () => { send("u_cam", [stars()]); if (sent.u_cam === undefined && tries++ < 40 && alive) requestAnimationFrame(prime); };
+    const prime = () => { if (!alive) return; send("u_cam", [stars()]); if (sent.u_cam === undefined && tries++ < 40) requestAnimationFrame(prime); };
     prime();
 
     // titles are written on the first time they arrive

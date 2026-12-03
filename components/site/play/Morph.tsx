@@ -114,6 +114,7 @@ export default function Morph() {
     const tick = (now: number) => {
       raf = 0;
       if (!sim || !seen || document.hidden) { last = 0; return; }
+      if (calm()) { settleSim(sim); draw(); last = 0; return; } // performance mode switched on mid-flight: the finished form, still
       const dt = last ? Math.min(0.033, (now - last) / 1000) : 1 / 60;
       last = now;
       const moving = stepSim(sim, dt), t = sim.t;

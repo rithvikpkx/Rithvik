@@ -14,4 +14,5 @@
   .gt { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(320px, 1fr); }
   .gt-copy .g-help { display: none; }
   .play-body:has(> .play-pane[data-pane="galton"]) { overflow: auto; }
+  .gt-board { touch-action: pan-y; } /* the pane scrolls here: a vertical swipe on the board must still scroll it (sideways still leans) */
 }

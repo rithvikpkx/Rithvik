@@ -297,3 +297,10 @@
 @media (prefers-reduced-motion: reduce) {
   :root[data-design="devboard"] :is(.ly-nav a, .ly-iam, .db-led, .db-rst i), :root[data-design="devboard"] .ly-nav a::after, :root[data-design="devboard"] .pt-photo::after { transition: none; }
 }
+
+/* mid widths: the gold pads and wide silkscreen tracking crowd the "I am Rithvik" box before the narrow layout takes over */
+@media (min-width: 861px) and (max-width: 1100px) {
+  :root[data-design="devboard"] .ly-head { letter-spacing: .04em; }
+  :root[data-design="devboard"] .ly-nav a { padding: 10px 7px 10px 33px; } /* pad and LED stay put: motion.ts PAD_X starts the routes there */
+  :root[data-design="devboard"] .ly-iam { letter-spacing: .04em; }
+}

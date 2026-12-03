@@ -59,6 +59,7 @@ function rig(h2: HTMLElement): Rig | null {
         fontFamily: cs.fontFamily, fontSize: cs.fontSize, fontWeight: cs.fontWeight, fontStyle: cs.fontStyle, fontStretch: cs.fontStretch,
         fontVariationSettings: cs.fontVariationSettings, fontFeatureSettings: cs.fontFeatureSettings, fontVariant: cs.fontVariant,
         textShadow: cs.textShadow, opacity: cs.opacity,
+        mixBlendMode: cs.mixBlendMode, // layered plates (Prism's anaglyph title) keep blending with each other inside the rig
       });
       st.setProperty("-webkit-text-stroke", `${cs.getPropertyValue("-webkit-text-stroke-width")} ${cs.getPropertyValue("-webkit-text-stroke-color")}`);
       const fill = cs.getPropertyValue("-webkit-text-fill-color"), see = (c: string) => !!c && c !== "transparent" && !/rgba\([^)]*,\s*0\)$/.test(c);

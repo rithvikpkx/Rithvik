@@ -142,6 +142,7 @@ export default function Galton() {
       if (!seen || document.hidden) { last = 0; return; }
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
       last = now;
+      if (calm() && state !== "done") { lean = leanT; settle(); draw(); last = 0; return; } // performance mode switched on mid-pour: the full board, still
       let busy = false;
       if (Math.abs(leanT - lean) > 0.003) { lean += (leanT - lean) * (1 - Math.exp(-dt * 6)); busy = true; } else lean = leanT;
       if (state === "pour") {
