@@ -1,9 +1,11 @@
 import "server-only";
 import { adminClient } from "@/lib/supabase-server";
-import { dayAfter, escapeLike, type Filters, type MessageRow, type SessionRow } from "./chats";
+import { chunks, dayAfter, dayStart, escapeLike, isShareable, type Filters, type MessageRow, type SessionRow } from "./chats";
 import { isShareLive, isShareToken, isUuid } from "./obs";
+import { ownerTz } from "@/lib/calendar/availability";
 
 export const LIST_LIMIT = 200;
+const ID_CHUNK = 150; // uuids per `in()` filter: ~5.5 KB of URL, well under PostgREST's limits
 
 export type SessionSummary = SessionRow & { turns: number; preview: string };
 
@@ -14,20 +16,31 @@ export async function listSessions(f: Filters): Promise<SessionSummary[]> {
   let ids: string[] | null = null;
   if (f.q) {
     const { data, error } = await db
-      .from("agent_messages").select("session_id").ilike("content", `%${escapeLike(f.q)}%`).limit(1000);
+      .from("agent_messages").select("session_id").ilike("content", `%${escapeLike(f.q)}%`)
+      .order("created_at", { ascending: false }).limit(1000); // newest matches first, so the cap drops the oldest
     if (error) throw error;
     ids = [...new Set((data ?? []).map((r) => r.session_id as string))];
     if (ids.length === 0) return [];
   }
-  let qb = db.from("agent_sessions").select("*").order("created_at", { ascending: false }).limit(LIST_LIMIT);
-  if (ids) qb = qb.in("id", ids);
-  if (f.email) qb = qb.not("visitor_email", "is", null);
-  if (f.followUp) qb = qb.eq("follow_up", true);
-  if (f.from) qb = qb.gte("created_at", `${f.from}T00:00:00Z`);
-  if (f.to) qb = qb.lt("created_at", dayAfter(f.to));
-  const { data: sessions, error } = await qb;
-  if (error) throw error;
-  if (!sessions?.length) return [];
+  const tz = f.from || f.to ? await ownerTz() : "UTC"; // the filter's days are the owner's days, not UTC's
+  /** One page of sessions, optionally limited to some ids; filters as in the form. */
+  const query = (only: string[] | null) => {
+    let qb = db.from("agent_sessions").select("*").order("created_at", { ascending: false }).limit(LIST_LIMIT);
+    if (only) qb = qb.in("id", only);
+    if (f.email) qb = qb.not("visitor_email", "is", null);
+    if (f.followUp) qb = qb.eq("follow_up", true);
+    if (f.from) qb = qb.gte("created_at", dayStart(f.from, tz));
+    if (f.to) qb = qb.lt("created_at", dayAfter(f.to, tz));
+    return qb;
+  };
+  // A search can match up to 1000 sessions; `in()` travels in the URL, so 1000 uuids (~37 KB) would overflow it.
+  // Each chunk returns its newest LIST_LIMIT, and the merge keeps the newest LIST_LIMIT overall.
+  const pages = await Promise.all((ids ? chunks(ids, ID_CHUNK) : [null]).map((c) => query(c)));
+  const failed = pages.find((p) => p.error);
+  if (failed?.error) throw failed.error;
+  const sessions = pages.flatMap((p) => (p.data ?? []) as SessionRow[])
+    .sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, LIST_LIMIT);
+  if (!sessions.length) return [];
 
   const { data: users, error: e2 } = await db
     .from("agent_messages").select("session_id, content")
@@ -55,7 +68,9 @@ export async function getSession(id: string): Promise<{ session: SessionRow; mes
 }
 
 /** The transcript behind a share token, or null when the token is malformed, unknown or expired.
- *  Only user and assistant rows, only the columns the public view renders. */
+ *  Only user and assistant rows, only the columns the public view renders. Voice-mode agent rows are left out: the
+ *  realtime audio runs browser to OpenAI, so the server never sees what the voice agent said and /api/voice/log stores
+ *  whatever the browser reports. Publishing that under "Agent" on rithvik.ai would let anyone put words in its mouth. */
 export async function getSharedTranscript(token: string): Promise<{ role: "user" | "assistant"; content: string; model: string | null }[] | null> {
   if (!isShareToken(token)) return null;
   const db = adminClient();
@@ -64,5 +79,5 @@ export async function getSharedTranscript(token: string): Promise<{ role: "user"
   const { data, error } = await db
     .from("agent_messages").select("role, content, model").eq("session_id", s.id).in("role", ["user", "assistant"]).order("created_at").order("id");
   if (error) throw error;
-  return (data ?? []) as { role: "user" | "assistant"; content: string; model: string | null }[];
+  return ((data ?? []) as { role: "user" | "assistant"; content: string; model: string | null }[]).filter(isShareable);
 }
