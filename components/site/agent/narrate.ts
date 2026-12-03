@@ -73,10 +73,16 @@ export function narrate<S extends NarrateStep>(o: NarrateOpts<S>): Narration {
   const speak = async (text: string, i: number, signal: AbortSignal): Promise<"spoken" | "dropped" | "interrupted"> => {
     o.caption?.(text, i);
     const est = estSpeechMs(text, rate);
-    if (!voice) { await hold(Math.max(MIN_CAPTION_MS, est), signal); return "spoken"; }
-    if (!(await say(text, { signal }))) return "dropped"; // waits for RAG to finish its own sentence first
-    const r = await waitSpoken(est, signal);
-    return r === "done" ? "spoken" : r;
+    if (voice && await say(text, { signal })) { // say waits for RAG to finish its own sentence first
+      const r = await waitSpoken(est, signal);
+      return r === "done" ? "spoken" : r;
+    }
+    if (signal.aborted) return "dropped"; // an outside control moved on; the loop ignores this
+    if (voice && !liveActive()) { stop(); return "dropped"; } // voice mode is gone: the narration ends with it
+    // typed chat, or a voice that took no line (its instructions budget is spent): keep caption pace, so the steps'
+    // actions never race through back to back
+    await hold(Math.max(MIN_CAPTION_MS, est), signal);
+    return "spoken";
   };
 
   const loop = async (): Promise<SeqState> => {

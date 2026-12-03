@@ -1,5 +1,5 @@
-import { agentLimit } from "@/lib/agent-limit";
-import { clientKey, peekRateLimit } from "@/lib/rate-limit";
+import { adminRequest, agentLimit } from "@/lib/agent-limit";
+import { clientKey, peekRateLimit, rateLimit } from "@/lib/rate-limit";
 import { getContent } from "@/lib/content";
 import { allowedFor, codeReader } from "@/lib/agent/allowed";
 import { screenCalls, validateToolCall } from "@/lib/agent/tools";
@@ -14,15 +14,20 @@ import { readJsonObject } from "@/lib/json-body";
 const PER_KEY = 120; // tool calls per IP per hour (a voice conversation makes a handful): the backstop under the budgets
 const GLOBAL = 3000;
 
-/** Counts one call of class `cls` against this conversation's budgets (lib/agent/voice-budget): per conversation, the
- *  10-second burst, and the hourly IP cap for costly classes. `lid` is the registered live id, or null to key the
- *  stricter fallback by IP. Null when the call may run, else the reply the voice says. The admin is exempt (agentLimit). */
+/** Counts one call of class `cls` against this conversation's budgets (lib/agent/voice-budget): the 10-second burst,
+ *  per conversation, and the hourly IP cap for costly classes. `lid` is the registered live id, or null to key the
+ *  stricter fallback by IP. Null when the call may run, else the reply the voice says. The admin is exempt. */
 async function spend(req: Request, cls: BudgetClass, lid: string | null, ip: string): Promise<string | null> {
-  const results = await Promise.all(budgetChecks(cls, lid !== null).map((c) => agentLimit(req, c.bucket, c.keyBy === "session" && lid ? lid : ip, c.cap, c.global, c.windowS)));
-  const denied = results.find((r): r is Extract<typeof r, { ok: false }> => !r.ok);
-  if (!denied) return null;
-  console.info(`[voice] budget ${cls} refused (${denied.scope})`);
-  return denied.status === 429 ? BUDGET_REFUSAL : "Rejected: that isn't available right now. Answer in words.";
+  if (await adminRequest(req)) return null;
+  // one at a time, in budgetChecks' order: the RPC records each hit it allows, so a check beside a refusal would
+  // spend budget on a call that never runs
+  for (const c of budgetChecks(cls, lid !== null)) {
+    const r = await rateLimit(c.bucket, c.keyBy === "session" && lid ? lid : ip, c.cap, c.global, c.windowS);
+    if (r.ok) continue;
+    console.info(`[voice] budget ${cls} refused (${c.bucket}, ${r.scope})`);
+    return r.status === 429 ? BUDGET_REFUSAL : "Rejected: that isn't available right now. Answer in words.";
+  }
+  return null;
 }
 
 /** POST { name, arguments, timeZone?, lid? } -> { call, reply }: validates one voice-mode tool call through the same
