@@ -2,6 +2,7 @@ import { COMMANDS, isAdminCommand, parseCommand } from "@/lib/agent/commands";
 import { findEntry } from "@/lib/agent/targets";
 import { GAMES, PLAY } from "@/lib/play/games";
 import type { Content } from "@/lib/content/types";
+import { TOUR_KINDS, isTourKind, type TourKind } from "@/lib/agent/tour";
 import { adminMode, runAdmin } from "./adminCommands";
 import { setSfx, sfxOn } from "./sfx";
 import type { Design, NewItem, Turn } from "./types";
@@ -37,6 +38,8 @@ export type SlashCtx = {
   copy: (text: string, msg: string) => Promise<boolean>;
   /** Erases this browser's conversation memory and shared details (/api/agent/forget); logs its own row. */
   forget: () => void;
+  /** Starts a narrated tour of the site at once; logs its own row. */
+  tour: (kind: TourKind) => void;
 };
 
 /** Local time in the owner's current city, e.g. "7:42 PM PST". */
@@ -139,6 +142,11 @@ export function runSlash(raw: string, c: SlashCtx): void {
       const prev = d.current;
       d.setDesign(pick.id);
       tool("SwitchDesign", pick.id, `Applied ${pick.name}`, () => d.setDesign(prev));
+      break;
+    }
+    case "/tour": {
+      const k = arg.trim().toLowerCase() || "quick";
+      if (isTourKind(k)) c.tour(k); else tool("Tour", arg, `Pick one: ${TOUR_KINDS.join(", ")}`);
       break;
     }
     case "/now": tool("LocalTime", c.content.now.city, `${localTime(c.content.now.tz)} · building ${c.content.now.building}`); break;

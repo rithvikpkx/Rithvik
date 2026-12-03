@@ -7,6 +7,9 @@ import { RESUME_KEY, liveActive, liveLevels, livePhase, startLive, stopLive, tun
 import { play, setSfx, useSfx } from "./sfx";
 import { useVoice } from "./useVoice";
 import { startPageFeed } from "./pageFeed";
+import { tourRunning } from "./tour";
+import { setCopilot, startCopilot, useCopilot } from "./copilot";
+import { useSite } from "../SiteProvider";
 import Standby from "./Standby";
 import { escElsewhere } from "./keys";
 import { VOICE_START } from "./voiceHint";
@@ -60,6 +63,8 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
   const { state, message, meterRef, start, stop } = useVoice(onTranscript);
   const sp = useSpeaker();
   const sfx = useSfx();
+  const copilot = useCopilot();
+  const { content } = useSite();
   const lv = useLive();
   const on = lv.phase !== "off" && lv.phase !== "error";
   const [open, setOpen] = useState(false);
@@ -97,6 +102,10 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
 
   // While voice mode is on, the page feed keeps the session told what the visitor is looking at.
   useEffect(() => (on ? startPageFeed(() => handlers.current.context?.()) : undefined), [on]);
+  // ...and the co-pilot may offer help, a few times at most (lib/agent/copilot has the rules)
+  const site = useRef(content);
+  useEffect(() => { site.current = content; });
+  useEffect(() => (on ? startCopilot(() => site.current) : undefined), [on]);
 
   // Picks made during a session apply to it: style and speed at once, a new voice after a quick reconnect (./live).
   useEffect(() => { if (on) tuneLive({ voice: sp.voice, style: sp.style, rate: sp.rate }); }, [on, sp.voice, sp.style, sp.rate]);
@@ -145,7 +154,8 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       // (not while a window, the Artboard or a dialog has focus: those own their Esc)
-      if (e.key === "Escape" && (keys.current.busy || keys.current.speaking || keys.current.on) && !escElsewhere(e, pop.current?.closest(".agent") ?? null)) {
+      // (and not during a tour: its first Esc pauses it, the next stops it, and voice mode stays on)
+      if (e.key === "Escape" && !tourRunning() && (keys.current.busy || keys.current.speaking || keys.current.on) && !escElsewhere(e, pop.current?.closest(".agent") ?? null)) {
         e.stopPropagation(); stopSpeaking(); stop(true); setOpen(false);
         if (keys.current.on) { stopLive(); play("stop"); } // the same falling pair as the button
         return;
@@ -226,6 +236,9 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
             <label className="vo-k vo-aloud"><input type="checkbox" checked={sp.on} onChange={(e) => setSpeaker(e.target.checked)} /> Read replies aloud</label>
             <label className="vo-k vo-sfx" title="Soft clicks and chimes when RAG acts on the page">
               <input type="checkbox" checked={sfx} onChange={(e) => setSfx(e.target.checked)} /> <Icon name="volume-2" /> Sound effects
+            </label>
+            <label className="vo-k vo-sfx" title="In voice mode RAG may offer help now and then (three times at most), like explaining what you highlighted">
+              <input type="checkbox" checked={copilot} onChange={(e) => setCopilot(e.target.checked)} /> <Icon name="mouse-pointer-2" /> Co-pilot remarks
             </label>
             <span className="vo-k">Voice</span>
             <VoiceChips value={sp.voice} />

@@ -75,7 +75,11 @@ export default function SiteProvider({ content, children, overlays = <Overlays /
   const [overlay, setLast] = useState<Overlay>(null);
   const [layers, setLayers] = useState<Layers>({});
   /** Opens (or refreshes) one layer, leaving the others open. */
-  const setOverlay = useCallback((o: NonNullable<Overlay>) => { setLast(o); setLayers((l) => ({ ...l, [o.kind]: o })); }, []);
+  const setOverlay = useCallback((o: NonNullable<Overlay>) => {
+    setLast(o); setLayers((l) => ({ ...l, [o.kind]: o }));
+    // voice mode's co-pilot (components/site/agent/copilot) notices a case sheet or the resume opening
+    window.dispatchEvent(new CustomEvent("rv:overlay", { detail: { kind: o.kind, slug: o.kind === "case" ? o.slug : undefined } }));
+  }, []);
   const close = useCallback((kind?: LayerKind) => {
     setLayers((l) => {
       const k = kind ?? overlay?.kind;

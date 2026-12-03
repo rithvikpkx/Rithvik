@@ -1,7 +1,7 @@
 "use client";
 import { memo, useEffect, useRef, useState } from "react";
 import { COMMANDS, runsOnClick } from "@/lib/agent/commands";
-import { STARTER_QUESTIONS } from "@/lib/agent/starters";
+import { STARTER_QUESTIONS, TOUR_CHIP } from "@/lib/agent/starters";
 import SimpleMarkdown from "@/components/SimpleMarkdown";
 import { Icon } from "../Glyph";
 import ArtifactView from "../charts/ArtifactView";
@@ -17,7 +17,7 @@ export type RowHandlers = {
   cite: (anchor: string) => void; // footnote click: scroll to + highlight the source
 };
 
-const STARTERS = [...STARTER_QUESTIONS, "/theme random"];
+const STARTERS = [TOUR_CHIP, ...STARTER_QUESTIONS, "/theme random"];
 
 /** True when motion should be skipped (performance mode or reduced motion): text then appears as it arrives. */
 const instant = () => document.documentElement.classList.contains("lite") || matchMedia("(prefers-reduced-motion: reduce)").matches;

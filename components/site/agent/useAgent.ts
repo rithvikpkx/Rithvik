@@ -28,6 +28,10 @@ import { feedDelta, flushTurns, liveTurns, type TurnOp, type Who } from "@/lib/v
 import { runSlash } from "./slash";
 import { answerStarter } from "./starters";
 import type { Design, Item, NewItem, Turn } from "./types";
+import { markActing, startTour, tourControl } from "./tour";
+import { setCopilot } from "./copilot";
+import { isTourKind, type TourKind } from "@/lib/agent/tour";
+import { isTourChip } from "@/lib/agent/starters";
 
 /** What the agent needs from the surrounding site. */
 export type Host = {
@@ -256,6 +260,21 @@ export function useAgent(host: Host) {
     }
   }, [add, patch]);
 
+  // A tour outlives the render that started it, so it reads the newest host when it acts.
+  const hostRef = useRef(host);
+  useEffect(() => { hostRef.current = host; });
+  /** Starts a tour on the page; typed chat captions each stop in the log. `ok` false: it didn't start, `reply` says why. */
+  const beginTour = useCallback((kind: TourKind, focus?: string) => startTour(kind, {
+    content: hostRef.current.content, openCase: (s) => hostRef.current.openCase(s), openResume: () => hostRef.current.openResume(),
+    closeLayer: (k) => { hostRef.current.arrange?.({ window: k === "case" ? "project" : "resume", action: "close" }); },
+    hidePanel: () => hostRef.current.close(),
+  }, { focus, caption: (text) => add({ kind: "answer", text, streaming: false }) }), [add]);
+  /** A tour the visitor asked for directly (/tour, the starter chip): it starts at once, logged as a row. */
+  const tourNow = useCallback((kind: TourKind) => {
+    const r = beginTour(kind);
+    add({ kind: "tool", name: "Tour", args: kind, result: r.ok ? `Narrating the ${kind} tour` : r.reply });
+  }, [add, beginTour]);
+
   /** Handles a model tool call the server already validated; the client re-checks names against content.
    *  Typed chat: side effects only become buttons, so nothing happens until the visitor clicks. Voice mode (`now`):
    *  the visitor asked out loud, so they happen at once with a tool row, except a meeting request and recruiter mode
@@ -269,7 +288,8 @@ export function useAgent(host: Host) {
     const cursor = cursorOn();
     const act: typeof offer = (key, label, go, extra) => {
       if (!(now || cursor) || extra?.once) return offer(key, label, go, extra);
-      if (cursor) perform(e.name, a, go); else go();
+      const mine = () => { markActing(); return go(); }; // what RAG opens itself never prompts a co-pilot remark
+      if (cursor) perform(e.name, a, mine); else mine();
       if (!key.startsWith("design:")) add({ kind: "tool", name: tool.name, args: tool.args, result: label.replace(/^[↗↓]\s*/, "") }); // a design switch logs its own row, with undo
     };
     switch (e.name) {
@@ -366,8 +386,27 @@ export function useAgent(host: Host) {
         }
         act("compose", "Draft email", () => compose(a.subject ?? "", a.body ?? ""));
         return;
+      case "start_tour": { // typed: a "Start the tour" button; voice: at once, and the voice hears the tour's own reply
+        if (!isTourKind(a.kind)) return;
+        const kind = a.kind, focus = a.focus;
+        if (!now) { act("tour", "Start the tour", () => { const r = beginTour(kind, focus); if (!r.ok) add({ kind: "note", text: r.reply }); }); return; }
+        const r = beginTour(kind, focus);
+        add({ kind: "tool", name: tool.name, args: tool.args, result: r.ok ? `Narrating the ${kind} tour` : r.reply });
+        return r.reply;
+      }
+      case "tour_control": { // steering a tour already on screen: applies at once
+        const r = tourControl(a.action ?? "");
+        add({ kind: "tool", name: tool.name, args: tool.args, result: r });
+        return r;
+      }
+      case "set_copilot": { // voice only ("stop commenting"): the switch in the voice picker follows
+        const on = a.state === "on";
+        setCopilot(on);
+        add({ kind: "tool", name: tool.name, args: tool.args, result: on ? "Co-pilot on" : "Co-pilot off" });
+        return on ? "Co-pilot remarks are on." : "Co-pilot remarks are off: no more unprompted remarks. Say so in a few words.";
+      }
     }
-  }, [add, offer, compose, host, scroll, sectionName, sendMeeting]);
+  }, [add, offer, compose, host, scroll, sectionName, sendMeeting, beginTour]);
 
   /** Copies text and says how it went (a toast either way). Resolves to whether the clipboard took it. */
   const copy = useCallback(async (text: string, msg: string): Promise<boolean> => {
@@ -665,13 +704,14 @@ export function useAgent(host: Host) {
         openCase: host.openCase, openResume: host.openResume, openComposer: compose,
         openPlay: host.openPlay, lite: host.lite, setLite: host.setLite, share: () => void share(true), canShare: !!sessionId && turns.length > 0, download: downloadChat,
         canExport: items.some((i) => i.kind === "user"), // the same test as the header's Copy/Download buttons
-        forget: () => void forgetMe(),
+        forget: () => void forgetMe(), tour: tourNow,
       });
     }
+    else if (isTourChip(q)) tourNow("quick"); // the "60-second tour" chip: the visitor's own click starts it
     // Starter chips answer instantly from content, with no /api/chat call.
     else if (!answerStarter(q, host.content, add, (a) => setTurns((p) => [...p, { q, a, suggestions: [], at: Date.now() }]))) void converse(q);
     return true;
-  }, [add, clear, compose, converse, cooldown, copy, exportMd, downloadChat, forgetMe, history, host, interrupt, items, scroll, sessionId, share, showUsage, turns]);
+  }, [add, clear, compose, converse, cooldown, copy, exportMd, downloadChat, forgetMe, history, host, interrupt, items, scroll, sessionId, share, showUsage, turns, tourNow]);
 
   /** ↑/↓ through prompt history; returns the text to put in the input, or null when there is none. */
   const recall = useCallback((dir: 1 | -1): string | null => {

@@ -14,7 +14,8 @@ let at = { x: -1, y: -1 };
 let queue: Promise<void> = Promise.resolve(); // one action at a time, in order
 let hideT: ReturnType<typeof setTimeout> | undefined;
 
-const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("lite");
+/** Reduced motion or performance mode: nothing glides, and scrolls jump. */
+export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("lite");
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Whether cursor mode is on (persisted per browser). */
@@ -113,6 +114,12 @@ function targetFor(name: string, a: Record<string, string>): Element | null {
 /** Acts out one action with the cursor, then runs it (`go`). Email drafts are typed into the composer. Queued, so
  *  several actions in one answer play one after another. Falls back to just running when calm or untargetable. */
 export function perform(name: string, a: Record<string, string>, go: () => void, draft?: { open: () => void; subject: string; body: string }) {
+  void performAsync(name, a, go, draft);
+}
+
+/** perform(), resolving once this action has run. It never checks cursor mode (callers decide), so a tour animates
+ *  with cursor mode off. */
+export function performAsync(name: string, a: Record<string, string>, go: () => void, draft?: { open: () => void; subject: string; body: string }): Promise<void> {
   queue = queue.then(async () => {
     const t = targetFor(name, a);
     if (calm() || !t) {
@@ -126,7 +133,11 @@ export function perform(name: string, a: Record<string, string>, go: () => void,
     play("landed");
     hide();
   }).catch(() => { /* a failed animation never blocks the next action */ });
+  return queue;
 }
+
+/** Hides the cursor now (a tour stopped). */
+export const hideCursor = () => hide(0);
 
 /** Moves into the open composer and types the subject, then the message. */
 async function fill(d: { subject: string; body: string }) {
