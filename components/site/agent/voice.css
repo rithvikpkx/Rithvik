@@ -61,6 +61,10 @@
 .vo-try:disabled { opacity: .55; cursor: default; } /* "Live now": the live voice is the preview */
 .vo-aloud { display: none; align-items: center; gap: 8px; cursor: pointer; }
 .vo-aloud input { accent-color: var(--a-accent); margin: 0; }
+/* earcons for RAG's actions: shown at every width (unlike read-aloud, which has its own button on wide screens) */
+.vo-sfx { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.vo-sfx input { accent-color: var(--a-accent); margin: 0; }
+.vo-sfx .ic { width: 13px; height: 13px; flex: none; }
 /* phones: the capsule keeps voice mode and settings only (the keyboard has its own dictation; read-aloud moves into
    the settings card), so the prompt keeps room to type */
 @media (max-width: 560px) {

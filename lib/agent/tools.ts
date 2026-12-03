@@ -6,6 +6,10 @@ import type { ToolCall, ToolDef } from "../openai.ts";
 import { calendarTools, runCalendarTool } from "../calendar/tools.ts";
 import { validateMeeting } from "./meeting.ts";
 import { ARTIFACT_TYPES, MAX_COLS, MAX_HTML, MAX_POINTS, MAX_ROWS, MAX_SERIES, MAX_TEXT, parseArtifact, type ArtifactSpec } from "./artifacts.ts";
+import { WINDOWS } from "./context.ts";
+
+// The window names live with page awareness (context.ts), so the browser's page feed can allow-list them too.
+export { WINDOWS };
 
 /** Whole-page sections every design carries (plus project-<slug> / experience-<slug>). */
 export const SECTION_IDS = ["top", "work", "experience", "about", "play", "questions", "contact"];
@@ -16,7 +20,6 @@ export const MAX_SIDE_EFFECTS = 2;
 /** Read-only calendar tools: the server runs them inside the step loop; the visitor is never asked. */
 const CALENDAR = new Set(["check_availability", "suggest_times"]);
 const CALENDAR_KEYS = new Set(["startISO", "fromISO", "days", "durationMin", "count", "visitorTz"]);
-export const WINDOWS = ["chat", "email", "resume", "play", "project"] as const;
 export const WINDOW_ACTIONS = ["open", "close", "move", "front"] as const;
 export const SPOTS = ["left", "right", "center", "top-left", "top-right", "bottom-left", "bottom-right"] as const;
 export const SIZES = ["small", "medium", "large", "full"] as const;
@@ -43,8 +46,15 @@ export type Allowed = {
   repos?: string[]; // GitHub repos linked from project pages (read_code)
 };
 
-/** `artifact` is set only for render_artifact: the rebuilt spec the route sends as an `artifact` frame (no tool row). */
-export type ValidCall = { id: string; name: string; args: Record<string, string>; result?: string; artifact?: ArtifactSpec };
+/** `artifact` is set only for render_artifact: the rebuilt spec the route sends as an `artifact` frame (no tool row).
+ *  `payload` is the same idea for other structured results (a code walk, a diagram, an x-ray): args stay flat strings
+ *  for the tool row, and the server-built structure rides here. It crosses the network as JSON, so the page rebuilds it
+ *  through the feature's own parser before use (as it does parseArtifact); voice mode hands it to runTool. */
+export type ValidCall = { id: string; name: string; args: Record<string, string>; result?: string; artifact?: ArtifactSpec; payload?: unknown };
+
+/** Voice-only tools: toolDefs adds their definitions only with { live: true } (the voice route), and screenCalls refuses
+ *  them unless ctx.live. A voice-only feature adds its name here and its definition in toolDefs' live list. */
+export const LIVE_ONLY: ReadonlySet<string> = new Set<string>([]);
 
 const fn = (name: string, description: string, properties: Record<string, unknown> = {}, required: string[] = []): ToolDef => ({
   type: "function",
@@ -52,9 +62,13 @@ const fn = (name: string, description: string, properties: Record<string, unknow
 });
 const enumOf = (values: string[], description: string) => ({ type: "string", enum: values, description });
 
-/** Function definitions for this turn. Enums carry the valid names so the model rarely guesses. */
-export function toolDefs(a: Allowed): ToolDef[] {
+/** Function definitions for this turn. Enums carry the valid names so the model rarely guesses. `live` (voice mode's
+ *  backend only, never /api/chat) adds the voice-only tools in LIVE_ONLY. */
+export function toolDefs(a: Allowed, opts: { live?: boolean } = {}): ToolDef[] {
   const sections = [...SECTION_IDS, ...a.projects.map((p) => `project-${p.slug}`), ...a.roles.map((r) => `experience-${r}`)];
+  const live: ToolDef[] = opts.live ? [
+    // voice-only definitions go here (each name also in LIVE_ONLY)
+  ] : [];
   return [
     fn("open_project", "Open a project's case sheet on the page.", { slug: enumOf(a.projects.map((p) => p.slug), "Project slug") }, ["slug"]),
     fn("show_section", "Scroll the page to a section.", { id: enumOf(sections, "Section id") }, ["id"]),
@@ -102,6 +116,7 @@ html: for "make a visual / infographic / summary card / something cool", design 
       times: { type: "array", items: { type: "string" }, maxItems: 5, description: "1-5 proposed times, each with a date and time, ideally checked free" },
       notes: { type: "string", description: "Anything else the visitor wants Rithvik to know" },
     }, ["name", "email", "times"]),
+    ...live,
   ];
 }
 
@@ -241,19 +256,24 @@ export function validateToolCall(call: ToolCall, a: Allowed, now = new Date()): 
   return null;
 }
 
-/** Validates a step's calls in order, caps side effects, and runs calendar lookups (`visitorTz` is the server-checked
- *  zone and overrides whatever the model passed). Returns the kept calls and, for every call (kept or not), the
- *  tool message the model sees next step. */
-/** Server-side effects a tool may need: saving what the visitor told the agent (absent for the owner and evals). */
+/** Server-side effects a tool may need: saving what the visitor told the agent (absent for the owner and evals). Every
+ *  member is optional, so this is the extension point for tools that must fetch or look something up before they can be
+ *  validated (validateToolCall stays sync and pure): add an optional member here, pass it from the routes that offer
+ *  the tool, and use it in that tool's screenCalls branch, like readCode for read_code. */
 export type ToolCtx = {
   /** Screen actions run at once (voice mode, cursor mode) rather than becoming buttons; the replies say so. */
   immediate?: boolean;
+  /** The voice session's tool route (/api/voice/tool): the only caller allowed the LIVE_ONLY tools. */
+  live?: boolean;
   remember?: (facts: Record<string, string>) => Promise<boolean>;
   /** forget_me: erases this browser's memory and self-given details (absent for the owner and evals). */
   forget?: () => Promise<boolean>;
   readCode?: (repo?: string, path?: string) => Promise<{ text: string; summary: string }>;
 };
 
+/** Validates a step's calls in order, caps side effects, and runs calendar lookups (`visitorTz` is the server-checked
+ *  zone and overrides whatever the model passed). Returns the kept calls and, for every call (kept or not), the
+ *  tool message the model sees next step. */
 export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(), visitorTz?: string, ctx: ToolCtx = {}): Promise<{ kept: ValidCall[]; replies: { id: string; content: string }[] }> {
   const kept: ValidCall[] = [];
   const replies: { id: string; content: string }[] = [];
@@ -268,6 +288,7 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
       replies.push({ id: c.id, content: why ? `Rejected: ${why} Ask the visitor to fix it, then call request_meeting again.` : bad ? `Rejected: ${bad} Fix the data and call render_artifact once more, or answer in text.` : "Rejected: unknown tool or argument. Do not retry it; answer in text." });
       continue;
     }
+    if (LIVE_ONLY.has(v.name) && !ctx.live) { replies.push({ id: c.id, content: "Rejected: that only works in voice mode. Answer in text." }); continue; }
     if (v.artifact) {
       if (++artifacts > MAX_ARTIFACTS) { replies.push({ id: c.id, content: "Rejected: one artifact per answer." }); continue; }
       kept.push(v);
