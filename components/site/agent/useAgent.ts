@@ -1,7 +1,10 @@
 "use client";
 import { speak, stopSpeaking } from "./speech";
 import { cursorOn, perform } from "./cursor";
-import { RESUME_KEY, liveActive, liveId, liveQuiet } from "./live";
+import { RESUME_KEY, comment, liveActive, liveId, liveQuiet } from "./live";
+import { play } from "./sfx";
+import { LOOK_WAIT, lookAllowed, operate } from "../play/bus";
+import { needsClick, operateLabel } from "@/lib/agent/controls";
 import { adminHeaders } from "@/lib/admin-tab";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { historyMessages, loadHistory, pushHistory, saveHistory, stepHistory } from "@/lib/agent/history";
@@ -303,6 +306,8 @@ export function useAgent(host: Host) {
         const entry = d?.entries.find((x) => x.id === a.id);
         if (!d || !entry) return;
         const name = entry.kind === "design" ? entry.meta.name : entry.name;
+        // acting at once, the agent may not flash the page: one look change per 3 s, three per 10 s
+        if ((now || cursor) && !lookAllowed()) { if (now) return LOOK_WAIT; host.toast("The look just changed. Ask again in a moment."); return; }
         act(`design:${a.id}`, `Switch to ${name}`, () => {
           const prev = d.current;
           d.setDesign(a.id);
@@ -338,6 +343,16 @@ export function useAgent(host: Host) {
           void liveQuiet().then(toRecruiter);
         });
         return;
+      case "operate": { // a toy, the open project or performance mode, through the toy bus (components/site/play/bus.ts)
+        const label = operateLabel(a);
+        if (!label) return;
+        const run = () => { play("click"); return operate(a.target, a.action, a, host); };
+        const told = (r: string) => { if (r.startsWith("Rejected")) host.toast(r.replace(/^Rejected:\s*/, "")); };
+        // typed chat, and always for clearing the artboard or an export: a button, so nothing runs until the visitor clicks
+        if (!(now || cursor) || needsClick(a)) { offer(`op:${label}`, label, () => { void run().then(told); }); return; }
+        // voice (and cursor mode): at once; the toy's state line goes back to the voice model, and is offered as an aside
+        return new Promise<string>((done) => act(`op:${label}`, label, () => { void run().then((r) => { done(r); if (now && !r.startsWith("Rejected")) comment(r); }); }));
+      }
       case "start_game": {
         const g = GAMES.find((x) => x.id === a.id);
         if (g) act(`game:${g.id}`, `Play ${g.name}`, () => host.openPlay(g.id));

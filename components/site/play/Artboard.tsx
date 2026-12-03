@@ -6,6 +6,7 @@ import "@excalidraw/excalidraw/index.css";
 import { DesignContext } from "../DesignProvider";
 import { useSite } from "../SiteProvider";
 import { Icon as Ic } from "../Glyph";
+import { register } from "./bus";
 
 const KEY = "rithvik-artboard";
 
@@ -71,6 +72,12 @@ export default function Artboard({ hidden = false }: { hidden?: boolean }) {
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => { save.current?.(); save.current = null; }, 600);
   };
+
+  // The agent's one control: clear, which the chat always offers as a button the visitor clicks (never automatic).
+  useEffect(() => {
+    if (!api) return;
+    return register("artboard", { clear: () => { api.resetScene(); try { localStorage.removeItem(KEY); } catch {} return "Cleared the artboard: a blank board."; } });
+  }, [api]);
 
   /** Runs one export with the panel's options; reports an empty board or a failure as a toast. */
   const run = async (kind: "png" | "svg" | "copy" | "json") => {
