@@ -69,7 +69,7 @@
 /* ───────── readout ───────── */
 
 /* ───────── sections ───────── */
-:root[data-design="tracker"] .tk-sec { max-width: calc(var(--tk-w) + 2 * var(--tk-g)); margin: 0 auto; padding: 168px var(--tk-g) 0; scroll-margin-top: 0; }
+:root[data-design="tracker"] .tk-sec { max-width: calc(var(--tk-w) + 2 * var(--tk-g)); margin: 0 auto; padding: 168px var(--tk-g) 0; scroll-margin-top: calc(var(--ly-head-h) + 24px - 168px); } /* heading under the header on an anchor jump, not below the whole top padding (see layout.css .ly-sec) */
 :root[data-design="tracker"] .tk-h2 { margin-top: 14px !important; font: 600 clamp(38px, 4.8vw, 70px)/1 var(--tk-sans); letter-spacing: -.045em; text-wrap: balance; }
 
 /* work: an index of six rows */
@@ -199,7 +199,7 @@
   :root[data-design="tracker"] .tk-name { font-size: clamp(48px, 14.5vw, 64px); }
   :root[data-design="tracker"] .tk-view { aspect-ratio: 4 / 4.4; }
   :root[data-design="tracker"] .tk-feed-bar span:nth-child(2) { display: none; }
-  :root[data-design="tracker"] .tk-sec { padding-top: 112px; }
+  :root[data-design="tracker"] .tk-sec { padding-top: 112px; scroll-margin-top: calc(var(--ly-head-h) + 24px - 112px); }
   :root[data-design="tracker"] .tk-contact { padding-top: 128px; }
   :root[data-design="tracker"] .agent-bar::before { content: "#00 agent"; }
 }

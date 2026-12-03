@@ -37,7 +37,7 @@
 :root[data-design="prism"] .pr-gl { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
 :root[data-design="prism"] .pr-gl.is-off { display: none; }
 :root[data-design="prism"] .pr > section, :root[data-design="prism"] .pr > footer { position: relative; z-index: 1; }
-:root[data-design="prism"] .pr-sec { background: var(--pr-bg); padding: clamp(110px, 13vw, 190px) var(--pr-pad) 0; }
+:root[data-design="prism"] .pr-sec { background: var(--pr-bg); padding: clamp(110px, 13vw, 190px) var(--pr-pad) 0; scroll-margin-top: calc(var(--ly-head-h) + 24px - clamp(110px, 13vw, 190px)); } /* heading under the header on an anchor jump, not below the whole top padding (see layout.css .ly-sec) */
 :root[data-design="prism"] .pr-sec > * { max-width: var(--pr-max); margin-inline: auto; }
 
 :root[data-design="prism"] .pr-h2 { margin-top: 22px; font: 600 clamp(2.5rem, 5.4vw, 4.9rem)/.98 var(--pr-sans); font-stretch: 80%; letter-spacing: -.032em; text-wrap: balance; }
