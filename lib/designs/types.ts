@@ -13,6 +13,9 @@ export type ShaderSpec = {
    *  `attribute vec4 a_seed` (four fixed randoms); `vertex` writes gl_Position/gl_PointSize, `fragment` the colour.
    *  Both get the shared head. Up to `count` points; the runtime draws fewer on small screens or slow frames. */
   points?: { count: number; vertex: string; fragment: string };
+  /** Draw one frame per change (a uniform set, a resize, coming back into view) instead of every frame. For shaders
+   *  with no time term: a still page then costs nothing. */
+  onDemand?: boolean;
 };
 
 /** Props every design (and Classic) receives. */

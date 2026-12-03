@@ -74,3 +74,12 @@ export function pointBudget(count: number, cssArea: number, scale: number, base:
   const perf = Math.max(0.25, Math.min(1, (scale / base) ** 2));
   return Math.max(1, Math.round(count * Math.max(0.25, area) * perf));
 }
+
+/** How many floats of an `n`-float value to upload to a uniform of `arity` floats per element and `size` elements
+ *  (`size` > 1 = an array, e.g. `uniform vec4 u_a[40]`). 0 = reject: a plain uniform takes exactly `arity`; an array
+ *  takes whole elements, and any surplus past its end is trimmed (a driver may report fewer active elements). */
+export function uniformFloats(arity: number, size: number, n: number): number {
+  if (arity <= 0 || n <= 0) return 0;
+  if (size <= 1) return n === arity ? n : 0;
+  return n % arity === 0 ? Math.min(n, arity * size) : 0;
+}

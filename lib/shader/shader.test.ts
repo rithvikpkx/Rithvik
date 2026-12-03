@@ -75,3 +75,17 @@ test("pointBudget: full on a laptop, fewer on a phone and on slow frames, floore
   assert.equal(pointBudget(60000, 1440 * 900, 0.01, 0.6), 15000);
   assert.equal(pointBudget(60000, 0, 0.01, 0.6), 3750);
 });
+
+test("uniformFloats: plain uniforms take exactly their arity, arrays whole elements, trimmed to the end", async () => {
+  const { uniformFloats } = await import("./helpers.ts");
+  assert.equal(uniformFloats(1, 1, 1), 1);
+  assert.equal(uniformFloats(4, 1, 4), 4);
+  assert.equal(uniformFloats(4, 1, 3), 0); // wrong size for a vec4
+  assert.equal(uniformFloats(4, 1, 8), 0); // a plain vec4 is not an array
+  assert.equal(uniformFloats(4, 40, 160), 160);
+  assert.equal(uniformFloats(4, 40, 8), 8); // the first two elements only
+  assert.equal(uniformFloats(4, 40, 6), 0); // not whole vec4s
+  assert.equal(uniformFloats(4, 30, 160), 120); // the driver kept 30 active: the surplus is dropped
+  assert.equal(uniformFloats(0, 1, 1), 0); // unsupported type
+  assert.equal(uniformFloats(1, 8, 0), 0);
+});
