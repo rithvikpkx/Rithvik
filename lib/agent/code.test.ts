@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blockedPath, checkSteps, cleanSteps, langOf, numberLines, okPath, parseWalk, rangeHeader, splitLines, viewEnd, viewWindow, MAX_LINE, MAX_RANGE, VIEW_LINES, type CodeWalk } from "./code.ts";
+import { blockedPath, checkSteps, cleanSteps, fileText, langOf, numberLines, okPath, parseWalk, rangeHeader, splitLines, viewEnd, viewWindow, MAX_LINE, MAX_RANGE, VIEW_LINES, type CodeWalk } from "./code.ts";
 import { screenCalls, validateToolCall, type Allowed, type ToolCtx } from "./tools.ts";
 
 const file = (n: number, line = (i: number) => `line ${i}`) => Array.from({ length: n }, (_, i) => line(i + 1)).join("\n") + "\n";
@@ -114,6 +114,23 @@ test("code: blockedPath refuses env files, keys and anything named secret or cre
   for (const p of ["../etc/passwd", "a/../../b", "a?b", "a#L1", "x".repeat(201), "", "a%2e%2e/b", "a\\..\\b"]) assert.ok(!okPath(p), p);
   // every segment must be a real name: GitHub could normalise these to a path that was never checked
   for (const p of ["certs/", "a//b", "./x.py", "a/./b", "a/ x.py", "a/x.py ", " a/x.py"]) assert.ok(!okPath(p), p);
+});
+
+test("code: fileText decodes a contents reply and refuses folders, links, big and binary files", () => {
+  const b64 = (s: string) => Buffer.from(s, "utf8").toString("base64").replace(/(.{60})/g, "$1\n"); // GitHub wraps at 60
+  const reply = (body: string, extra: Record<string, unknown> = {}) => ({ type: "file", path: "src/app.py", encoding: "base64", size: Buffer.byteLength(body), content: b64(body), ...extra });
+  const text = "def f():\n    return \"héllo ✓\"\n".repeat(20);
+  assert.deepEqual(fileText(reply(text), "src/app.py", 200_000), { ok: true, body: text });
+  const why = (raw: unknown) => { const r = fileText(raw, "src/app.py", 200_000); return r.ok ? "ok" : r.why; };
+  assert.equal(why([{ type: "file", path: "src/app.py" }]), "not a file", "a folder lists as an array");
+  assert.equal(why(reply(text, { type: "symlink", target: "../.env" })), "not a file");
+  assert.equal(why(reply(text, { type: "submodule" })), "not a file");
+  assert.equal(why(reply(text, { path: ".env" })), "elsewhere", "a link GitHub resolved to another file");
+  assert.equal(why(reply(text, { size: 200_001 })), "too large", "GitHub's byte count decides, before decoding");
+  assert.equal(why(reply("", { size: 5_000_000, encoding: "none", content: "" })), "too large");
+  assert.equal(why(reply("PNG\u0000\u0001")), "binary");
+  assert.equal(why(reply(text, { content: "%%%" })), "not a file");
+  assert.equal(why(null), "not a file");
 });
 
 const WALK: CodeWalk = {

@@ -122,6 +122,26 @@ const NAME = /^[\w.\-]{1,100}$/;
 export const okPath = (path: string): boolean => /^[\w.\-/ ]{1,200}$/.test(path)
   && path.split("/").every((seg) => seg && seg === seg.trim() && seg !== "." && seg !== "..") && !blockedPath(path);
 
+/** A file's text from GitHub's contents API reply (JSON, base64 content), or why it can't be read. */
+export type FileText = { ok: true; body: string } | { ok: false; why: "not a file" | "elsewhere" | "too large" | "binary" };
+
+/** Checks a contents API reply for `path` before decoding it: a directory (an array), a submodule or an unresolved
+ *  symlink is not a file; a symlink GitHub resolved to another file is refused (its target never passed blockedPath);
+ *  over `maxBytes` (GitHub's own byte count, so before any decoding) is too large; a NUL byte means binary. */
+export function fileText(raw: unknown, path: string, maxBytes: number): FileText {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, why: "not a file" };
+  const f = raw as Record<string, unknown>;
+  if (f.type !== "file") return { ok: false, why: "not a file" };
+  if (f.path !== path) return { ok: false, why: "elsewhere" };
+  if (typeof f.size !== "number" || f.size > maxBytes) return { ok: false, why: "too large" };
+  // files over 1 MB come with encoding "none" and no content; the size check above already refused those
+  if (f.encoding !== "base64" || typeof f.content !== "string") return { ok: false, why: "too large" };
+  let bytes: Uint8Array;
+  try { bytes = Uint8Array.from(atob(f.content.replace(/\s/g, "")), (c) => c.charCodeAt(0)); } catch { return { ok: false, why: "not a file" }; }
+  if (bytes.includes(0)) return { ok: false, why: "binary" };
+  return { ok: true, body: new TextDecoder().decode(bytes) };
+}
+
 /** Rebuilds a walk that crossed the network (the page trusts no frame): every field re-checked, the link accepted only
  *  as a github.com file page, the lines re-capped, the steps re-validated against them. Null when anything is off. */
 export function parseWalk(raw: unknown): CodeWalk | null {

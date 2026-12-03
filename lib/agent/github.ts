@@ -1,5 +1,5 @@
 import "server-only";
-import { numberLines, rangeHeader } from "./code";
+import { fileText, numberLines, rangeHeader, type FileText } from "./code";
 
 /** Reads Rithvik's public GitHub code for the agent's read_code tool: a repo's README and file tree, or one file, or a
  *  list of his public repos; and one file's text for the code window (readFile, show_code). Responses are cached an
@@ -31,24 +31,31 @@ export function linkedRepos(urls: string[], user: string): string[] {
   return [...out];
 }
 
+/** fileText's refusals, worded for the model after the path. */
+const WHY: Record<Exclude<FileText, { ok: true }>["why"], string> = {
+  "not a file": "is not a file (a folder or a link): pick a file from the repo's file list",
+  elsewhere: "points at another file, so it can't be shown",
+  "too large": `is too large to read (over ${MAX_BYTES / 1000} KB)`,
+  binary: "is a binary file",
+};
+
 /** One file's text and its page on GitHub, or why it can't be read (worded for the model). */
 export type FileRead = { ok: true; body: string; href: string } | { ok: false; error: string; summary: string };
 
 /** One file of `user`'s repo as text, through the same cached get() whether the model reads it (read_code) or the
- *  code window shows it (show_code), so both number the same lines. Files over MAX_BYTES and binary files are refused.
+ *  code window shows it (show_code), so both number the same lines. Folders, links, files over MAX_BYTES and binary
+ *  files are refused (fileText).
  *  `href` is built here from the names the caller already allow-listed; the model never supplies a link. */
 export async function readFile(user: string, repo: string, path: string): Promise<FileRead> {
   try {
     const where = path.split("/").map(encodeURIComponent).join("/");
-    const r = await get(`${API}/repos/${user}/${encodeURIComponent(repo)}/contents/${where}`, true);
+    // the JSON form, not raw: it states the type, the real path (a symlink resolves to its target) and the byte size
+    const r = await get(`${API}/repos/${user}/${encodeURIComponent(repo)}/contents/${where}`);
     if (!r.ok) return { ok: false, error: `No file ${path} in ${repo} (${r.status}).`, summary: "file not found" };
-    const big = { ok: false, error: `${path} is too large to read (over ${MAX_BYTES / 1000} KB).`, summary: "file too large" } as const;
-    if (Number(r.headers.get("content-length")) > MAX_BYTES) return big; // when GitHub states the size, refuse before downloading it
-    const body = await r.text();
-    if (body.length > MAX_BYTES) return big;
-    if (body.includes("\u0000")) return { ok: false, error: `${path} is a binary file.`, summary: "binary file" };
+    const f = fileText(await r.json(), path, MAX_BYTES);
+    if (!f.ok) return { ok: false, error: `${path} ${WHY[f.why]}.`, summary: f.why === "elsewhere" ? "not shown" : f.why };
     // HEAD resolves to the default branch, the one the contents API just read
-    return { ok: true, body, href: `https://github.com/${user}/${encodeURIComponent(repo)}/blob/HEAD/${where}` };
+    return { ok: true, body: f.body, href: `https://github.com/${user}/${encodeURIComponent(repo)}/blob/HEAD/${where}` };
   } catch {
     return { ok: false, error: "GitHub timed out; answer from the profile.", summary: "GitHub unavailable" };
   }
