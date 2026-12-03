@@ -28,6 +28,7 @@ import { visitorIdFromCookie } from "@/lib/track/schema";
 import type { TurnRow } from "@/lib/agent/obs";
 import { cleanRewrite, rewriteMessages } from "@/lib/agent/rewrite";
 import { anchorFor } from "@/lib/agent/highlight";
+import { tailFromQuestion } from "@/lib/agent/history";
 import { MAX_STEPS, SECTION_IDS, screenCalls, toolDefs, type Allowed, type ToolCtx } from "@/lib/agent/tools";
 
 // Models come from env (CHAT_MODEL / AUX_MODEL, see lib/openai.ts). Temperature is read per
@@ -48,7 +49,6 @@ async function readTemperature(db: ReturnType<typeof adminClient>): Promise<numb
 }
 
 const MAX_INPUT_LENGTH = 500;
-const MAX_HISTORY_MESSAGES = 5; // last 5 turns, matches the client slice
 const MAX_HISTORY_CHARS = 2000; // per-turn cap; history is client-supplied, so it needs its own bound
 const PRIMARY_MATCHES = 5; // the profile already carries every primary record; these are for citing + actions
 const SECONDARY_MATCHES = 6; // uploaded docs (and the resume) are only reachable through retrieval
@@ -70,7 +70,8 @@ function sanitizeHistory(raw: unknown): Turn[] {
 		const { role, content } = m as { role?: unknown; content?: unknown };
 		return (role === "user" || role === "assistant") && typeof content === "string" && content.trim().length > 0;
 	};
-	return raw.filter(ok).slice(-MAX_HISTORY_MESSAGES).map((m) => ({ role: m.role, content: m.content.slice(0, MAX_HISTORY_CHARS) }));
+	// last 3 whole exchanges (CHAT_HISTORY_MESSAGES), opening on a question so no answer arrives without its prompt
+	return tailFromQuestion(raw.filter(ok)).map((m) => ({ role: m.role, content: m.content.slice(0, MAX_HISTORY_CHARS) }));
 }
 
 /** Short label for a retrieved record (Search row + footnotes), from its metadata. */
@@ -134,7 +135,7 @@ TOOLS
 - ARTIFACTS: call render_artifact only when a small visual clearly beats prose and every number or date is in the Profile or Records: a timeline of his roles or projects, a comparison across projects, his skills grouped by area, a few headline stats. Counts you can read off the Profile (how many projects, roles per year) are fine; never estimate, rank by feel or invent values ("skill level" scores are invented, so use a table or timeline instead). When the visitor asks for a visual, infographic, summary graphic or anything "cool"/"rich", use type html and design something genuinely striking (layout, hierarchy, accent colour, a little motion) rather than a plain table. Plain questions, one-fact answers and anything off-topic get text. Never put a link in artifact data, and markup only inside an html artifact. After it renders, add at most one sentence of takeaway and do not restate the data.
 - CODE: for how a project works (architecture, stack, a function, how something is implemented), call read_code: the repo first (README + file list), then at most one or two relevant files. Explain from what you read and name the file; never invent code. If a project has no repo, say so.
 - LOOKS: the site has many designs (see Looks below). When you switch one, or the visitor asks about themes or wants a style ("something dark", "retro"), describe the look in a short vivid phrase from Looks and mention two or three others that fit their taste. Themes are a highlight of the site, so suggest one now and then when it fits naturally.
-- RECRUITERS: when the visitor says they recruit or are hiring, offer open_recruiter_mode once (a minimal page with everything open).
+- RECRUITERS: when the visitor says they recruit or are hiring, ask once whether they would like recruiter mode (a minimal page with everything open); call open_recruiter_mode only after they say yes. It adds an "Open recruiter mode" button for them to tap and never switches by itself, so say the button is there.
 - Tool names must come from the enums. Side-effect tools only add a button under your answer that the visitor may click or ignore, so say what you've offered ("there's a button to open …") rather than claiming it already happened.
 
 ${SITE_FEATURES}

@@ -8,7 +8,7 @@ import {
 import { extractText, captionImage } from "@/lib/file-extractors";
 import { revalidatePath } from "next/cache";
 import { requireAuth } from "./auth-helper";
-import { RAG_SETTING_PREFIX } from "@/lib/rag-settings";
+import { skipEmbedding } from "@/lib/rag-settings";
 
 /**
  * Re-embed every primary row. Builds the text for every published record,
@@ -64,7 +64,8 @@ export async function backfillPrimaryEmbeddings(): Promise<{
   for (const row of site) {
     // Settings rows (rag.*) are configuration, not content. Embedding them
     // would let the bot retrieve its own temperature as a fact about Rithvik.
-    if (row.key.startsWith(RAG_SETTING_PREFIX)) continue;
+    // Legacy hero.*/bento.* copy is skipped too, so a re-embed also deletes its stale rows (they outranked projects).
+    if (skipEmbedding(row.key)) continue;
     // shortcut: v7.* copy still holds {{placeholders}} and JSON blobs the text builder doesn't read
     // well; embed it once Step 3 adds proper builders and the owner fills the placeholders.
     if (row.key.startsWith("v7.")) continue;
