@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyEvent } from "react";
 import { Icon } from "../Glyph";
-import { RATE_MAX, RATE_MIN, VOICES, VOICE_GROUPS, ttsVoice, type Voice as VoiceInfo } from "@/lib/voice";
+import { RATE_MAX, RATE_MIN, VOICES, VOICE_GROUPS, type Voice as VoiceInfo } from "@/lib/voice";
 import { setSpeaker, setVoicePrefs, speak, stopSpeaking, useSpeaker } from "./speech";
 import { RESUME_KEY, keepLive, liveActive, liveLevels, livePhase, startLive, stopLive, tuneLive, unmuteLive, useLive, type LiveHandlers, type Phase } from "./live";
 import { play, setSfx, useSfx } from "./sfx";
@@ -263,7 +263,6 @@ export default function Voice({ onTranscript, live, reveal }: { onTranscript: (t
             <span className="vo-k">Voice</span>
             <VoiceChips value={sp.voice} />
             <span className="vo-note">{picked.note}</span>
-            {!picked.tts && <span className="vo-note">Read-aloud uses <span className="vo-cap">{ttsVoice(picked.id)}</span> for this voice</span>}
             {on && <span className="vo-note">Switching voice reconnects for a second</span>}
             <label className="vo-k vo-rate">Speed <b>{sp.rate.toFixed(2)}x</b>
               <input type="range" min={RATE_MIN} max={RATE_MAX} step={0.05} value={sp.rate} onChange={(e) => setVoicePrefs({ rate: +e.target.value })} />

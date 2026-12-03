@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { INVITE, TTS_FALLBACK, VOICES, VOICE_GROUPS, clampRate, durationOk, pickStyle, pickVoice, shortHash, sniffAudio, speakable, stripPromptEcho, ttsVoice } from "./voice.ts";
+import { BASE_RATE, INVITE, SPEED_MAX, SPEED_MIN, VOICES, VOICE_GROUPS, clampRate, durationOk, elevenTune, openaiVoice, pickStyle, pickVoice, shortHash, sniffAudio, speakable, splitRate, stripPromptEcho } from "./voice.ts";
 
 const bytes = (...n: number[]) => Uint8Array.from([...n, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
@@ -43,44 +43,47 @@ test("stripPromptEcho drops a parroted prompt but keeps real speech", () => {
 });
 
 test("voice prefs from the client are allow-listed and clamped", () => {
-  assert.equal(pickVoice("coral"), "coral");
-  assert.equal(pickVoice("evil\"voice"), "marin");
+  assert.equal(pickVoice("george"), "george");
+  assert.equal(pickVoice("evil\"voice"), "jessica");
   assert.equal(pickStyle("calm"), "upbeat");
   assert.equal(pickStyle("constructor"), "upbeat");
   assert.equal(clampRate(9), 1.75);
   assert.equal(clampRate("fast"), 1);
 });
 
-// The speech model's documented `voice` enum (audio/speech); read-aloud may only send these.
-const TTS_IDS = ["alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse", "marin", "cedar", "fable", "onyx", "nova"];
+// What both gpt-live and the OpenAI speech model accept: the fallback provider may only send these.
+const OPENAI_IDS = ["marin", "coral", "sage", "shimmer", "cedar", "ballad", "verse", "ash", "echo", "alloy"];
 
-test("the voice list: unique ids, every group used, tts flags match the speech model's enum", () => {
+test("the voice list: unique ids and ElevenLabs ids, every group used, every fallback valid", () => {
   const ids = VOICES.map((v) => v.id);
   assert.equal(new Set(ids).size, ids.length);
+  assert.equal(new Set(VOICES.map((v) => v.el)).size, ids.length);
+  for (const v of VOICES) assert.match(v.el, /^[A-Za-z0-9]{20}$/, `${v.id} voice_id`);
   for (const g of VOICE_GROUPS) assert.ok(VOICES.some((v) => v.group === g.id), `${g.id} is empty`);
-  for (const v of VOICES) assert.equal(v.tts, TTS_IDS.includes(v.id), `${v.id} tts flag`);
-  assert.equal(VOICES[0].id, "marin"); // the default leads the list
-  assert.equal(VOICES.find((v) => v.group === "masculine")?.id, "cedar");
+  for (const v of VOICES) assert.ok(OPENAI_IDS.includes(openaiVoice(v.id)), `${v.id} -> ${v.openai}`);
+  assert.equal(openaiVoice("junk"), openaiVoice(VOICES[0].id));
 });
 
-test("read-aloud always gets a TTS voice: the pick itself, or its group's fallback", () => {
-  for (const g of VOICE_GROUPS) {
-    const fb = VOICES.find((v) => v.id === TTS_FALLBACK[g.id]);
-    assert.ok(fb?.tts && fb.group === g.id, `${g.id} fallback`);
-  }
-  for (const v of VOICES) {
-    const t = ttsVoice(v.id);
-    assert.ok(TTS_IDS.includes(t), `${v.id} -> ${t}`);
-    assert.equal(t, v.tts ? v.id : TTS_FALLBACK[v.group]);
-  }
-  assert.equal(ttsVoice("halo"), "marin");
-  assert.equal(ttsVoice("vesper"), "cedar");
-  assert.equal(ttsVoice("junk"), "marin");
-});
-
-test("pickVoice accepts every listed voice and rejects the rest", () => {
+test("pickVoice accepts every listed voice and rejects the rest, old OpenAI picks included", () => {
   for (const v of VOICES) assert.equal(pickVoice(v.id), v.id);
-  for (const bad of ["nira", "fable", "Marin", "", null, 3, {}, "__proto__"]) assert.equal(pickVoice(bad), "marin");
+  for (const bad of ["marin", "cedar", "Jessica", "", null, 3, {}, "__proto__"]) assert.equal(pickVoice(bad), "jessica");
+});
+
+test("ElevenLabs settings stay in range for every voice", () => {
+  for (const v of VOICES) {
+    const t = elevenTune(v.id, "upbeat");
+    for (const k of ["stability", "similarity_boost", "style"] as const) assert.ok(t[k] >= 0 && t[k] <= 1, `${v.id} ${k}`);
+    assert.ok(t.similarity_boost >= 0.5, `${v.id} would drift`);
+  }
+});
+
+test("splitRate: native speed inside ElevenLabs' band, and speed x rest is the visitor's rate", () => {
+  for (const r of [0.75, 1, 1.3, 1.75, 9, "x"]) {
+    const { speed, rest } = splitRate(r);
+    assert.ok(speed >= SPEED_MIN && speed <= SPEED_MAX, `speed ${speed}`);
+    assert.ok(Math.abs(speed * rest - clampRate(r) * BASE_RATE) < 1e-9);
+  }
+  assert.deepEqual(splitRate(1), { speed: 1.1, rest: 1 });
 });
 
 test("the invite line is short, goes to TTS unchanged, and its version follows the text", () => {

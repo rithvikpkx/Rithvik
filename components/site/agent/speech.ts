@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { adminHeaders } from "@/lib/admin-tab";
-import { BASE_RATE, clampRate, pickStyle, pickVoice, speakable, type StyleId } from "@/lib/voice";
+import { BASE_RATE, VOICES, clampRate, pickStyle, pickVoice, speakable, type StyleId } from "@/lib/voice";
 
 /** Spoken replies as a tiny module-level store, so the agent's state machine can call `speak(answer)` /
  *  `stopSpeaking()` without any prop plumbing, and the voice controls can subscribe to the same state.
@@ -10,13 +10,14 @@ const KEY = "rithvik-agent-speaker";
 const PREFS = "rithvik-agent-voice";
 export type Snap = { on: boolean; speaking: boolean; voice: string; style: StyleId; rate: number };
 
-const OFF: Snap = { on: false, speaking: false, voice: "marin", style: "upbeat", rate: 1 };
+const OFF: Snap = { on: false, speaking: false, voice: VOICES[0].id, style: "upbeat", rate: 1 };
 const subs = new Set<() => void>();
 let snap: Snap = OFF;
 let loaded = false;
 let audio: HTMLAudioElement | null = null;
 let ctl: AbortController | null = null;
 let url: string | null = null;
+let served = 1; // the native speed the playing clip was spoken at (X-Speech-Speed); playbackRate makes up the rest
 let gen = 0; // bumps on every start/stop so a slow fetch can't play over a newer request
 
 const set = (next: Partial<Snap>) => { snap = { ...snap, ...next }; subs.forEach((f) => f()); };
@@ -53,7 +54,7 @@ export function setSpeaker(on: boolean) {
 export function setVoicePrefs(p: Partial<Pick<Snap, "voice" | "style" | "rate">>) {
   load();
   set({ voice: pickVoice(p.voice ?? snap.voice), style: pickStyle(p.style ?? snap.style), rate: clampRate(p.rate ?? snap.rate) });
-  if (audio) audio.playbackRate = snap.rate * BASE_RATE;
+  if (audio) audio.playbackRate = (snap.rate * BASE_RATE) / served;
   try { localStorage.setItem(PREFS, JSON.stringify({ voice: snap.voice, style: snap.style, rate: snap.rate })); } catch { /* not persisted */ }
 }
 
@@ -72,14 +73,15 @@ export async function speak(text: string, force = false) {
   try {
     const res = await fetch("/api/speak", {
       method: "POST", headers: { "Content-Type": "application/json", ...adminHeaders() },
-      body: JSON.stringify({ text: input, voice: snap.voice, style: snap.style }), signal: ctl.signal,
+      body: JSON.stringify({ text: input, voice: snap.voice, style: snap.style, rate: snap.rate }), signal: ctl.signal,
     });
     if (!res.ok) throw new Error(String(res.status));
     const blob = await res.blob(); // a few KB of mp3; simpler than MediaSource streaming
     if (mine !== gen) return;
+    served = Number(res.headers.get("X-Speech-Speed")) || 1;
     url = URL.createObjectURL(blob);
     audio = new Audio(url);
-    audio.playbackRate = snap.rate * BASE_RATE; // speed is applied here (pitch is preserved), so it costs no extra TTS call
+    audio.playbackRate = (snap.rate * BASE_RATE) / served; // the rest of the speed, applied here (pitch is preserved): a slider move costs no extra TTS call
     audio.onended = stopSpeaking;
     await audio.play();
   } catch {

@@ -1,17 +1,18 @@
 import { agentLimit } from "@/lib/agent-limit";
 import { clientKey } from "@/lib/rate-limit";
-import { MAX_SPEAK_CHARS, pickStyle, speakable, ttsVoice } from "@/lib/voice";
-import { synthesize } from "@/lib/tts";
+import { MAX_SPEAK_CHARS, pickStyle, pickVoice, speakable, splitRate } from "@/lib/voice";
+import { VOICE_PROVIDER, synthesize, voiceConfigured } from "@/lib/tts";
 
 const PER_KEY = 20;      // spoken replies per IP (IPv6: per /64) per hour
 const GLOBAL = 300;      // all visitors per hour
 
-/** POST { text, voice?, style? } -> streamed mp3. Voice and style are allow-listed ids, never free text. The text is cleaned of markdown/URLs/footnotes here (the server is the
+/** POST { text, voice?, style?, rate? } -> streamed mp3, with `X-Speech-Speed`: the native speed it was spoken at (the
+ *  player makes up the rest of the visitor's rate with playbackRate). Voice and style are allow-listed ids, never free text. The text is cleaned of markdown/URLs/footnotes here (the server is the
  *  gate), rate-limited before the spend, and the audio is piped through without buffering. */
 export async function POST(req: Request) {
-  if (!process.env.OPENAI_API_KEY) return Response.json({ error: "Voice is not configured." }, { status: 503 });
-  let text: unknown, voice: unknown, style: unknown;
-  try { ({ text, voice, style } = (await req.json()) as { text?: unknown; voice?: unknown; style?: unknown }); } catch { return Response.json({ error: "Invalid request." }, { status: 400 }); }
+  if (!voiceConfigured()) return Response.json({ error: "Voice is not configured." }, { status: 503 });
+  let text: unknown, voice: unknown, style: unknown, rate: unknown;
+  try { ({ text, voice, style, rate } = (await req.json()) as { text?: unknown; voice?: unknown; style?: unknown; rate?: unknown }); } catch { return Response.json({ error: "Invalid request." }, { status: 400 }); }
   if (typeof text !== "string" || !text.trim()) return Response.json({ error: "No text." }, { status: 400 });
   if (text.length > MAX_SPEAK_CHARS) return Response.json({ error: "Text is too long." }, { status: 413 });
   const input = speakable(text);
@@ -23,9 +24,10 @@ export async function POST(req: Request) {
       { status: limited.status, headers: { "Retry-After": String(limited.retryAfter) } });
   }
 
+  const speed = VOICE_PROVIDER === "elevenlabs" ? splitRate(rate).speed : 1; // OpenAI has no speed: all of it is playbackRate
   let res: Response;
   try {
-    res = await synthesize(input, ttsVoice(voice), pickStyle(style)); // a live-only pick reads in its group's TTS voice
+    res = await synthesize(input, pickVoice(voice), pickStyle(style), 30_000, "read-aloud", speed);
   } catch {
     return Response.json({ error: "Speech timed out." }, { status: 504 });
   }
@@ -33,5 +35,5 @@ export async function POST(req: Request) {
     console.error("[voice] speak failed:", res.status, (await res.text()).slice(0, 200));
     return Response.json({ error: "Speech failed." }, { status: 502 });
   }
-  return new Response(res.body, { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" } });
+  return new Response(res.body, { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "no-store", "X-Speech-Speed": String(speed) } });
 }

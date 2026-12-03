@@ -21,7 +21,7 @@ import { knownVisitor } from "@/lib/track/store";
 import { catchUpRecap } from "@/lib/track/recap";
 import { visitorIdFromCookie } from "@/lib/track/schema";
 import { recordUsage } from "@/lib/usage/record";
-import { STYLES, clampRate, paceOf, pickStyle, pickVoice } from "@/lib/voice";
+import { STYLES, clampRate, openaiVoice, paceOf, pickStyle } from "@/lib/voice";
 import { standbySession } from "@/lib/voice-standby";
 
 const PER_KEY = LIVE_PER_KEY; // voice sessions per IP (IPv6: per /64) per hour: each is billed by the minute
@@ -114,7 +114,7 @@ export async function POST(req: Request) {
         session: {
           model: LIVE_MODEL,
           instructions: liveInstructions(STYLES[pickStyle(style)], paceOf(clampRate(rate))) + swapped + (known ? `\n${known}` : "") + carry + onScreen,
-          audio: { output: { voice: pickVoice(voice) } },
+          audio: { output: { voice: openaiVoice(voice) } },
           // a woken reconnect starts talking at once (no wake-on-speech: nobody may speak), then rests as usual
           ...(woken ? { idle_timeout_s: STANDBY.idle_timeout_s } : STANDBY),
           delegation: { type: "responses", responses: { model: BACKEND, instructions: liveBackendInstructions(profile, calendar, looksPrompt(allowed.looks), capabilityManifest(allowed), repoPrompt(allowed.repos ?? [], undefined, !allowed.reposPartial)) + (known ? `\n\nVisitor:\n${known}` : "") + carry + onScreen, tools, tool_choice: "auto" } },

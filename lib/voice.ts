@@ -51,40 +51,32 @@ export function stripPromptEcho(text: string, prompt: string): string {
 
 /** How a voice presents, which is how the picker groups them. */
 export type VoiceGroup = "feminine" | "masculine" | "neutral";
-export type Voice = { id: string; note: string; group: VoiceGroup; tts: boolean };
+/** ElevenLabs `voice_settings` (speed is separate: it comes from the visitor's slider). */
+export type ElevenTune = { stability: number; similarity_boost: number; style: number; use_speaker_boost: boolean };
+/** The OpenAI voices that both gpt-live and the speech model accept: the fallback path's voices. */
+export type OpenAIVoice = "marin" | "coral" | "sage" | "shimmer" | "cedar" | "ballad" | "verse" | "ash" | "echo" | "alloy";
+/** A pickable voice: `el` is its ElevenLabs voice_id, `openai` what it speaks as when VOICE_PROVIDER=openai,
+ *  `tune` its own overrides of VOICE_BASE (set after listening to it in scripts/voice-lab.html). */
+export type Voice = { id: string; note: string; group: VoiceGroup; el: string; openai: OpenAIVoice; tune?: Partial<ElevenTune> };
 
-/** The voices a visitor can pick: every built-in GPT-Live voice that speaks English. One pick drives both voice mode
- *  and read-aloud; `tts` marks the ids the speech model also accepts (the others read aloud in `TTS_FALLBACK`).
- *  Grouped by presentation, best first within a group.
- *  - The 12 regional voices (gleam … cinder) and their notes come from OpenAI's "Voice options" table
- *    (developers.openai.com/api/docs/guides/live-conversations): English, "Regional influence" as the note,
- *    "Presentation" as the group. quartz, beacon, delta and cinder are its "Generated" voices, so they sit last.
- *    Its non-English voices (Portuguese, Spanish, German, French, Hindi, Japanese, Korean) are left out.
- *  - The 10 older voices (marin … alloy) are the speech model's voices too (audio/speech `voice` enum). OpenAI documents
- *    no presentation for them: their groups follow the common community characterization, not from OpenAI docs. */
+/** The voices a visitor can pick: the owner's picks from scripts/voice-lab.html, all ElevenLabs premade voices.
+ *  One pick drives voice mode and read-aloud. Groups and notes follow ElevenLabs' own labels (gender, accent,
+ *  description); within a group they keep the owner's order, and the first one is the default. */
 export const VOICES = [
-  { id: "marin", note: "natural, warm", group: "feminine", tts: true },
-  { id: "coral", note: "bright, friendly", group: "feminine", tts: true },
-  { id: "sage", note: "calm, gentle", group: "feminine", tts: true },
-  { id: "shimmer", note: "light, airy", group: "feminine", tts: true },
-  { id: "gleam", note: "North American", group: "feminine", tts: false },
-  { id: "halo", note: "British", group: "feminine", tts: false },
-  { id: "pearl", note: "Australian", group: "feminine", tts: false },
-  { id: "willow", note: "Irish", group: "feminine", tts: false },
-  { id: "quartz", note: "Australian", group: "feminine", tts: false },
-  { id: "delta", note: "Southern U.S.", group: "feminine", tts: false },
-  { id: "cedar", note: "natural, grounded", group: "masculine", tts: true },
-  { id: "ballad", note: "soft storyteller", group: "masculine", tts: true },
-  { id: "verse", note: "expressive", group: "masculine", tts: true },
-  { id: "ash", note: "low, steady", group: "masculine", tts: true },
-  { id: "echo", note: "clear, even", group: "masculine", tts: true },
-  { id: "meridian", note: "North American", group: "masculine", tts: false },
-  { id: "vesper", note: "British", group: "masculine", tts: false },
-  { id: "ripple", note: "Australian", group: "masculine", tts: false },
-  { id: "stone", note: "Irish", group: "masculine", tts: false },
-  { id: "beacon", note: "Filipino", group: "masculine", tts: false },
-  { id: "cinder", note: "Southern U.S.", group: "masculine", tts: false },
-  { id: "alloy", note: "balanced, neutral", group: "neutral", tts: true },
+  { id: "jessica", el: "cgSgspJ2msm6clMCkdW9", note: "playful, bright, warm", group: "feminine", openai: "coral" },
+  { id: "laura", el: "FGY2WhTYpPnrIDTdsKH5", note: "sunny, quirky", group: "feminine", openai: "shimmer" },
+  { id: "lily", el: "pFZP5JQG7iQjIQuC4Bku", note: "velvety, British", group: "feminine", openai: "sage" },
+  { id: "sarah", el: "EXAVITQu4vr4xnSDxMaL", note: "reassuring, confident", group: "feminine", openai: "marin" },
+  { id: "matilda", el: "XrExE9yKIg1WjnnlVkGX", note: "knowledgeable alto", group: "feminine", openai: "marin" },
+  { id: "bella", el: "hpp4J3VqNfWAUOO0d1Us", note: "bright, professional", group: "feminine", openai: "coral" },
+  { id: "siren", el: "eXpIbVcVbLo8ZJQDlDnl", note: "natural, laid-back", group: "feminine", openai: "marin" },
+  { id: "liam", el: "TX3LPaxmHKxFdv7VOQHJ", note: "energetic, confident", group: "masculine", openai: "verse" },
+  { id: "will", el: "bIHbv24MWmeRgasZH58o", note: "relaxed optimist", group: "masculine", openai: "ballad" },
+  { id: "george", el: "JBFqnCBsd6RMkjVDRZzb", note: "warm storyteller, British", group: "masculine", openai: "ballad" },
+  { id: "eric", el: "cjVigY5qzO86Huf0OWal", note: "smooth, trustworthy", group: "masculine", openai: "cedar" },
+  { id: "chris", el: "iP95p4xoKVk53GoZ742B", note: "charming, down-to-earth", group: "masculine", openai: "cedar" },
+  { id: "daniel", el: "onwK4e9ZLuTAKqWW03F9", note: "steady broadcaster, British", group: "masculine", openai: "ash" },
+  { id: "river", el: "SAz9YHcvj6GT2YYXdXww", note: "relaxed, calm", group: "neutral", openai: "alloy" },
 ] as const satisfies readonly Voice[];
 export type VoiceId = (typeof VOICES)[number]["id"];
 
@@ -92,8 +84,6 @@ export type VoiceId = (typeof VOICES)[number]["id"];
 export const VOICE_GROUPS: readonly { id: VoiceGroup; label: string }[] = [
   { id: "feminine", label: "Feminine" }, { id: "masculine", label: "Masculine" }, { id: "neutral", label: "Neutral" },
 ];
-/** The read-aloud voice for a pick in this group that the speech model doesn't accept. */
-export const TTS_FALLBACK: Record<VoiceGroup, VoiceId> = { feminine: "marin", masculine: "cedar", neutral: "alloy" };
 /** The one delivery style, sent as speaking instructions to voice mode and read-aloud alike (the owner chose upbeat and
  *  expressive for every visitor, so there is no style picker). Kept as a map so `StyleId` stays a named type. */
 export const STYLES = {
@@ -104,13 +94,30 @@ export const RATE_MIN = 0.75, RATE_MAX = 1.75;
 /** The picker's "1x" plays at this real rate: the voices read a touch slow, so 1x is 10% brisker. */
 export const BASE_RATE = 1.1;
 
-/** An allow-listed voice id (anything else falls back to the default). */
-export const pickVoice = (v: unknown): VoiceId => VOICES.find((x) => x.id === v)?.id ?? "marin";
-/** The voice read-aloud speaks a pick in: the pick itself when the speech model accepts it, else its group's
- *  fallback, so the speech endpoint never receives a voice it rejects. */
-export function ttsVoice(v: unknown): VoiceId {
-  const x: Voice = VOICES.find((y) => y.id === pickVoice(v)) ?? VOICES[0];
-  return x.tts ? pickVoice(x.id) : TTS_FALLBACK[x.group];
+/** ElevenLabs settings every voice starts from. The voice-lab export had stability 1 / similarity 0 for all of them,
+ *  which were untouched global sliders (similarity 0 lets a voice drift from itself), so these are ElevenLabs' own
+ *  middle-of-the-road values instead. */
+export const VOICE_BASE: ElevenTune = { stability: 0.5, similarity_boost: 0.75, style: 0, use_speaker_boost: true };
+/** ElevenLabs takes no speaking instructions, so each style becomes slider values: upbeat = a little less stable
+ *  (livelier intonation) with some style exaggeration. */
+export const STYLE_TUNE: Record<StyleId, Partial<ElevenTune>> = { upbeat: { stability: 0.4, style: 0.2 } };
+/** ElevenLabs' supported speed band. */
+export const SPEED_MIN = 0.7, SPEED_MAX = 1.2;
+
+/** An allow-listed voice id (anything else, including an older OpenAI pick, falls back to the default). */
+export const pickVoice = (v: unknown): VoiceId => VOICES.find((x) => x.id === v)?.id ?? VOICES[0].id;
+/** The full entry for a pick (allow-listed). */
+export const voiceOf = (v: unknown): Voice => VOICES.find((x) => x.id === pickVoice(v)) ?? VOICES[0];
+/** The OpenAI voice a pick speaks as on the fallback provider. */
+export const openaiVoice = (v: unknown): OpenAIVoice => voiceOf(v).openai;
+/** The ElevenLabs voice_settings for a pick and style: base, then the style preset, then the voice's own tuning. */
+export const elevenTune = (v: unknown, style: StyleId): ElevenTune => ({ ...VOICE_BASE, ...STYLE_TUNE[style], ...voiceOf(v).tune });
+/** Splits the visitor's speed (slider rate x BASE_RATE) into ElevenLabs' native `speed`, as much as its band allows,
+ *  and the rest, which the player applies as playbackRate. Native speed sounds better; the player covers the range. */
+export function splitRate(rate: unknown): { speed: number; rest: number } {
+  const total = clampRate(rate) * BASE_RATE;
+  const speed = Math.round(Math.min(SPEED_MAX, Math.max(SPEED_MIN, total)) * 100) / 100;
+  return { speed, rest: total / speed };
 }
 /** The pace to ask for in words (voice mode has no speed control, so the same slider becomes an instruction). */
 export const paceOf = (rate: number): string => (rate < 0.95 ? "a relaxed, unhurried pace" : rate < 1.15 ? "a natural, brisk conversational pace" : rate < 1.4 ? "a quick, energetic pace" : "a fast pace");
@@ -127,7 +134,7 @@ export function shortHash(s: string): string {
 }
 
 const INVITE_TEXT = "Hey, I'm RAG, Rithvik's agent. Skip the typing: tap Talk and just ask me out loud. I'll show you around.";
-const INVITE_VOICE = "marin", INVITE_STYLE: StyleId = "upbeat";
+const INVITE_VOICE: VoiceId = "jessica", INVITE_STYLE: StyleId = "upbeat";
 /** The voice-mode invite: the line the dock's "Hear RAG" button plays (and shows as its caption), the voice and style it
  *  is spoken in, and `v`, a hash of all three. /api/voice/invite caches the clip under `v` and the client asks for it as
  *  `?v=`, so editing the line gives every cache layer (data cache, CDN, browser) a fresh entry with no manual bump. */
