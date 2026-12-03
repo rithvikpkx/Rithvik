@@ -15,6 +15,7 @@ export const COMMANDS: [name: string, help: string][] = [
   ["/theme", "Switch design: /theme <name|random|list>"],
   ["/palette", "Switch palette: /palette <slug>"],
   ["/lite", "Performance mode: /lite [on|off]"],
+  ["/sound", "Sound effects for RAG's actions: /sound [on|off]"],
   ["/status", "Open the live status page"],
   ["/buffett", "Open the plain-HTML Warren Buffett page"],
   ["/now", "Where Rithvik is right now"],

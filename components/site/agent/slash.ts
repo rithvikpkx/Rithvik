@@ -3,6 +3,7 @@ import { findEntry } from "@/lib/agent/targets";
 import { GAMES, PLAY } from "@/lib/play/games";
 import type { Content } from "@/lib/content/types";
 import { adminMode, runAdmin } from "./adminCommands";
+import { setSfx, sfxOn } from "./sfx";
 import type { Design, NewItem, Turn } from "./types";
 
 /** Everything a slash command may touch; the hook supplies it so this file stays free of React. */
@@ -106,6 +107,13 @@ export function runSlash(raw: string, c: SlashCtx): void {
       const on = a === "on" ? true : a === "off" ? false : !c.lite;
       c.setLite(on);
       tool("Lite", a || "toggle", on ? "Performance mode on" : "Performance mode off", () => c.setLite(!on));
+      break;
+    }
+    case "/sound": {
+      const a = arg.toLowerCase();
+      const on = a === "on" ? true : a === "off" ? false : !sfxOn();
+      setSfx(on);
+      tool("Sound", a || "toggle", on ? "Sound effects on" : "Sound effects off", () => setSfx(!on));
       break;
     }
     case "/share":

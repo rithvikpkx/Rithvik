@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyEvent } from
 import { Icon } from "../Glyph";
 import { RATE_MAX, RATE_MIN, VOICES, VOICE_GROUPS, ttsVoice, type Voice as VoiceInfo } from "@/lib/voice";
 import { setSpeaker, setVoicePrefs, speak, stopSpeaking, useSpeaker } from "./speech";
-import { RESUME_KEY, liveLevels, livePhase, startLive, stopLive, tuneLive, unmuteLive, useLive, type LiveHandlers, type Phase } from "./live";
+import { RESUME_KEY, liveActive, liveLevels, livePhase, startLive, stopLive, tuneLive, unmuteLive, useLive, type LiveHandlers, type Phase } from "./live";
+import { play, setSfx, useSfx } from "./sfx";
 import { useVoice } from "./useVoice";
 import { startPageFeed } from "./pageFeed";
 import Standby from "./Standby";
@@ -58,6 +59,7 @@ function VoiceChips({ value }: { value: string }) {
 export default function Voice({ onTranscript, live }: { onTranscript: (text: string) => void; live: LiveHandlers }) {
   const { state, message, meterRef, start, stop } = useVoice(onTranscript);
   const sp = useSpeaker();
+  const sfx = useSfx();
   const lv = useLive();
   const on = lv.phase !== "off" && lv.phase !== "error";
   const [open, setOpen] = useState(false);
@@ -118,11 +120,14 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
         history: () => handlers.current.history?.() ?? "", refreshUsage: () => handlers.current.refreshUsage?.(),
         context: () => handlers.current.context?.() ?? {} }, // read per call: a voice swap needs the latest
       { voice: sp.voice, style: sp.style, rate: sp.rate },
-    ).then(() => handlers.current.refreshUsage?.());
+    ).then(() => {
+      if (liveActive()) play("start"); // connected (a failed or cancelled start stays silent)
+      handlers.current.refreshUsage?.();
+    });
   };
   /** Starts or ends voice mode (this click is the gesture the mic and audio need). */
   const toggleLive = () => {
-    if (on) { stopLive(); return; } // stopLive closes the transcript rows too
+    if (on) { stopLive(); play("stop"); return; } // stopLive closes the transcript rows too
     begin();
   };
   // Voice mode was on when the page changed (e.g. into recruiter mode): pick the conversation back up.
@@ -219,6 +224,9 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
           <span className="vo-pop" role="dialog" aria-label="Voice settings">
             {/* on phones the capsule keeps only voice mode and this popover, so read-aloud moves in here */}
             <label className="vo-k vo-aloud"><input type="checkbox" checked={sp.on} onChange={(e) => setSpeaker(e.target.checked)} /> Read replies aloud</label>
+            <label className="vo-k vo-sfx" title="Soft clicks and chimes when RAG acts on the page">
+              <input type="checkbox" checked={sfx} onChange={(e) => setSfx(e.target.checked)} /> <Icon name="volume-2" /> Sound effects
+            </label>
             <span className="vo-k">Voice</span>
             <VoiceChips value={sp.voice} />
             <span className="vo-note">{picked.note}</span>

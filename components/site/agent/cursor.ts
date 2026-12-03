@@ -1,8 +1,10 @@
 import { useSyncExternalStore } from "react";
+import { play } from "./sfx";
 
 /** Cursor mode: the agent's actions are acted out by a visible "RAG" cursor that glides to the real element on the
  *  page, clicks it (a ripple) and only then runs the action; for an email it opens the composer and types into it.
- *  A module store like ./speech (one cursor per page). Reduced motion or performance mode: the action just runs. */
+ *  A module store like ./speech (one cursor per page). Reduced motion or performance mode: the action just runs.
+ *  Earcons (./sfx) follow it: a click on each press, a whoosh on a long glide, a chime when the action lands. */
 
 const KEY = "rithvik-rag-cursor";
 const subs = new Set<() => void>();
@@ -57,6 +59,7 @@ async function moveTo(target: Element) {
   c.classList.add("on");
   clearTimeout(hideT);
   const d = Math.hypot(to.x - at.x, to.y - at.y);
+  if (d > 300) play("whoosh"); // long glides only (moveTo never runs in performance mode or reduced motion)
   await c.animate([{ translate: `${at.x}px ${at.y}px` }, { translate: `${to.x}px ${to.y}px` }],
     { duration: Math.min(900, 280 + d * 0.6), easing: "cubic-bezier(.3,.9,.3,1)", fill: "forwards" }).finished.catch(() => {});
   c.style.translate = `${to.x}px ${to.y}px`;
@@ -64,6 +67,7 @@ async function moveTo(target: Element) {
 }
 /** A click: the arrow dips and a ring spreads. */
 async function click() {
+  play("click");
   const c = cursor();
   c.classList.remove("click"); void c.offsetWidth; c.classList.add("click");
   await wait(260);
@@ -113,11 +117,13 @@ export function perform(name: string, a: Record<string, string>, go: () => void,
     const t = targetFor(name, a);
     if (calm() || !t) {
       if (draft) { draft.open(); await fill(draft); } else go();
+      play("landed"); // calm: the action runs at once, and the chime is the only sound
       return;
     }
     await moveTo(t);
     await click();
     if (draft) { draft.open(); await fill(draft); } else go();
+    play("landed");
     hide();
   }).catch(() => { /* a failed animation never blocks the next action */ });
 }
