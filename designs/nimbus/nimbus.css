@@ -34,7 +34,7 @@
 :root[data-design="nimbus"] .nb :where(a) { color: inherit; }
 :root[data-design="nimbus"] .nb-h2 { margin: .28em 0 .42em; font: italic 380 clamp(2.7rem, 6.2vw, 5.4rem)/1 var(--nb-serif); font-variation-settings: "SOFT" 100, "opsz" 144; letter-spacing: -.02em; text-wrap: balance; }
 :root[data-design="nimbus"] .nb-c { text-align: center; margin-inline: auto; }
-:root[data-design="nimbus"] .nb-sec { position: relative; max-width: 1240px; margin: 0 auto; padding: clamp(110px, 15vw, 220px) clamp(20px, 5vw, 64px) 0; }
+:root[data-design="nimbus"] .nb-sec { position: relative; max-width: 1240px; margin: 0 auto; padding: clamp(110px, 15vw, 220px) clamp(20px, 5vw, 64px) 0; scroll-margin-top: calc(var(--ly-head-h) + 24px - clamp(110px, 15vw, 220px)); } /* heading under the header on an anchor jump, not below the whole top padding (see layout.css .ly-sec) */
 :root[data-design="nimbus"] .nb-bullet { flex: none; width: 15px; margin-top: .32em; color: var(--nb-sky); }
 :root[data-design="nimbus"] .nb-bullet .mark { width: 15px; }
 

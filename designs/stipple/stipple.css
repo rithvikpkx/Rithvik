@@ -95,7 +95,7 @@
 :root[data-design="stipple"] .st-rn { font-size: 18px; color: var(--st-verm-ink); min-width: 1.8em; text-align: right; }
 
 /* ───────── Chapters ───────── */
-:root[data-design="stipple"] .st-ch { position: relative; max-width: 700px; margin: 0 auto; padding: clamp(130px, 15vw, 210px) 24px 24px; }
+:root[data-design="stipple"] .st-ch { position: relative; max-width: 700px; margin: 0 auto; padding: clamp(130px, 15vw, 210px) 24px 24px; scroll-margin-top: calc(var(--ly-head-h) + 24px - clamp(130px, 15vw, 210px)); } /* heading under the header on an anchor jump, not below the whole top padding (see layout.css .ly-sec) */
 :root[data-design="stipple"] .st-wide { max-width: 1140px; }
 :root[data-design="stipple"] .st-chh { display: grid; justify-items: center; text-align: center; margin: 0 auto 44px; width: max-content; max-width: 100%; }
 :root[data-design="stipple"] .st-rom { display: block; font-size: clamp(110px, 13vw, 170px); line-height: .8; letter-spacing: -.02em; filter: url(#st-fz-m); padding: 0 .1em; }
