@@ -7,6 +7,7 @@ import { calendarTools, runCalendarTool } from "../calendar/tools.ts";
 import { validateMeeting } from "./meeting.ts";
 import { ARTIFACT_TYPES, MAX_COLS, MAX_HTML, MAX_POINTS, MAX_ROWS, MAX_SERIES, MAX_TEXT, parseArtifact, type ArtifactSpec } from "./artifacts.ts";
 import { WINDOWS } from "./context.ts";
+import { CONTROLS, needsClick, operateError, validateOperate } from "./controls.ts";
 
 // The window names live with page awareness (context.ts), so the browser's page feed can allow-list them too.
 export { WINDOWS };
@@ -27,7 +28,7 @@ export const SIZES = ["small", "medium", "large", "full"] as const;
 const MAX_ARTIFACTS = 1;
 /** At most this many calendar lookups per step; extras are rejected. */
 const MAX_CALENDAR = 4;
-const SIDE_EFFECTS = new Set(["open_project", "show_section", "open_resume", "start_game", "switch_design", "draft_email", "request_meeting", "open_recruiter_mode"]);
+const SIDE_EFFECTS = new Set(["open_project", "show_section", "open_resume", "start_game", "switch_design", "draft_email", "request_meeting", "open_recruiter_mode", "operate"]);
 /** Never run without a click, even in voice or cursor mode: sending something, or leaving the page. */
 const ALWAYS_A_BUTTON = new Set(["request_meeting", "open_recruiter_mode"]);
 /** arrange_window opening or closing a window is a side effect (a button outside voice/cursor mode, counted against the
@@ -44,6 +45,7 @@ export type Allowed = {
   looks: { id: string; name: string }[]; // design ids + palette slugs
   places: { key: string; city: string; tz: string }[];
   repos?: string[]; // GitHub repos linked from project pages (read_code)
+  songs?: number; // records in the Play deck's crate (operate records track)
 };
 
 /** `artifact` is set only for render_artifact: the rebuilt spec the route sends as an `artifact` frame (no tool row).
@@ -99,6 +101,11 @@ export function toolDefs(a: Allowed, opts: { live?: boolean } = {}): ToolDef[] {
       spot: enumOf([...SPOTS], "Where on screen; optional"),
       size: enumOf([...SIZES], "How big; optional"),
     }, ["window", "action"]),
+    fn("operate", "Operate an interactive part of the site: Darkroom (photo effects), the record player, the games, the artboard, the open project window, performance mode. Targets, actions and args are in SITE CONTROLS; use exactly those names. Clearing the artboard and exports are always a button the visitor clicks.", {
+      target: enumOf(Object.keys(CONTROLS), "What to operate"),
+      action: { type: "string", description: "One of that target's actions (SITE CONTROLS)" },
+      args: { type: "object", description: "That action's arguments (SITE CONTROLS); omit when it takes none" },
+    }, ["target", "action"]),
     fn("local_time", "Current local time in one of Rithvik's places.", { place: enumOf(a.places.map((p) => p.city), "City") }, ["place"]),
     fn("render_artifact", `Show the visitor a small chart or table of facts that are in the Profile or Records, drawn by the site from your data. Use only when a visual genuinely beats prose: a timeline of roles, a comparison of projects, skills by area, a few headline stats. Never invent numbers or dates; if the facts aren't there, answer in text. It renders at once and nothing needs confirming. Limits: up to ${MAX_POINTS} points, ${MAX_SERIES} series, ${MAX_ROWS} rows x ${MAX_COLS} columns, text up to ${MAX_TEXT} chars, finite numbers, no links or markup. data shape by type: bar|line|area {labels:[..], series:[{name, values:[numbers, one per label]}]}; donut {slices:[{label, value}]} (up to 8); timeline {items:[{label, start:"2024" or "2024-06", end?:"2025-01" or "present", note?}]}; table {columns:[..], rows:[[cells..]]}; stats {items:[{label, value, note?}]} (up to 8); graph {nodes:[{id,label,group?}], edges:[{from,to}]}; html {html:"<markup>", height: px 120-640} — your own custom visual (see html below).
 html: for "make a visual / infographic / summary card / something cool", design a polished, self-contained visual: HTML with one inline <style> block and inline SVG, ~600px wide and responsive (flex/grid, wraps). Theme colours are CSS variables: var(--fg) text, var(--muted) secondary, var(--accent) highlight, var(--line) hairlines, var(--bg) background; mix them with color-mix() and gradients. CSS animations and transitions are welcome (subtle: fade/slide in, growing bars, a glowing timeline). NOT allowed and stripped: scripts, event handlers, links, images, iframes, forms, external fonts or any URL. Every fact, number and date must come from the Profile or Records. Keep it under ${MAX_HTML} characters.`, {
@@ -152,6 +159,11 @@ function meetingError(args: string): string {
   } catch {
     return "";
   }
+}
+
+/** Why an operate call was refused (controls.ts words it so the model can fix it); "" for malformed JSON. */
+function controlError(args: string, a: Allowed): string {
+  try { return operateError(JSON.parse(args || "{}"), a); } catch { return ""; }
 }
 
 /** Why a render_artifact call was refused, worded for the model to fix and retry; "" when it parses. */
@@ -247,6 +259,10 @@ export function validateToolCall(call: ToolCall, a: Allowed, now = new Date()): 
       const args = Object.fromEntries(Object.entries({ name: v.name, email: v.email, company: v.company, role: v.role, times: v.times.join("\n"), notes: v.notes }).filter(([, x]) => x));
       return { id, name: call.name, args: args as Record<string, string> };
     }
+    case "operate": {
+      const args = validateOperate(raw, a);
+      return args ? { id, name: call.name, args } : null;
+    }
     case "local_time": {
       const v = s("place");
       const p = a.places.find((x) => x.city.toLowerCase() === v || x.key === v) ?? a.places.find((x) => v && v.startsWith(x.city.toLowerCase()));
@@ -285,10 +301,13 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
     if (!v) {
       const why = c.name === "request_meeting" ? meetingError(c.arguments) : "";
       const bad = c.name === "render_artifact" ? artifactError(c.arguments) : "";
-      replies.push({ id: c.id, content: why ? `Rejected: ${why} Ask the visitor to fix it, then call request_meeting again.` : bad ? `Rejected: ${bad} Fix the data and call render_artifact once more, or answer in text.` : "Rejected: unknown tool or argument. Do not retry it; answer in text." });
+      const op = c.name === "operate" ? controlError(c.arguments, a) : "";
+      replies.push({ id: c.id, content: why ? `Rejected: ${why} Ask the visitor to fix it, then call request_meeting again.` : bad ? `Rejected: ${bad} Fix the data and call render_artifact once more, or answer in text.` : op ? `Rejected: ${op} Fix it and call operate again, or answer in text.` : "Rejected: unknown tool or argument. Do not retry it; answer in text." });
       continue;
     }
     if (LIVE_ONLY.has(v.name) && !ctx.live) { replies.push({ id: c.id, content: "Rejected: that only works in voice mode. Answer in text." }); continue; }
+    // reading a toy's state answers the model, and only voice mode sends the page's answer back to it
+    if (v.name === "operate" && v.args.action === "state" && !ctx.live) { replies.push({ id: c.id, content: "Rejected: a toy's state can only be read in voice mode. Answer from what the visitor told you." }); continue; }
     if (v.artifact) {
       if (++artifacts > MAX_ARTIFACTS) { replies.push({ id: c.id, content: "Rejected: one artifact per answer." }); continue; }
       kept.push(v);
@@ -328,7 +347,7 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
     kept.push(v);
     // say what really happened: moving windows always applies at once; other screen actions (opening or closing a
     // window too) do in voice/cursor mode; a meeting request and recruiter mode always wait for the visitor's click
-    const acted = (v.name === "arrange_window" && !toggle) || (ctx.immediate && !ALWAYS_A_BUTTON.has(v.name));
+    const acted = (v.name === "arrange_window" && !toggle) || (ctx.immediate && !ALWAYS_A_BUTTON.has(v.name) && !(v.name === "operate" && needsClick(v.args)));
     const button = v.name === "open_recruiter_mode"
       ? "Offered as an \"Open recruiter mode\" button in the chat; it has not opened. Tell the visitor they can tap it."
       : "Offered as a button the visitor may click. Do not claim it already happened.";

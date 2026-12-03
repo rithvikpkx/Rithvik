@@ -1,7 +1,7 @@
 import { adminRequest, agentLimit } from "@/lib/agent-limit";
 import { clientKey, peekRateLimit, rateLimit } from "@/lib/rate-limit";
 import { getContent } from "@/lib/content";
-import { allowedFor, codeReader } from "@/lib/agent/allowed";
+import { allowedFor, codeReader, songCount } from "@/lib/agent/allowed";
 import { screenCalls, validateToolCall } from "@/lib/agent/tools";
 import { cleanTimeZone } from "@/lib/agent/context";
 import { BUDGET_REFUSAL, LID_BUCKET, SESSION_WINDOW_S, budgetChecks, budgetClass, isLiveId, type BudgetClass } from "@/lib/agent/voice-budget";
@@ -51,7 +51,7 @@ export async function POST(req: Request) {
   if (!limited.ok) return Response.json({ call: null, reply: "Rejected: too many actions right now." }, { status: limited.status });
 
   const call = { id: "live", name: body.name, arguments: args };
-  const allowed = allowedFor(content, palettes);
+  const allowed = allowedFor(content, palettes, await songCount());
   // only a call that would run is counted: a malformed one gets its fix-it reason from screenCalls for free
   const cls = validateToolCall(call, allowed) ? budgetClass(body.name) : null;
   if (cls) {
