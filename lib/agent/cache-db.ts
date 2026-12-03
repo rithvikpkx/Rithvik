@@ -1,7 +1,7 @@
 import "server-only";
 import { adminClient } from "@/lib/supabase-server";
 import type { Part } from "@/lib/suggestion-protocol";
-import { CACHE_TTL_MS, asParts, cacheThreshold, contentHash } from "./cache";
+import { CACHE_TTL_MS, asParts, cacheThreshold, codeVersion, contentHash } from "./cache";
 
 /* Supabase side of the response cache. Every export swallows its errors and reports a miss, so a missing table or
  * RPC (migration not applied yet) or an outage costs only the saving, never the answer. */
@@ -14,8 +14,9 @@ function degrade(what: string, e: unknown) {
 	console.warn(`[cache] ${what} unavailable, answering uncached:`, e instanceof Error ? e.message : e);
 }
 
-/** The content hash for this moment: site content + current resume sha + uploaded-doc set + model. Null on failure. */
-export async function currentHash(content: unknown, model: string): Promise<string | null> {
+/** The content hash for this moment: site content + current resume sha + uploaded-doc set + model + deployed commit +
+ *  the look in use. Null on failure. */
+export async function currentHash(content: unknown, model: string, design?: string): Promise<string | null> {
 	try {
 		const db = adminClient();
 		const [resume, docs] = await Promise.all([
@@ -24,7 +25,7 @@ export async function currentHash(content: unknown, model: string): Promise<stri
 		]);
 		if (resume.error || docs.error) throw resume.error ?? docs.error;
 		const docRows = (docs.data ?? []) as { id: string; uploaded_at: string }[];
-		return contentHash({ content, resumeSha: (resume.data?.[0] as { sha256?: string } | undefined)?.sha256 ?? null, docs: docRows.map((d) => ({ id: d.id, at: d.uploaded_at })), model });
+		return contentHash({ content, resumeSha: (resume.data?.[0] as { sha256?: string } | undefined)?.sha256 ?? null, docs: docRows.map((d) => ({ id: d.id, at: d.uploaded_at })), model, version: codeVersion(), design });
 	} catch (e) {
 		degrade("content hash", e);
 		return null;
