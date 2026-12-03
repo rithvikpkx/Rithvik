@@ -25,12 +25,15 @@ export type SlashCtx = {
   openPlay: (id?: string) => void;
   lite: boolean;
   setLite: (on: boolean) => void;
-  /** Copies the conversation link; only meaningful once a turn has been answered (`canShare`). */
+  /** Copies the conversation link and logs the outcome as a row; only meaningful once a turn has been answered (`canShare`). */
   share: () => void;
   canShare: boolean;
+  /** True once anything was asked: the same test as the header's Copy and Download buttons. */
+  canExport: boolean;
   download: () => void;
   scroll: (ids: string[]) => void;
-  copy: (text: string, msg: string) => void;
+  /** Copies text; resolves to whether the clipboard took it. */
+  copy: (text: string, msg: string) => Promise<boolean>;
 };
 
 /** Local time in the owner's current city, e.g. "7:42 PM PST". */
@@ -107,10 +110,10 @@ export function runSlash(raw: string, c: SlashCtx): void {
     }
     case "/share":
       if (!c.canShare) tool("Share", "", "Ask something first, then there is a conversation to share");
-      else { c.share(); tool("Share", "link", "Copying a read-only link"); }
+      else c.share(); // its row says whether the link was copied, or shows it to copy by hand
       break;
     case "/download":
-      if (!c.turns.length) tool("Download", "markdown", "Nothing to download yet");
+      if (!c.canExport) tool("Download", "markdown", "Nothing to download yet");
       else { c.download(); tool("Download", "markdown", "Saved as Markdown"); }
       break;
     case "/voice": tool("Voice", "push-to-talk", "Hold the mic button in the prompt bar, speak, then release; the transcript lands in the input for you to send"); break;
@@ -131,9 +134,11 @@ export function runSlash(raw: string, c: SlashCtx): void {
     case "/now": tool("LocalTime", c.content.now.city, `${localTime(c.content.now.tz)} · building ${c.content.now.building}`); break;
     case "/clear": c.clear(); break;
     case "/export": case "/copy": {
-      if (!c.turns.length) { tool("Export", "markdown", "Nothing to export yet"); break; }
-      c.copy(c.exportMd(), "Chat copied");
-      tool("Export", "markdown", `${c.turns.length} turn${c.turns.length === 1 ? "" : "s"} copied`);
+      if (!c.canExport) { tool("Export", "markdown", "Nothing to export yet"); break; }
+      const n = c.turns.length;
+      // the row reports what the clipboard actually did
+      void c.copy(c.exportMd(), "Chat copied").then((ok) => tool("Export", "markdown",
+        ok ? `${n ? `${n} turn${n === 1 ? "" : "s"}` : "The chat"} copied as Markdown` : "Could not copy: the browser blocked the clipboard. /download saves it instead"));
       break;
     }
     case "/usage": c.usage(); break;
