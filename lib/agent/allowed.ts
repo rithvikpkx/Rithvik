@@ -4,7 +4,7 @@ import type { Theme } from "@/lib/types";
 import { DESIGNS } from "@/lib/designs/registry";
 import { GAMES } from "@/lib/play/games";
 import type { Allowed, ToolCtx } from "./tools";
-import { githubUser, linkedRepos, readCode } from "./github";
+import { githubUser, linkedRepos, readCode, readFile } from "./github";
 
 /** What tool arguments may name this turn, from the published content, the design registry and the palettes. */
 export function allowedFor(content: Content, palettes: Theme[]): Allowed {
@@ -18,8 +18,12 @@ export function allowedFor(content: Content, palettes: Theme[]): Allowed {
   };
 }
 
-/** read_code bound to the owner's GitHub account (from the profile link); absent when there is none. */
-export function codeReader(content: Content): Pick<ToolCtx, "readCode"> {
+/** read_code and show_code's file reader, bound to the owner's GitHub account (from the profile link); absent when
+ *  there is none. Both read through the same cached fetch, so the model and the code window see the same lines. */
+export function codeReader(content: Content): Pick<ToolCtx, "readCode" | "readFile"> {
   const user = githubUser(content.links.github);
-  return user ? { readCode: (repo?: string, path?: string) => readCode(user, repo, path) } : {};
+  return user ? {
+    readCode: (repo?: string, path?: string, start?: number) => readCode(user, repo, path, start),
+    readFile: (repo: string, path: string) => readFile(user, repo, path),
+  } : {};
 }
