@@ -8,6 +8,7 @@
  */
 import { extractText as unpdfExtractText } from "unpdf";
 import mammoth from "mammoth";
+import { recordUsage } from "@/lib/usage/record";
 
 const TEXT_MIMES = new Set([
   "text/plain",
@@ -97,8 +98,9 @@ export async function captionImage(bytes: Buffer, mime: string): Promise<string>
       ],
     }),
   });
-  if (!res.ok) throw new Error(`Image caption failed (${res.status}): ${await res.text()}`);
-  const json = (await res.json()) as { choices: { message: { content: string } }[] };
+  if (!res.ok) { void recordUsage({ provider: "openai", feature: "caption", model: CAPTION_MODEL, ok: false }); throw new Error(`Image caption failed (${res.status}): ${await res.text()}`); }
+  const json = (await res.json()) as { choices: { message: { content: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } } };
+  void recordUsage({ provider: "openai", feature: "caption", model: CAPTION_MODEL, tokensIn: json.usage?.prompt_tokens, tokensOut: json.usage?.completion_tokens, tokensCached: json.usage?.prompt_tokens_details?.cached_tokens });
   const caption = json.choices[0]?.message?.content?.trim();
   if (!caption) throw new Error("Image caption returned empty content");
   return caption;

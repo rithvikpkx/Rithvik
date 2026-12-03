@@ -182,6 +182,13 @@ Nine features on top of voice mode (GPT-Live). Plan: the "Implementation plan" t
 - **Repos** (`lib/agent/repos.ts`, `github.ts`): `read_code`, `show_code` and `draw_diagram` (`repo-<name>`) reach every PUBLIC repo of his GitHub user (list cached 1h; falls back to the repos projects link), each marked featured (linked from a project) or GitHub-only, never presented as a site project; visibility is re-checked on each repo's own metadata (fresh with a token) before any file, so private repos stay unreachable even with `GITHUB_TOKEN`.
 - Set `GITHUB_TOKEN` in Vercel for code walk and the whiteboard (unauthenticated GitHub allows 60 requests/hour shared by everyone).
 
+### Costs & APIs (`/admin` section 06)
+
+- **Exact usage per call** → `api_usage` (`supabase/api_usage_migration.sql`, service role only, 400-day prune in the `agent-prune` cron). `recordUsage()` (`lib/usage/record.ts`, fire-and-forget via `after()`) copies the provider's own `usage` numbers: `lib/openai.ts` reports every `complete`/`streamChat` call itself (tag it with `feature`), plus embeddings, captions, dictation, read-aloud (characters), voice sessions and Resend emails. Owner and local-dev calls are flagged `owner`, not skipped: they cost money too.
+- **Exact $** comes from the **OpenAI Costs API** (`OPENAI_ADMIN_KEY`, read live and cached 15 min in `lib/usage/billing.ts`). The per-feature $ is exact tokens × `PRICES` in `lib/agent/pricing.ts` (cached input at the cached rate); voice (gpt-live) and read-aloud bill per audio, so their $ is only in the billed line items.
+- **Run-out dates** (`lib/usage/runway.ts`, tested): OpenAI has **no balance API**, so the owner enters the balance in the dashboard (`costs.openai_balance`, written directly, never embedded) and exact spend since is subtracted; ElevenLabs credits are exact from `/v1/user/subscription`. Burn = average of the last 7 full UTC days; "top up by" = run-out − 3 days.
+- New OpenAI call site → pass `feature` (or call `recordUsage`). New model → add it to `PRICES`.
+
 ### RAG runtime settings
 
 `rag.temperature` lives in `site_content` and is edited from the **Context panel** slider in edit mode — no redeploy. `app/api/chat/route.ts` reads it alongside retrieval (so the read is free) and builds the `ChatOpenAI` per request; unset/blank falls back to 0.7, and everything is clamped to 0–1.2 (above that `gpt-4o-mini` degrades).

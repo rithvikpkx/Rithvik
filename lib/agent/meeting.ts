@@ -119,6 +119,7 @@ export async function sendMeetingRequest(
     // reply_to (never from) carries the visitor, so SPF/DKIM stay intact and Reply reaches them
     body: JSON.stringify({ from: CONTACT_FROM, to: CONTACT_TO, reply_to: v.email, subject: mail.subject, html: mail.html, text: mail.text }),
   });
+  void import("@/lib/usage/record").then((m) => m.recordUsage({ provider: "resend", feature: "meeting-email", ok: res.ok })).catch(() => {}); // lazy, like the rest of this file
   if (!res.ok) {
     console.error("[meeting] resend send failed:", res.status, await res.text());
     return { ok: false, error: "Could not send right now.", status: 502 };

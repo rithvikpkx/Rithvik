@@ -20,6 +20,7 @@ import { isOwner } from "@/lib/track/owner";
 import { knownVisitor } from "@/lib/track/store";
 import { catchUpRecap } from "@/lib/track/recap";
 import { visitorIdFromCookie } from "@/lib/track/schema";
+import { recordUsage } from "@/lib/usage/record";
 import { STYLES, clampRate, paceOf, pickStyle, pickVoice } from "@/lib/voice";
 import { standbySession } from "@/lib/voice-standby";
 
@@ -126,6 +127,8 @@ export async function POST(req: Request) {
     return Response.json({ error: "Voice mode timed out." }, { status: 504 });
   }
   const data = (await res.json().catch(() => ({}))) as { transport?: { sdp?: string }; error?: { message?: string } };
+  // one row per session: gpt-live bills by audio over the session, which only the Costs API reports exactly
+  void recordUsage({ provider: "openai", feature: "voice", model: LIVE_MODEL, ok: res.ok && !!data.transport?.sdp });
   if (!res.ok || !data.transport?.sdp) {
     console.error("[voice] live session failed:", res.status, data.error?.message?.slice(0, 200));
     return Response.json({ error: "Voice mode could not start." }, { status: 502 });

@@ -1,5 +1,5 @@
 /** The /admin overview for one period: a hero (headline, four numbers, the day ring), then Traffic, Audience, Agent,
- *  Engagement, Outreach and System, one idea per panel. Server-rendered from one Dashboard object (lib/analytics/server.ts
+ *  Engagement, Outreach, Costs & APIs and System, one idea per panel. Server-rendered from one Dashboard object (lib/analytics/server.ts
  *  or the lab fixture); the pulse chart, globe, counting numbers and AI read are the only client islands. `base`
  *  prefixes every link so the lab harness stays self-contained. */
 import type { CSSProperties } from "react";
@@ -9,6 +9,7 @@ import type { Dashboard as D } from "@/lib/analytics/types";
 import { toMs } from "@/lib/charts/scale";
 import { fmtInt, fmtMs, fmtRate, fmtUptime, fmtUsd, healthState } from "@/lib/status/format";
 import AiSummary from "./AiSummary";
+import Costs from "./Costs";
 import Globe from "./Globe";
 import { Num } from "./live";
 import Pulse from "./Pulse";
@@ -22,7 +23,7 @@ const NET: Record<string, string> = { isp: "home / isp", business: "business", e
 const rate = (n: number, d: number) => (d > 0 ? n / d : null);
 const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
 
-export default function Dashboard({ d, base = "/admin", write, sample }: { d: D; base?: string; write?: () => Promise<{ text?: string; error?: string }>; sample?: string }) {
+export default function Dashboard({ d, base = "/admin", write, sample, setBalance }: { d: D; base?: string; write?: () => Promise<{ text?: string; error?: string }>; sample?: string; setBalance?: (usd: number) => Promise<{ error?: string }> }) {
   const k = d.kpis, p = d.prev, r = d.rag;
   const hour = d.bucket === "hour";
   const now = Date.parse(d.generatedAt);
@@ -205,7 +206,9 @@ export default function Dashboard({ d, base = "/admin", write, sample }: { d: D;
         ) : <Empty>Visitors who request a meeting, send an email, download the resume, return or stay a while are ranked here.</Empty>}
       </Section>
 
-      <Section id="system" n="06" title="System" meta={<span className={`d-health ${health.tone}`}>{health.text.toLowerCase()}</span>}>
+      <Costs c={d.costs} n="06" span={span} labels={(t) => tick(t, false)} now={now} setBalance={setBalance} />
+
+      <Section id="system" n="07" title="System" meta={<span className={`d-health ${health.tone}`}>{health.text.toLowerCase()}</span>}>
         <div className="d-grid">
           <Panel label="uptime" span={8} i={0} aside={<span className="d-uptimes">{(["24h", "7d", "30d"] as const).map((x) => <span key={x}>{x}<b>{pctUp(d.system.uptime[x])}</b></span>)}</span>}>
             {d.system.uptime.recent.length ? <UptimeStrip checks={d.system.uptime.recent} /> : <Empty>Health checks appear once the uptime job runs (every five minutes).</Empty>}

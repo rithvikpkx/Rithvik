@@ -32,7 +32,7 @@ export async function explainVisit(visitId: string): Promise<{ story?: string; e
   const profile = who ? Object.entries(who).filter(([, x]) => x !== null && x !== "").map(([k, x]) => `${k}: ${x}`).join(", ") : "unknown";
   const input = `Visitor: ${profile}\nVisit: started ${v.started_at}, entry ${v.entry_url ?? "?"}, from ${v.referrer ?? "direct"}, design ${v.design ?? "?"}, viewport ${v.viewport ?? "?"}\n\nEvents (offset from start):\n${log || "(none)"}\n\nQuestions they asked the agent:\n${(asked ?? []).map((m) => `- ${String(m.content).slice(0, 300)}`).join("\n") || "(none)"}`;
   try {
-    const r = await complete({ model: AUX_MODEL, maxTokens: 700, reasoningEffort: "low", messages: [{ role: "system", content: PROMPT }, { role: "user", content: input }] });
+    const r = await complete({ model: AUX_MODEL, maxTokens: 700, reasoningEffort: "low", feature: "summary", messages: [{ role: "system", content: PROMPT }, { role: "user", content: input }] });
     const story = r.content.trim().slice(0, 2000);
     if (!story) return { error: "No summary came back." };
     await db.from("visits").update({ story, story_at: new Date().toISOString() }).eq("id", visitId);

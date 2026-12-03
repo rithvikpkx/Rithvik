@@ -61,7 +61,7 @@ export async function recapSession(sessionId: string): Promise<RecapOutcome> {
     const live = old && Date.parse(old.expires_at) > Date.now() ? old : null; // an expired memory awaiting the prune is not carried forward
 
     const names = await memoryNames();
-    const out = await complete({ model: AUX_MODEL, maxTokens: RECAP_MAX_TOKENS, reasoningEffort: "minimal", json: true, messages: recapPrompt(live, turns, names), signal: AbortSignal.timeout(15_000) });
+    const out = await complete({ model: AUX_MODEL, maxTokens: RECAP_MAX_TOKENS, reasoningEffort: "minimal", json: true, feature: "recap", messages: recapPrompt(live, turns, names), signal: AbortSignal.timeout(15_000) });
     const clean = cleanRecap(out.content, names);
     if (!clean.ok) {
       if (clean.why === "opt-out") await turnOff(visitorId);

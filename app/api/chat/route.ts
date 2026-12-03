@@ -276,7 +276,7 @@ export async function POST(req: Request) {
 				let standalone = message;
 				if (history.length) {
 					try {
-						const r = await complete({ model: AUX_MODEL, maxTokens: REWRITE_MAX_TOKENS, reasoningEffort: "minimal", temperature: 0, messages: rewriteMessages(history, message), signal });
+						const r = await complete({ model: AUX_MODEL, maxTokens: REWRITE_MAX_TOKENS, reasoningEffort: "minimal", temperature: 0, messages: rewriteMessages(history, message), signal, feature: "rewrite" });
 						standalone = cleanRewrite(r.content, message);
 					} catch (e) {
 						if (signal.aborted) throw e;
@@ -380,7 +380,7 @@ export async function POST(req: Request) {
 					// the rules + profile are an identical prefix on every turn, so they are billed at the cached rate
 					// the last step gets no tools, so a turn spent reading code or calendars still ends in an answer
 					const last = step === MAX_STEPS - 1;
-					const stream = await streamChat({ model, messages, temperature, maxTokens: CHAT_MAX_TOKENS, reasoningEffort: "low", tools: defs, noTools: last, cacheKey: "rag-answer", signal });
+					const stream = await streamChat({ model, messages, temperature, maxTokens: CHAT_MAX_TOKENS, reasoningEffort: "low", tools: defs, noTools: last, cacheKey: "rag-answer", signal, feature: "chat" });
 					let stepText = "";
 					let calls: { id: string; name: string; arguments: string }[] = [];
 					for await (const ev of stream) {

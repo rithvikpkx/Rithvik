@@ -26,7 +26,7 @@ async function generate(): Promise<string> {
   if (!process.env.OPENAI_API_KEY) throw new Error("OPENAI_API_KEY is not set");
   if (Date.now() - failedAt < BACKOFF_MS) throw new Error("backing off after a failure");
   try {
-    const res = await synthesize(INVITE.text, INVITE.voice, INVITE.style);
+    const res = await synthesize(INVITE.text, INVITE.voice, INVITE.style, 30_000, "invite");
     if (!res.ok) throw new Error(`speech ${res.status}: ${(await res.text()).slice(0, 200)}`);
     const buf = Buffer.from(await res.arrayBuffer());
     if (!buf.length || buf.length > MAX_BYTES) throw new Error(`unexpected clip size ${buf.length}`);

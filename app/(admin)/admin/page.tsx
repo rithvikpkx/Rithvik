@@ -4,6 +4,7 @@ import Dashboard from "@/components/admin/Dashboard";
 import { getDashboard } from "@/lib/analytics/server";
 import { parsePeriod } from "@/lib/analytics/shape";
 import { writeSummary } from "./actions";
+import { setOpenAIBalance } from "@/app/admin/actions";
 
 export const metadata = { title: "Dashboard" };
 
@@ -14,7 +15,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   const d = await getDashboard(period);
   return (
     <AdminFrame tab="overview" period={period}>
-      <Dashboard d={d} write={writeSummary.bind(null, period)} />
+      <Dashboard d={d} write={writeSummary.bind(null, period)} setBalance={setOpenAIBalance} />
     </AdminFrame>
   );
 }

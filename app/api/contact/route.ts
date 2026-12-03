@@ -1,5 +1,6 @@
 import { after } from "next/server";
 import { adminClient } from "@/lib/supabase-server";
+import { recordUsage } from "@/lib/usage/record";
 import { identifyFromRequest } from "@/lib/track/store";
 import { sanitizeEmailHtml, htmlToText } from "@/lib/sanitize-html";
 import { rateLimit, clientKey } from "@/lib/rate-limit";
@@ -121,6 +122,7 @@ export async function POST(req: Request) {
     if (logRow?.id) await db.from("contact_submissions").update({ status }).eq("id", logRow.id);
   };
 
+  void recordUsage({ provider: "resend", feature: "email", ok: res.ok });
   if (!res.ok) {
     console.error("[contact] resend send failed:", res.status, await res.text());
     await settle("failed");

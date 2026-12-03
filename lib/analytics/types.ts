@@ -28,6 +28,33 @@ export type Rag = {
 };
 export type AnswerSample = { t: string; ttfb: number | null; total: number | null; cached: boolean; err: boolean };
 
+/** One provider's balance and when it runs out (lib/usage/runway.ts). OpenAI: dollars left from the balance the owner
+ *  entered minus exact spend since; ElevenLabs: exact credits left in the billing cycle. */
+export type Funds = {
+  provider: "openai" | "elevenlabs"; unit: "usd" | "credits";
+  remaining: number | null; perDay: number | null; days: number | null; runOut: string | null; topUpBy: string | null;
+  status: "ok" | "soon" | "urgent" | "out" | "unknown"; lastsToReset: boolean | null;
+  resetAt: string | null; anchorAt: string | null; note: string | null;
+};
+/** Calls and exact token / character counts for one provider + feature + model, with list-price $ where priced. */
+export type UsageRow = {
+  provider: string; feature: string; model: string; owner: boolean; calls: number; errors: number;
+  tokensIn: number; tokensOut: number; tokensCached: number; chars: number; usd: number | null;
+};
+export type ProviderHealth = { provider: string; key: boolean; calls: number; errors: number; p50Ms: number | null; lastOk: string | null; lastErr: string | null };
+export type Costs = {
+  /** Which billing reads are possible: the Costs API needs OPENAI_ADMIN_KEY, credits need ELEVENLABS_API_KEY. */
+  configured: { openaiBilling: boolean; elevenlabs: boolean };
+  /** Exact OpenAI spend from the Costs API: the period total, per UTC day, and per line item. Null without the admin key. */
+  billed: number | null; series: { t: string; usd: number }[]; items: Ranked[];
+  month: { toDate: number | null; projected: number | null };
+  funds: Funds[];
+  usage: UsageRow[];
+  /** Sum of list-price $ over the usage rows, to compare against `billed` (shows a stale price table). */
+  listUsd: number;
+  providers: ProviderHealth[];
+};
+
 export type Dashboard = {
   period: Period; generatedAt: string; bucket: Bucket;
   kpis: Kpis; prev: Kpis | null; headline: string;
@@ -37,7 +64,7 @@ export type Dashboard = {
   entries: Ranked[]; sections: (Ranked & { dwell: number | null })[]; scroll: { pct: number; visits: number }[];
   countries: Ranked[]; points: GeoPoint[]; ipTypes: Ranked[]; orgs: Ranked[]; networks: Ranked[];
   devices: Ranked[]; browsers: Ranked[]; os: Ranked[]; referrers: Ranked[]; campaigns: Ranked[];
-  features: Feature[]; rag: Rag; leads: Lead[];
+  features: Feature[]; rag: Rag; leads: Lead[]; costs: Costs;
   system: {
     uptime: { "24h": number | null; "7d": number | null; "30d": number | null; recent: { t: string; ok: boolean; ms: number }[] };
     jsErrors: Ranked[]; vitals: { lcp: number | null; inp: number | null; cls: number | null; n: number };

@@ -33,7 +33,22 @@ export type ChatOpts = {
   noTools?: boolean; // tool_choice "none": the tools stay (same cached prefix) but this completion must answer
   cacheKey?: string; // prompt_cache_key: requests sharing a long fixed prefix land on the same cache
   signal?: AbortSignal;
+  feature?: string; // what the call is for, on the costs dashboard (chat, rewrite, hyde, ...)
 };
+
+/** Exact token counts from a response's `usage` (`in` includes the cached ones). */
+export type Tok = { in: number; out: number; cached: number };
+const ZERO: Tok = { in: 0, out: 0, cached: 0 };
+type Usage = { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } };
+const tokOf = (u: Usage | undefined): Tok => ({ in: u?.prompt_tokens ?? 0, out: u?.completion_tokens ?? 0, cached: u?.prompt_tokens_details?.cached_tokens ?? 0 });
+
+/** Records a call's exact usage on the costs dashboard. Imported lazily so node:test never loads Supabase. */
+function report(o: ChatOpts, t0: number, tok: Tok | null) {
+  void import("./usage/record")
+    .then((m) => m.recordUsage({ provider: "openai", feature: o.feature ?? "other", model: o.model, ok: !!tok, latencyMs: Date.now() - t0,
+      ...(tok ? { tokensIn: tok.in, tokensOut: tok.out, tokensCached: tok.cached } : {}) }))
+    .catch(() => {});
+}
 
 /** gpt-5 and later families and the o-series are reasoning models. */
 export function isReasoningModel(model: string): boolean {
@@ -61,12 +76,13 @@ export type ToolDelta = { index: number; id?: string; name?: string; args?: stri
 
 /** Pulls text and tool-call fragments out of every complete SSE event in `buffer`
  *  and returns the unconsumed tail (a partial event) for the next call. Pure. */
-export function parseSSEDeltas(buffer: string): { deltas: string[]; tools: ToolDelta[]; usage: number; rest: string } {
+export function parseSSEDeltas(buffer: string): { deltas: string[]; tools: ToolDelta[]; usage: number; tok: Tok; rest: string } {
   const events = buffer.split(/\r?\n\r?\n/);
   const rest = events.pop() ?? ""; // last piece has no terminator yet
   const deltas: string[] = [];
   const tools: ToolDelta[] = [];
   let usage = 0;
+  let tok = ZERO;
   for (const event of events) {
     for (const line of event.split(/\r?\n/)) {
       if (!line.startsWith("data:")) continue;
@@ -74,7 +90,7 @@ export function parseSSEDeltas(buffer: string): { deltas: string[]; tools: ToolD
       if (!data || data === "[DONE]") continue;
       try {
         const json = JSON.parse(data);
-        if (typeof json?.usage?.total_tokens === "number") usage += json.usage.total_tokens;
+        if (typeof json?.usage?.total_tokens === "number") { usage += json.usage.total_tokens; tok = tokOf(json.usage); }
         const delta = json?.choices?.[0]?.delta;
         if (typeof delta?.content === "string" && delta.content) deltas.push(delta.content);
         for (const t of Array.isArray(delta?.tool_calls) ? delta.tool_calls : []) {
@@ -85,7 +101,7 @@ export function parseSSEDeltas(buffer: string): { deltas: string[]; tools: ToolD
       }
     }
   }
-  return { deltas, tools, usage, rest };
+  return { deltas, tools, usage, tok, rest };
 }
 
 /** Folds streamed tool-call fragments (keyed by index) into whole calls. Pure. */
@@ -113,15 +129,21 @@ async function post(o: ChatOpts, stream: boolean): Promise<Response> {
     if (text.includes("reasoning_effort")) return post({ ...o, reasoningEffort: "none" }, stream);
     throw new Error(`Chat completion failed (400): ${text}`);
   }
-  if (!res.ok || (stream && !res.body)) throw new Error(`Chat completion failed (${res.status}): ${await res.text()}`);
+  if (!res.ok || (stream && !res.body)) {
+    report(o, Date.now(), null); // a failed call still shows on the provider's health row
+    throw new Error(`Chat completion failed (${res.status}): ${await res.text()}`);
+  }
   return res;
 }
 
 /** One non-streaming completion: the text plus any tool calls. */
 export async function complete(o: ChatOpts): Promise<{ content: string; toolCalls: ToolCall[] }> {
+  const t0 = Date.now();
   const json = (await (await post(o, false)).json()) as {
     choices?: { message?: { content?: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] } }[];
+    usage?: Usage;
   };
+  report(o, t0, tokOf(json.usage));
   const m = json.choices?.[0]?.message;
   return {
     content: m?.content ?? "",
@@ -135,24 +157,27 @@ export type StreamEvent = { text: string } | { toolCalls: ToolCall[] } | { usage
  *  model called tools, then `{usage}` (total tokens). Rejects before returning if the request itself fails (bad key, 429, ...),
  *  so callers can still answer with an error status. `signal` aborts the upstream request. */
 export async function streamChat(o: ChatOpts): Promise<AsyncGenerator<StreamEvent>> {
-  return eventsOf((await post(o, true)).body!);
+  const t0 = Date.now();
+  return eventsOf((await post(o, true)).body!, (tok) => report(o, t0, tok));
 }
 
 /** Decodes an SSE body into events; cancels the upstream read if the consumer stops early. */
-async function* eventsOf(body: ReadableStream<Uint8Array>): AsyncGenerator<StreamEvent> {
+async function* eventsOf(body: ReadableStream<Uint8Array>, done: (tok: Tok) => void): AsyncGenerator<StreamEvent> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let calls: ToolCall[] = [];
   let usage = 0;
+  let tok = ZERO;
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
-      const { deltas, tools, usage: u, rest } = parseSSEDeltas(buffer);
+      const { deltas, tools, usage: u, tok: t, rest } = parseSSEDeltas(buffer);
       buffer = rest;
       usage += u;
+      if (u) tok = t;
       calls = mergeToolDeltas(calls, tools);
       for (const text of deltas) yield { text };
     }
@@ -160,5 +185,7 @@ async function* eventsOf(body: ReadableStream<Uint8Array>): AsyncGenerator<Strea
     if (usage) yield { usage };
   } finally {
     reader.cancel().catch(() => {});
+    // an answer abandoned before its final usage chunk has no exact count: the Costs API total still includes it
+    if (tok.in) done(tok);
   }
 }

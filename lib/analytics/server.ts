@@ -5,6 +5,7 @@ import { AUX_MODEL, CHAT_MODEL, complete } from "@/lib/openai";
 import { DECLINE_MARKERS } from "@/lib/chat-actions";
 import { estimateCost } from "@/lib/agent/pricing";
 import { getStatus } from "@/lib/agent/status-server";
+import { getCosts } from "@/lib/usage/billing";
 import { escapeLike } from "@/lib/agent/chats";
 import { isUuid } from "@/lib/track/schema";
 import type { VisitorRow } from "@/lib/track/views";
@@ -31,13 +32,16 @@ async function rpc(fn: string, args: Record<string, unknown>): Promise<unknown> 
   }
 }
 
+/** Features that run for a visitor's typed question (the Agent section's cost). */
+const CHAT_FEATURES = new Set(["chat", "rewrite", "hyde", "suggestions", "embed"]);
+
 const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : v == null ? null : Number.isFinite(Number(v)) ? Number(v) : null);
 
 /** Everything /admin shows for one period. Not cached: the owner expects live numbers, and it is a handful of RPCs. */
 export async function getDashboard(period: Period, now = Date.now()): Promise<Dashboard> {
   const { since, until, prevSince, bucket } = periodRange(period, now);
   const iso = (d: Date | null) => d?.toISOString() ?? null;
-  const [kpis, prev, an, out, status, rhythm, samples] = await Promise.all([
+  const [kpis, prev, an, out, status, rhythm, samples, costs] = await Promise.all([
     rpc("admin_kpis", { p_since: iso(since), p_until: until.toISOString() }),
     prevSince ? rpc("admin_kpis", { p_since: iso(prevSince), p_until: iso(since) }) : Promise.resolve(null),
     rpc("admin_analytics", { p_since: iso(since), p_until: until.toISOString(), p_bucket: bucket, p_decline: DECLINE_MARKERS }),
@@ -45,7 +49,11 @@ export async function getDashboard(period: Period, now = Date.now()): Promise<Da
     getStatus().catch(() => null),
     visitRhythm(since, until),
     answerSamples(since, until),
+    getCosts(since, until, now),
   ]);
+  // the answer path's exact tokens at list price, once api_usage has rows; before that, the old blended estimate
+  const chatUsage = costs.usage.filter((u) => CHAT_FEATURES.has(u.feature) && !u.owner);
+  const chatUsd = chatUsage.length ? chatUsage.reduce((s, u) => s + (u.usd ?? 0), 0) : null;
   const a = (an && typeof an === "object" ? an : {}) as Obj;
   const r = (a.rag && typeof a.rag === "object" ? a.rag : {}) as Obj;
   const v = (a.vitals && typeof a.vitals === "object" ? a.vitals : {}) as Obj;
@@ -69,13 +77,14 @@ export async function getDashboard(period: Period, now = Date.now()): Promise<Da
       cached: n(r.cached) ?? 0, errors: n(r.errors) ?? 0, declines: n(r.declines) ?? 0,
       ttfbP50: n(r.ttfbP50), ttfbP95: n(r.ttfbP95), totalP50: n(r.totalP50), totalP95: n(r.totalP95),
       tokens: models.reduce((s, m) => s + m.tokens, 0),
-      costUsd: models.reduce((s, m) => s + estimateCost(m.model, m.tokens), 0),
+      costUsd: chatUsd ?? models.reduce((s, m) => s + estimateCost(m.model, m.tokens), 0),
       models, tools: ranked(r.tools),
       series: fillSeries(r.series, since, until, bucket, ["turns"]),
       questions: clusterQuestions(r.questions),
       samples,
     },
     leads: rankLeads(out),
+    costs,
     system: {
       uptime: status?.uptime ?? { "24h": null, "7d": null, "30d": null, recent: [] },
       jsErrors: ranked(a.jsErrors),
@@ -137,7 +146,7 @@ export function summaryInput(d: Dashboard): Obj {
 export const writeSummaryCached = unstable_cache(
   async (_period: Period, digest: string): Promise<string> => {
     const { content } = await complete({
-      model: AUX_MODEL, maxTokens: 700, reasoningEffort: "minimal",
+      model: AUX_MODEL, maxTokens: 700, reasoningEffort: "minimal", feature: "summary",
       messages: [
         { role: "system", content: "You write a short, plain-English status read for the owner of a personal portfolio site (rithvik.ai) from aggregate analytics JSON. 4 to 6 sentences, no lists, no headings. Say how things are going, what changed versus the previous period, what stands out, and one concrete thing worth doing next. Use only the numbers given; never invent people, companies or causes. If numbers are tiny, say so plainly." },
         { role: "user", content: digest },

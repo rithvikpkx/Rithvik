@@ -174,6 +174,7 @@ export async function generateSuggestions(
       temperature: 0.3,
       reasoningEffort: "minimal",
       json: true,
+      feature: "suggestions",
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
         {
