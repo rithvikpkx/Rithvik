@@ -6,7 +6,7 @@
 
 /** The site's floating windows by their data-win name: the agent addresses them by these (arrange_window, re-exported
  *  from tools.ts) and the page feed reports which are open. A new window adds its name here. */
-export const WINDOWS = ["chat", "email", "resume", "play", "project"] as const;
+export const WINDOWS = ["chat", "email", "resume", "play", "project", "code"] as const;
 export type PageContext = { design?: string; section?: string; caseSlug?: string; selection?: string; windows?: string[] };
 export const MAX_SELECTION = 500;
 

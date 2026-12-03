@@ -114,6 +114,7 @@ test("tools: definitions carry enums from content", () => {
   const op = defs.find((d) => d.function.name === "open_project")!;
   assert.deepEqual((op.function.parameters as { properties: { slug: { enum: string[] } } }).properties.slug.enum, ["boilerframe", "qrify"]);
   assert.equal(defs.length, 19); // + render_artifact, arrange_window, open_recruiter_mode, remember_visitor, read_code, forget_me, operate, start_tour, tour_control
+  assert.equal(toolDefs(A, { live: true }).length, 23); // voice adds set_copilot, draw_diagram, show_xray, show_code
 });
 
 test("tools: { live: true } adds exactly the LIVE_ONLY tools; typed chat never sees them", () => {

@@ -12,6 +12,7 @@ import { TOUR_CONTROLS, TOUR_KINDS, TOUR_STARTED, isTourKind } from "./tour.ts";
 import { EDGE_LABELS, MAX_ARROWS, MAX_BOXES, MAX_LABEL, MAX_SAY, MAX_TITLE, MIN_BOXES, NODE_KINDS, groundDiagram, groundingRefusal, parseDiagram, type Diagram } from "./diagram.ts";
 import { clampMeter, cleanNames, xrayReply, type XrayNames } from "./xray.ts";
 import type { Meter } from "./session-meter.ts";
+import { checkSteps, cleanSteps, langOf, okPath, viewEnd, viewWindow, MAX_SAY as MAX_CODE_SAY, MAX_WALK_STEPS, type CodeStep, type CodeWalk } from "./code.ts";
 
 // The window names live with page awareness (context.ts), so the browser's page feed can allow-list them too.
 export { WINDOWS };
@@ -61,7 +62,7 @@ export type ValidCall = { id: string; name: string; args: Record<string, string>
 
 /** Voice-only tools: toolDefs adds their definitions only with { live: true } (the voice route), and screenCalls refuses
  *  them unless ctx.live. A voice-only feature adds its name here and its definition in toolDefs' live list. */
-export const LIVE_ONLY: ReadonlySet<string> = new Set<string>(["set_copilot", "draw_diagram", "show_xray"]);
+export const LIVE_ONLY: ReadonlySet<string> = new Set<string>(["set_copilot", "draw_diagram", "show_xray", "show_code"]);
 
 const fn = (name: string, description: string, properties: Record<string, unknown> = {}, required: string[] = []): ToolDef => ({
   type: "function",
@@ -90,6 +91,15 @@ export function toolDefs(a: Allowed, opts: { live?: boolean } = {}): ToolDef[] {
       }, required: ["from", "to"], additionalProperties: false } },
     }, ["subject", "title", "nodes", "edges"]),
     fn("show_xray", "X-ray: show how you (RAG) work. Draws your own pipeline on the whiteboard (a card on phones) with this conversation's live numbers: time live, tool calls, typical reply gap, estimated cost, and the models' names. Use it for \"how do you work?\", \"what powers you?\" or \"what model are you?\". You supply nothing: the page measures, the server writes the result.", {}),
+    fn("show_code", "Open a code window on one file from Rithvik's GitHub and walk the visitor through it: each step's lines glow in turn while the page speaks that step's `say`. Use it when they ask how something works in the code or to see the code. Read the file with read_code first and take every line number from that reading. `say` is plain spoken words about what those lines do; never code, symbols or line numbers read aloud.", {
+      repo: a.repos?.length ? enumOf(a.repos, "Repository (from his project pages)") : { type: "string", description: "Repository" },
+      path: { type: "string", description: "File path inside the repo" },
+      steps: { type: "array", minItems: 1, maxItems: MAX_WALK_STEPS, description: "The ranges to walk through, in order", items: { type: "object", properties: {
+        from: { type: "integer", minimum: 1, description: "First line of the range" },
+        to: { type: "integer", minimum: 1, description: "Last line of the range (at most 60 lines)" },
+        say: { type: "string", description: `One or two spoken sentences, max ${MAX_CODE_SAY} chars` },
+      }, required: ["from", "to", "say"], additionalProperties: false } },
+    }, ["repo", "path", "steps"]),
   ] : [];
   return [
     fn("open_project", "Open a project's case sheet on the page.", { slug: enumOf(a.projects.map((p) => p.slug), "Project slug") }, ["slug"]),
@@ -104,6 +114,7 @@ export function toolDefs(a: Allowed, opts: { live?: boolean } = {}): ToolDef[] {
     fn("read_code", `Read Rithvik's public GitHub code to answer how a project works: its architecture, stack, structure or a specific function. With a repo and no path you get its README and file list; with a path, that file. With no repo, a list of his public repos. Read the README first, then at most one or two files that matter. Cite what you read ("in BoilerFrame's app.py…"); never invent code.`, {
       ...(a.repos?.length ? { repo: enumOf(a.repos, "Repository (from his project pages)") } : {}),
       path: { type: "string", description: "A file path inside the repo, from its file list (optional)" },
+      start: { type: "integer", minimum: 1, description: "First line to read, for the next part of a long file (optional)" },
     }),
     fn("remember_visitor", "Save what the visitor has told you about themselves so Rithvik can follow up and you can greet them by name next time. Call it as soon as they share any of: their name, email, company, role, what kind of visitor they are, or a job posting (a link or its text). Only what they actually said; never guess.", {
       name: { type: "string", description: "Their name, as they gave it" },
@@ -238,8 +249,17 @@ export function validateToolCall(call: ToolCall, a: Allowed, now = new Date()): 
       const repo = typeof raw.repo === "string" ? raw.repo.trim() : "";
       const path = typeof raw.path === "string" ? raw.path.trim().replace(/^\/+/, "") : "";
       if (repo && !a.repos?.includes(repo)) return null;
-      if (path && (!repo || !/^[\w.\-/ ]{1,200}$/.test(path) || path.includes(".."))) return null;
-      return { id, name: call.name, args: { ...(repo ? { repo } : {}), ...(path ? { path } : {}) } };
+      if (path && (!repo || !okPath(path))) return null;
+      const start = path && Number.isInteger(raw.start) && (raw.start as number) > 1 ? Math.min(raw.start as number, 1_000_000) : 0; // 0 = from the top
+      return { id, name: call.name, args: { ...(repo ? { repo } : {}), ...(path ? { path } : {}), ...(start ? { start: String(start) } : {}) } };
+    }
+    case "show_code": {
+      const repo = typeof raw.repo === "string" ? raw.repo.trim() : "";
+      const path = typeof raw.path === "string" ? raw.path.trim().replace(/^\/+/, "") : "";
+      const steps = cleanSteps(raw.steps, plain);
+      if (!repo || !a.repos?.includes(repo) || !okPath(path) || !steps) return null;
+      // the ranges are checked in screenCalls, once the file is fetched; until then the steps ride as the payload
+      return { id, name: call.name, args: { repo, path }, payload: steps };
     }
     case "remember_visitor": {
       const f: Record<string, string> = {};
@@ -333,12 +353,14 @@ export type ToolCtx = {
   remember?: (facts: Record<string, string>) => Promise<boolean>;
   /** forget_me: erases this browser's memory and self-given details (absent for the owner and evals). */
   forget?: () => Promise<boolean>;
-  readCode?: (repo?: string, path?: string) => Promise<{ text: string; summary: string }>;
+  readCode?: (repo?: string, path?: string, start?: number) => Promise<{ text: string; summary: string }>;
   /** draw_diagram: a subject's display name and grounding vocabulary (lib/agent/diagram-vocab); null when unknown. */
   vocab?: (subject: string) => Promise<{ name: string; words: ReadonlySet<string> } | null>;
   /** show_xray: this conversation's meter (clamped by the route) and the model names (null when X-ray doesn't name them). */
   meter?: Meter;
   models?: XrayNames | null;
+  /** show_code: one file's text and its GitHub page (built from allow-listed names), or why it can't be read. */
+  readFile?: (repo: string, path: string) => Promise<{ ok: true; body: string; href: string } | { ok: false; error: string }>;
 };
 
 /** Validates a step's calls in order, caps side effects, and runs calendar lookups (`visitorTz` is the server-checked
@@ -403,9 +425,20 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
     }
     if (v.name === "read_code") {
       if (++lookups > MAX_CALENDAR) { replies.push({ id: c.id, content: "Rejected: too many lookups this step." }); continue; }
-      const out = ctx.readCode ? await ctx.readCode(v.args.repo, v.args.path) : { text: "Code reading is unavailable here.", summary: "unavailable" };
+      const out = ctx.readCode ? await ctx.readCode(v.args.repo, v.args.path, Number(v.args.start) || undefined) : { text: "Code reading is unavailable here.", summary: "unavailable" };
       kept.push({ ...v, result: out.summary });
       replies.push({ id: c.id, content: out.text });
+      continue;
+    }
+    if (v.name === "show_code") {
+      const { repo, path } = v.args, steps = v.payload as CodeStep[]; // validateToolCall rebuilt them just above
+      const file = ctx.readFile ? await ctx.readFile(repo, path) : { ok: false as const, error: "Code reading is unavailable here." };
+      if (!file.ok) { replies.push({ id: c.id, content: `Rejected: ${file.error} Explain it in words instead.` }); continue; }
+      const view = viewWindow(file.body, Math.min(...steps.map((s) => s.from)));
+      if (!checkSteps(steps, view)) { replies.push({ id: c.id, content: `Rejected: lines must be between ${view.start} and ${viewEnd(view)} of ${path}; read it with read_code first.` }); continue; }
+      const walk: CodeWalk = { repo, path, lang: langOf(path), ...view, steps, href: file.href };
+      kept.push({ ...v, result: `${steps.length} step${steps.length === 1 ? "" : "s"}`, payload: walk });
+      replies.push({ id: c.id, content: "Shown. The page narrates each step; say one short intro sentence only." });
       continue;
     }
     if (v.name === "remember_visitor") {

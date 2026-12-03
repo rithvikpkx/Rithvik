@@ -9,6 +9,7 @@ const CaseSheet = dynamic(() => import("./CaseSheet"), { ssr: false });
 const ComposerWindow = dynamic(() => import("./ComposerWindow"), { ssr: false });
 const ResumeWindow = dynamic(() => import("./ResumeWindow"), { ssr: false });
 const PlayWindow = dynamic(() => import("./PlayWindow"), { ssr: false });
+const CodeWindow = dynamic(() => import("./CodeWindow"), { ssr: false });
 const AgentDock = dynamic(() => import("./AgentDock"), { ssr: false });
 const Toasts = dynamic(() => import("./Toasts"), { ssr: false });
 
@@ -41,6 +42,7 @@ export default function Overlays({ resumeAnchor }: { resumeAnchor?: string }) {
       )}
       {l.resume && !resumeAnchor && <Boundary name="resume" onError={() => failed("resume")}><ResumeWindow /></Boundary>}
       {l.play && <Boundary key={l.play.id ?? ""} name="play" onError={() => failed("play")}><PlayWindow initialId={l.play.id} /></Boundary>}
+      {l.code && <Boundary name="code" onError={() => failed("code")}><CodeWindow walk={l.code.walk} /></Boundary>}{/* no key: a new walk swaps the file in the same window */}
       <Boundary name="agent"><AgentDock /></Boundary>
       <Boundary name="toasts"><Toasts /></Boundary>
     </>

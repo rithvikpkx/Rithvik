@@ -17,6 +17,8 @@ import { parseDiagram } from "@/lib/agent/diagram";
 import { clampMeter, cleanNames, xraySpecs } from "@/lib/agent/xray";
 import { meterNow } from "@/lib/agent/session-meter";
 import { sketchOnBoard } from "./whiteboard";
+import { parseWalk, type CodeWalk } from "@/lib/agent/code";
+import { startCodeWalk } from "./codeWalk";
 import { collectContext } from "@/lib/agent/context";
 import { citedNumbers } from "@/lib/agent/highlight";
 import { capOffers, MAX_OFFERS } from "@/lib/agent/offers";
@@ -45,6 +47,8 @@ export type Host = {
   openResume: () => void;
   openComposer: (subject?: string, body?: string, meta?: ComposerMeta) => void;
   openPlay: (id?: string) => void;
+  /** Opens the code window on a walk (absent where the site has none, e.g. a lab harness). */
+  openCode?: (walk: CodeWalk) => void;
   lite: boolean;
   setLite: (on: boolean) => void;
   close: () => void;
@@ -67,7 +71,7 @@ type Offer = { key: string; label: string; go: () => void | Promise<boolean>; de
 /** A page selection older than this is no longer what the next question is about (ms). */
 const SELECTION_TTL = 2 * 60_000;
 /** What the opening and closing buttons of arrange_window call each window. */
-const WINDOW_NAMES: Record<string, string> = { chat: "the chat", email: "the email window", resume: "the resume", play: "Play", project: "the project" };
+const WINDOW_NAMES: Record<string, string> = { chat: "the chat", email: "the email window", resume: "the resume", play: "Play", project: "the project", code: "the code window" };
 /** arrange_window "open" keys match the other tools' keys for the same window, so one button covers both. */
 const OPEN_KEYS: Record<string, string> = { email: "compose", resume: "resume", play: "play" };
 
@@ -300,6 +304,12 @@ export function useAgent(host: Host) {
       case "read_code":
         add({ kind: "tool", name: "ReadCode", args: [a.repo, a.path].filter(Boolean).join(", ") || "repos", result: e.result ?? "read" });
         return;
+      case "show_code": {
+        // the page trusts no frame: the walk is rebuilt through its own parser before anything is shown
+        const walk = parseWalk(e.payload), open = host.openCode;
+        if (walk && open) act(`code:${walk.repo}/${walk.path}`, `Walk through ${walk.path}`, () => startCodeWalk(walk, open));
+        return;
+      }
       case "remember_visitor": // saved on the server; the row keeps it visible that the agent noted it
         add({ kind: "tool", name: "Noted", args: Object.keys(a).join(", "), result: e.result ?? "Noted for Rithvik" });
         return;

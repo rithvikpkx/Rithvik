@@ -1,0 +1,137 @@
+/** Code walk: the pure half. One numbering of a file's lines is shared by what the model reads (read_code, through
+ *  numberLines) and what the visitor sees (the code window, through viewWindow), so a line the model names is the line
+ *  that glows. Also the checks a walk passes on the server (checkSteps, blockedPath) and the parser the page rebuilds
+ *  the walk through (parseWalk). Pure (no "@/" imports) so node:test can load it. */
+
+/** One narrated range: lines `from`..`to` (1-based, inclusive) and the sentence spoken while they glow. */
+export type CodeStep = { from: number; to: number; say: string };
+/** A stretch of a file as the window shows it: `lines[0]` is line `start`; the file has `total` lines. */
+export type CodeView = { start: number; lines: string[]; total: number };
+/** A whole walk, built by the server. `href` is the file on GitHub, made from allow-listed names (never the model's). */
+export type CodeWalk = CodeView & { repo: string; path: string; lang: string; steps: CodeStep[]; href: string };
+
+export const MAX_WALK_STEPS = 6;
+export const MAX_SAY = 240;
+/** A step glows at most this many lines: more than a screenful can't be "this part". */
+export const MAX_RANGE = 60;
+/** The window shows at most this many lines and characters of a file. */
+export const VIEW_LINES = 400;
+export const VIEW_CHARS = 24_000;
+/** Longer lines are cut (minified bundles): the window scrolls sideways, but not for kilobytes. */
+export const MAX_LINE = 400;
+/** Lines kept above the first step when the window has to start partway down a long file. */
+const VIEW_LEAD = 3;
+
+/** A file's lines as GitHub counts them: CRLF folded, and a final newline ends the last line rather than adding an
+ *  empty one. Over-long lines are cut. */
+export function splitLines(body: string): string[] {
+  const lines = body.replace(/\r\n?/g, "\n").split("\n");
+  if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
+  return lines.map((l) => (l.length > MAX_LINE ? `${l.slice(0, MAX_LINE)}…` : l));
+}
+
+/** "  12|code" for each line from `start`, stopping at the last whole line that fits in `maxChars` (never mid-line;
+ *  always at least one). `from`..`to` is what was kept (0..0 for an empty file or a start past the end). */
+export function numberLines(body: string, maxChars: number, start = 1): { text: string; from: number; to: number; total: number } {
+  const lines = splitLines(body), total = body ? lines.length : 0;
+  const from = Math.max(1, Math.floor(start));
+  const out: string[] = [];
+  let used = 0;
+  for (let n = from; n <= total; n++) {
+    const row = `${String(n).padStart(4)}|${lines[n - 1]}`;
+    if (out.length && used + row.length + 1 > maxChars) break;
+    out.push(row);
+    used += row.length + 1; // the newline that joins it
+  }
+  return out.length ? { text: out.join("\n"), from, to: from + out.length - 1, total } : { text: "", from: 0, to: 0, total };
+}
+
+/** The header that goes with numberLines' text: "lines 1-212 of 640". */
+export const rangeHeader = (r: { from: number; to: number; total: number }): string => `lines ${r.from}-${r.to} of ${r.total}`;
+
+/** What the code window shows: the whole file when it fits (VIEW_LINES lines and VIEW_CHARS characters), else that much
+ *  of it starting just above line `from` (the walk's first step), pulled back so the window stays full near the end. */
+export function viewWindow(body: string, from = 1): CodeView {
+  const all = splitLines(body), total = body ? all.length : 0;
+  const fits = total <= VIEW_LINES && body.length <= VIEW_CHARS;
+  const start = fits || from > total ? 1 : Math.max(1, Math.min(from - VIEW_LEAD, total - VIEW_LINES + 1));
+  const lines: string[] = [];
+  let used = 0;
+  for (let n = start; n <= total && lines.length < VIEW_LINES; n++) {
+    used += all[n - 1].length + 1;
+    if (lines.length && used > VIEW_CHARS) break;
+    lines.push(all[n - 1]);
+  }
+  return { start, lines, total };
+}
+
+/** The last line number a view shows. */
+export const viewEnd = (v: CodeView): number => v.start + v.lines.length - 1;
+
+/** True when every step sits inside the lines shown (start <= from <= to <= end) and glows at most MAX_RANGE lines. */
+export function checkSteps(steps: readonly CodeStep[], view: CodeView): boolean {
+  const end = viewEnd(view);
+  return steps.length > 0 && steps.every((s) => Number.isInteger(s.from) && Number.isInteger(s.to)
+    && view.start <= s.from && s.from <= s.to && s.to <= end && s.to - s.from < MAX_RANGE);
+}
+
+/** Rebuilds model-supplied steps: whole line numbers and a spoken line cleaned by `clean` (the caller's plain-text
+ *  filter). At most MAX_WALK_STEPS are kept; null when there is none or any step is malformed. Ranges are checked against
+ *  the file later (checkSteps), once it has been fetched. */
+export function cleanSteps(raw: unknown, clean: (v: unknown, max: number) => string): CodeStep[] | null {
+  if (!Array.isArray(raw) || !raw.length) return null;
+  const steps: CodeStep[] = [];
+  for (const r of raw.slice(0, MAX_WALK_STEPS)) {
+    if (!r || typeof r !== "object") return null;
+    const { from, to, say } = r as Record<string, unknown>;
+    const line = clean(say, MAX_SAY);
+    if (!Number.isInteger(from) || !Number.isInteger(to) || (from as number) < 1 || (to as number) < (from as number) || !line) return null;
+    steps.push({ from: from as number, to: to as number, say: line });
+  }
+  return steps;
+}
+
+/** File extension (or bare file name) to the highlighter's grammar id (lib/code/highlight.ts LANGS). */
+export const LANG_BY_EXT: Record<string, string> = {
+  js: "js", jsx: "js", mjs: "js", cjs: "js", ts: "js", tsx: "js", gs: "js",
+  py: "py", ipynb: "json", json: "json",
+  c: "c", h: "c", cc: "c", cpp: "c", hpp: "c", ino: "c", java: "c", cs: "c", glsl: "c",
+  go: "go", rs: "rs", sql: "sql",
+  css: "css", scss: "css", html: "html", htm: "html", xml: "html", svg: "html", vue: "html",
+  sh: "sh", bash: "sh", zsh: "sh", yml: "sh", yaml: "sh", toml: "sh", dockerfile: "sh", makefile: "sh",
+};
+
+/** The grammar for a path, by its extension or, without one, its file name (Dockerfile, Makefile); "text" when unknown. */
+export function langOf(path: string): string {
+  const name = path.split("/").pop()!.toLowerCase();
+  return LANG_BY_EXT[name.includes(".") ? name.slice(name.lastIndexOf(".") + 1) : name] ?? "text";
+}
+
+/** Paths never read or shown even from a public repo, in case a secret was committed by accident: .env files, private
+ *  keys (*.pem, *.key), and anything whose path says secret or credential. */
+export function blockedPath(path: string): boolean {
+  const p = path.toLowerCase();
+  return /secret|credential/.test(p) || p.split("/").some((seg) => seg.startsWith(".env")) || /\.(pem|key)$/.test(p);
+}
+
+const NAME = /^[\w.\-]{1,100}$/;
+/** A repo path as read_code accepts it: plain characters only, no "..", never a blocked path. */
+export const okPath = (path: string): boolean => /^[\w.\-/ ]{1,200}$/.test(path) && !path.includes("..") && !blockedPath(path);
+
+/** Rebuilds a walk that crossed the network (the page trusts no frame): every field re-checked, the link accepted only
+ *  as a github.com file page, the lines re-capped, the steps re-validated against them. Null when anything is off. */
+export function parseWalk(raw: unknown): CodeWalk | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  const repo = str(r.repo), path = str(r.path), href = str(r.href), lang = str(r.lang);
+  if (!NAME.test(repo) || !okPath(path) || !/^https:\/\/github\.com\/[\w.\-]+\/[\w.\-]+\/blob\/[\w.\-/%]+$/.test(href)) return null;
+  if (!Array.isArray(r.lines) || !r.lines.length || r.lines.length > VIEW_LINES || !r.lines.every((l) => typeof l === "string" && l.length <= MAX_LINE + 1)) return null;
+  const start = r.start, total = r.total;
+  if (!Number.isInteger(start) || (start as number) < 1 || !Number.isInteger(total) || (total as number) < (start as number) + r.lines.length - 1) return null;
+  const view: CodeView = { start: start as number, lines: r.lines as string[], total: total as number };
+  // steps arrive already cleaned by the server; here they only lose control characters and are re-capped
+  const steps = cleanSteps(r.steps, (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max) : ""));
+  if (!steps || !checkSteps(steps, view)) return null;
+  return { repo, path, lang: /^[a-z]{1,8}$/.test(lang) ? lang : "text", ...view, steps, href };
+}
