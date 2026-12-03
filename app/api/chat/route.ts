@@ -8,6 +8,7 @@ import { TEMPERATURE_KEY, TEMP_DEFAULT, clampTemperature } from "@/lib/rag-setti
 import { deriveActions, isDeclineAnswer } from "@/lib/chat-actions";
 import { loadActionLinks } from "@/lib/action-links";
 import { clientKey, rateHeaders } from "@/lib/rate-limit";
+import { readJsonObject } from "@/lib/json-body";
 import { getContent } from "@/lib/content";
 import { getPalettes } from "@/lib/designs/server";
 import { allowedFor, codeReader } from "@/lib/agent/allowed";
@@ -18,7 +19,7 @@ import { renderProfile, scrubPrivate } from "@/lib/agent/profile";
 import { calendarPromptContext } from "@/lib/calendar/tools";
 import { cleanTimeZone, contextPrompt, sanitizeContext } from "@/lib/agent/context";
 import { logRequest, logTurn, startSession } from "@/lib/agent/log";
-import { cacheable, normalizeQuestion, replayChunks, storableParts } from "@/lib/agent/cache";
+import { cacheable, normalizeQuestion, replayChunks, storableParts, stripNul } from "@/lib/agent/cache";
 import { currentHash, lookupCache, recordHit, storeCache } from "@/lib/agent/cache-db";
 import { isOwner } from "@/lib/track/owner";
 import { CHAT_PER_KEY, agentLimit } from "@/lib/agent-limit";
@@ -158,12 +159,9 @@ ${records ? `\n## Records (retrieved for this question; cite as [n])\n${records}
 }
 
 export async function POST(req: Request) {
-	let body: { message?: unknown; messages?: unknown; offered?: unknown; context?: unknown; sessionId?: unknown; timeZone?: unknown; cursor?: unknown };
-	try {
-		body = (await req.json()) as typeof body;
-	} catch {
-		return new Response("Invalid request.", { status: 400 });
-	}
+	// `null`, a number or an array is valid JSON but not a request: 400, not a TypeError 500
+	const body = await readJsonObject(req);
+	if (!body) return new Response("Invalid request.", { status: 400 });
 
 	const message = body.message;
 	if (!message || typeof message !== "string" || message.trim().length === 0) {
@@ -220,8 +218,12 @@ export async function POST(req: Request) {
 	});
 	const profile = renderProfile(content);
 	const t0 = Date.now();
-	// First turns with no page-relative context and no tools may be served from / stored in the response cache.
-	const useCache = cacheable({ evalRun: isEval(req), evalOptIn: req.headers.get("x-eval-cache") === "on", owner: isOwner(req), history: history.length, selection: page.selection, question: message });
+	// First turns with no page-relative context, no remembered visitor and no tools may be served from / stored in the
+	// response cache. The look in use is folded into the cache key instead, since the prompt names it.
+	const useCache = cacheable({ evalRun: isEval(req), evalOptIn: req.headers.get("x-eval-cache") === "on", owner: isOwner(req), history: history.length, selection: page.selection, caseSlug: page.caseSlug, knownVisitor: !!known.trim(), cursor: cursorMode, question: message });
+	// A cached answer is replayed whatever the visitor has scrolled to, so a cacheable turn's prompt leaves the section
+	// out (any wording that would need it, "this"/"here"/"it", already made the turn uncacheable).
+	const promptPage = useCache ? { ...page, section: undefined } : page;
 
 	// Observability: the turn's facts are gathered here and written after the response, never on the stream's path.
 	const log = { answer: "", tools: [] as { name: string; args: unknown; result?: string }[], sources: [] as Source[], tokens: 0, ttfb: 0, status: 200, errorKind: undefined as string | undefined, cached: false, hitId: undefined as string | undefined, store: null as Parameters<typeof storeCache>[0] | null };
@@ -283,7 +285,7 @@ export async function POST(req: Request) {
 				let hash: string | null = null;
 				if (useCache) {
 					try {
-						const [[v], h] = await Promise.all([embedTexts([normalizeQuestion(standalone)]), currentHash(content, model)]);
+						const [[v], h] = await Promise.all([embedTexts([normalizeQuestion(standalone)]), currentHash(content, model, page.design)]);
 						bareVec = v;
 						hash = h;
 						const hit = h ? await lookupCache(v, h) : null;
@@ -351,7 +353,7 @@ export async function POST(req: Request) {
 				const recordsText = records.map((r, i) => `[${i + 1}] (${labelOf(r)}) ${scrubPrivate(r.content)}`).join("\n\n");
 				const contextBlock = `${profile}\n\n${recordsText}`;
 				const messages: ChatMessage[] = [
-					{ role: "system", content: systemPrompt(profile, recordsText, contextPrompt(page), calendar, visitorTz, known, looksPrompt(allowed.looks), cursorMode, resume) },
+					{ role: "system", content: systemPrompt(profile, recordsText, contextPrompt(promptPage), calendar, visitorTz, known, looksPrompt(allowed.looks), cursorMode, resume) },
 					...history,
 					{ role: "user", content: message }, // the visitor's own words; the rewrite only steers retrieval
 				];
@@ -371,8 +373,9 @@ export async function POST(req: Request) {
 					for await (const ev of stream) {
 						if ("text" in ev) {
 							if (!ttft) ttft = Date.now() - t0;
-							stepText += ev.text;
-							send(ev.text);
+							const chunk = stripNul(ev.text); // NUL delimits frames on the wire; one in model text would desync the parser
+							stepText += chunk;
+							if (chunk) send(chunk);
 						} else if ("usage" in ev) tokens += ev.usage;
 						else calls = ev.toolCalls;
 					}
