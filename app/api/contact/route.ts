@@ -5,6 +5,7 @@ import { sanitizeEmailHtml, htmlToText } from "@/lib/sanitize-html";
 import { rateLimit, clientKey } from "@/lib/rate-limit";
 import { buildContextFooter, escapeHtml as esc } from "@/lib/contact-context";
 import { geoFromHeaders, isUuid } from "@/lib/agent/obs";
+import { readJsonObject, str } from "@/lib/json-body";
 
 const MAX_SUBJECT = 200;
 const MAX_BODY = 20000;                       // raw HTML length cap
@@ -12,8 +13,9 @@ const RATE_LIMIT = 3;                         // sends per IP (IPv6: per /64) pe
 const RATE_LIMIT_GLOBAL = 50;                 // all senders per hour; protects domain reputation
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// agentSessionId / pageUrl / design / referrer feed the owner-only Context footer; they are untrusted.
-type Payload = { from?: string; subject?: string; bodyHtml?: string; honeypot?: string; agentSessionId?: string; pageUrl?: string; design?: string; referrer?: string };
+// agentSessionId / pageUrl / design / referrer feed the owner-only Context footer; they are untrusted, and every
+// field is `unknown` because the client may send any JSON type.
+type Payload = { from?: unknown; subject?: unknown; bodyHtml?: unknown; honeypot?: unknown; agentSessionId?: unknown; pageUrl?: unknown; design?: unknown; referrer?: unknown };
 
 // Best-effort client IP from Vercel's forwarding header.
 function clientIp(req: Request): string {
@@ -22,14 +24,13 @@ function clientIp(req: Request): string {
 }
 
 export async function POST(req: Request) {
-  let body: Payload;
-  try {
-    body = (await req.json()) as Payload;
-  } catch {
-    return Response.json({ error: "Invalid request." }, { status: 400 });
-  }
+  // `null` or an array is valid JSON but not a payload: 400, not a TypeError 500
+  const parsed = await readJsonObject(req);
+  if (!parsed) return Response.json({ error: "Invalid request." }, { status: 400 });
+  const body = parsed as Payload;
 
-  const { from = "", subject = "", bodyHtml = "", honeypot = "" } = body;
+  // Wrong-typed fields (`{"from": 1}`, `{"honeypot": null}`) read as empty, so the checks below answer 400.
+  const from = str(body.from), subject = str(body.subject), bodyHtml = str(body.bodyHtml), honeypot = str(body.honeypot);
 
   // Honeypot: a hidden field real users never see. If filled, a bot did it —
   // return a fake success so the bot doesn't learn it was caught.

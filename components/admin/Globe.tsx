@@ -14,6 +14,15 @@ function rgb(css: string): [number, number, number] {
   return [r / 255, g / 255, b / 255];
 }
 
+type Marker = { location: [number, number]; size: number };
+type CobeGlobe = { update: (s: Record<string, unknown>) => void; destroy: () => void };
+
+/** cobe markers for the points: the first 160, sized by sqrt(count) against the largest. */
+function toMarkers(points: GeoPoint[]): Marker[] {
+  const max = Math.max(1, ...points.map((p) => p.value));
+  return points.slice(0, 160).map((p) => ({ location: [p.lat, p.lng], size: 0.025 + 0.075 * Math.sqrt(p.value / max) }));
+}
+
 /** A cobe globe of visitor locations: one marker per point, sized by sqrt(count) so a big city doesn't swallow the map.
  *  Colours come from the look's tokens. Drag to rotate; it drifts slowly otherwise, pauses off-screen and in hidden
  *  tabs, and holds still under reduced motion. cobe is loaded lazily so the dashboard paints first. */
@@ -21,18 +30,26 @@ export default function Globe({ points, label, focus }: { points: GeoPoint[]; la
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [on, setOn] = useState(false);
+  const markers = useRef<Marker[]>([]);
+  const live = useRef<CobeGlobe | null>(null);
+
+  // New points (the dashboard refreshes every 60s) only swap the markers: rebuilding the globe would snap it back
+  // to its starting rotation and lose wherever it was dragged. Declared first, so the build below sees them on mount.
+  useEffect(() => {
+    markers.current = toMarkers(points);
+    live.current?.update({ markers: markers.current });
+  }, [points]);
 
   useEffect(() => {
     const el = canvas.current, box = host.current;
     if (!el || !box) return;
-    let globe: { update: (s: Record<string, unknown>) => void; destroy: () => void } | null = null;
+    let globe: CobeGlobe | null = null;
     let raf = 0, visible = true, dead = false;
     // `focus`: start facing that spot (cobe's longitude/latitude to rotation) and hold still there instead of drifting
     let phi = focus ? Math.PI - ((focus.lng * Math.PI) / 180 - Math.PI / 2) : 4.2;
     let theta = focus ? Math.max(-0.6, Math.min(0.9, (focus.lat * Math.PI) / 180 * 0.85)) : 0.32;
     let vel = 0, drag: { x: number; y: number; phi: number; theta: number } | null = null;
     const still = !!focus || matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const max = Math.max(1, ...points.map((p) => p.value));
 
     import("cobe").then(({ default: createGlobe }) => {
       if (dead) return;
@@ -47,8 +64,9 @@ export default function Globe({ points, label, focus }: { points: GeoPoint[]; la
         mapSamples: 16000, mapBrightness: dark ? 5 : 8, mapBaseBrightness: dark ? 0 : 0.05,
         baseColor: dark ? [0.32, 0.32, 0.34] : [1, 1, 1], markerColor: accent,
         glowColor: dark ? [0.12, 0.12, 0.14] : [0.92, 0.93, 0.95], opacity: dark ? 0.9 : 1, markerElevation: 0.01,
-        markers: points.slice(0, 160).map((p) => ({ location: [p.lat, p.lng] as [number, number], size: 0.025 + 0.075 * Math.sqrt(p.value / max) })),
+        markers: markers.current,
       });
+      live.current = globe;
       setOn(true);
       const loop = () => {
         raf = 0;
@@ -80,8 +98,8 @@ export default function Globe({ points, label, focus }: { points: GeoPoint[]; la
       cleanup = () => { io.disconnect(); document.removeEventListener("visibilitychange", vis); el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); };
     }).catch(() => {});
     let cleanup = () => {};
-    return () => { dead = true; cancelAnimationFrame(raf); cleanup(); globe?.destroy(); };
-  }, [points, focus?.lat, focus?.lng]); // eslint-disable-line react-hooks/exhaustive-deps -- the focus object is recreated per render
+    return () => { dead = true; cancelAnimationFrame(raf); cleanup(); globe?.destroy(); live.current = null; };
+  }, [focus?.lat, focus?.lng]); // eslint-disable-line react-hooks/exhaustive-deps -- the focus object is recreated per render; points arrive via the markers ref
 
   return (
     <div className="adm-globe" ref={host}>

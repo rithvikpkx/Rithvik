@@ -78,9 +78,12 @@ html.lite .ly-hero-copy > * { animation: none; }
 }
 
 /* ---------- section frame ---------- */
-.ly-sec { padding-top: clamp(112px, 13vw, 184px); }
+.ly-sec { --ly-sec-pad: clamp(112px, 13vw, 184px); padding-top: var(--ly-sec-pad); }
 .ly-title { margin-bottom: clamp(32px, 5vw, 64px); font: 500 clamp(2.75rem, 6.2vw, 6rem)/.92 var(--ly-display); letter-spacing: -.035em; }
-.ly-sec, .ly-hero { scroll-margin-top: var(--ly-head-h); }
+.ly-hero { scroll-margin-top: var(--ly-head-h); }
+/* an anchor jump (nav, agent, skip link) puts the heading just under the sticky header: scrolling to the section top
+   left its whole top padding (110-220px) blank above the heading. Looks with their own section padding repeat this. */
+.ly-sec { scroll-margin-top: calc(var(--ly-head-h) + 24px - var(--ly-sec-pad)); }
 .ly [id^="project-"], .ly [id^="experience-"], .ly #education { scroll-margin-top: calc(var(--ly-head-h) + 24px); }
 
 /* ---------- default bodies (Classic's; a skin may override any section) ---------- */

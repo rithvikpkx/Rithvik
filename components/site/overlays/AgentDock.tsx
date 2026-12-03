@@ -11,7 +11,8 @@ import StatusLine from "../agent/StatusLine";
 import Handoff from "../agent/Handoff";
 import Transcript, { type RowHandlers } from "../agent/Transcript";
 import { useAgent } from "../agent/useAgent";
-import { scrollAndHighlight } from "../agent/highlight";
+import { panelCoversPage, scrollAndHighlight } from "../agent/highlight";
+import { cmdKElsewhere, escElsewhere, isTyping } from "../agent/keys";
 import Voice from "../agent/Voice";
 import VoiceInvite from "../agent/VoiceInvite";
 import { useVoiceFresh } from "../agent/voiceHint";
@@ -19,11 +20,14 @@ import { setCursorMode, useCursorMode } from "../agent/cursor";
 import "../agent/cursor.css";
 import "../agent/agent.css";
 
-/** True when a keystroke is going into a form field or editor, where global shortcuts must stay out of the way. */
-function isTyping(t: EventTarget | null): boolean {
-  // The Artboard (Excalidraw) owns its keys: / and ? are its own shortcuts.
-  return t instanceof HTMLElement && (["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || t.isContentEditable || !!t.closest(".excalidraw"));
-}
+/** The log follows new rows only while the reader is this close to its bottom (px), so scrolling up to reread sticks. */
+const STICK_PX = 40;
+/** A tap on the stop button this soon after sending is a double tap, not a request to interrupt (ms). */
+const DOUBLE_TAP_MS = 400;
+/** The bare "u" key undoes the last switch only this long after it happened (ms); later it is just a letter. */
+const UNDO_KEY_MS = 6000;
+/** The clock, read only from event handlers (the purity lint can't tell those apart from render). */
+const now = () => Date.now();
 
 /** Narrow screens get a shorter placeholder: a wrapped one makes the prompt two lines tall. */
 const NARROW = "(max-width: 560px)";
@@ -44,13 +48,15 @@ export default function AgentDock() {
   const voiceFresh = useVoiceFresh(); // voice mode not yet found: the invite shows and the bar's voice button pulses
   const [detached, setDetached] = useState(false); // a floating, movable, resizable chat window instead of the dock
   const dock = useRef<HTMLDivElement>(null);
-  // closing also docks a floating chat again (dropping its spot and size)
-  const close = useCallback(() => { dock.current?.removeAttribute("style"); setDetached(false); site.close("agent"); }, [site]);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  // closing also docks a floating chat again (dropping its spot and size), and leaves the prompt: typing into a
+  // focused prompt with the panel shut would send a question nobody can see the answer to
+  const close = useCallback(() => { inputRef.current?.blur(); dock.current?.removeAttribute("style"); setDetached(false); site.close("agent"); }, [site]);
   const [input, setInput] = useState("");
   const [palIdx, setPalIdx] = useState(0);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const recalled = useRef<string | null>(null); // the history entry currently in the input, so repeated up-arrows keep walking
+  const liveOpened = useRef(false); // this voice session has opened the panel already
 
   // openAgent(question) prefills the prompt; derived during render so no effect has to set state.
   // With a rect the question flies in from there instead (Handoff), and is sent once it lands.
@@ -105,10 +111,17 @@ export default function AgentDock() {
   const busy = busySince !== null;
 
   // Handlers read the latest agent/state through a ref, so the row callbacks (and memoised rows) stay stable.
-  const latest = useRef({ agent, open, input, full, overlay });
-  useEffect(() => { latest.current = { agent, open, input, full, overlay }; });
+  const latest = useRef({ agent, open, input, full, overlay, close });
+  useEffect(() => { latest.current = { agent, open, input, full, overlay, close }; });
 
-  const go = (q: string) => { if (agent.submit(q)) { setInput(""); setPalIdx(0); recalled.current = null; } };
+  const sentAt = useRef(0); // when the last question went out, so a double tap on send doesn't interrupt it
+  /** Sends what was typed. A closed panel opens first, so the answer is never streamed where nobody can see it. */
+  const go = (q: string) => {
+    if (!open && q.trim()) openAgent();
+    if (agent.submit(q)) { setInput(""); setPalIdx(0); recalled.current = null; sentAt.current = now(); }
+  };
+  /** Forgets the history walk once the recalled line is edited or cleared, so the next ↑ starts at the newest again. */
+  const unrecall = () => { recalled.current = null; agent.resetRecall(); };
   // The flown question has landed in the prompt: leave it there for a beat so the eye catches it, then send it as if typed.
   const landTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const land = (q: string) => {
@@ -125,12 +138,13 @@ export default function AgentDock() {
     tick.current?.animate([{ transform: "translateY(1.5px) scale(.94)" }, { transform: "none" }], { duration: 90, easing: "ease-out" });
   };
   const h = useMemo<RowHandlers>(() => ({
-    send: (q) => { if (latest.current.agent.submit(q)) setInput(""); },
+    send: (q) => { if (latest.current.agent.submit(q)) { setInput(""); sentAt.current = now(); } },
     fill: (q) => { setInput(q); inputRef.current?.focus(); },
     press: (row, btn) => latest.current.agent.press(row, btn),
     undo: (id) => latest.current.agent.undo(id),
-    copy: (t) => latest.current.agent.copy(t, "Copied"),
-    cite: (a) => { scrollAndHighlight(a); },
+    copy: (t) => { void latest.current.agent.copy(t, "Copied"); },
+    // on a phone the panel covers the page, so it gets out of the way before the page moves
+    cite: (a) => { if (panelCoversPage()) latest.current.close(); scrollAndHighlight(a); },
   }), []);
 
   // Auto-grow: reset, then fit the content; CSS caps it at six rows and scrolls beyond.
@@ -144,19 +158,31 @@ export default function AgentDock() {
   }, [input]);
 
   useEffect(() => { if (open) inputRef.current?.focus(); }, [open]);
-  useEffect(() => { const el = logRef.current; if (el) el.scrollTop = el.scrollHeight; }, [items, open]);
+  // The log follows new rows only while the reader is at its bottom; a new question, or opening the panel, always jumps there.
+  const stick = useRef(true);
+  const lastUser = useRef<number | null>(null);
+  useEffect(() => {
+    const el = logRef.current;
+    if (!el) { stick.current = true; return; } // closed: the next open starts at the bottom
+    const u = items.findLast((i) => i.kind === "user")?.id ?? null;
+    if (u !== lastUser.current) { lastUser.current = u; stick.current = true; }
+    if (stick.current) el.scrollTop = el.scrollHeight;
+  }, [items, open]);
 
   // Global keys: Cmd+K toggles, "/" and "?" summon (never while typing elsewhere), Esc interrupts then closes.
+  // Esc and Cmd+K leave the Artboard, the floating windows and dialogs alone (they own those keys while focused).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const L = latest.current;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        if (cmdKElsewhere(e)) return;
         e.preventDefault();
         if (L.open && document.activeElement === inputRef.current) { close(); inputRef.current?.blur(); }
         else { openAgent(); inputRef.current?.focus(); }
         return;
       }
       if (e.key === "Escape" && L.open) {
+        if (escElsewhere(e, dock.current)) return;
         if (L.agent.busySince !== null) L.agent.interrupt();
         else if (matchCommands(L.input).length) setInput("");
         else { close(); inputRef.current?.blur(); }
@@ -205,12 +231,16 @@ export default function AgentDock() {
       return;
     }
     const last = items[items.length - 1];
-    if (!input && e.key === "u" && last?.kind === "tool" && last.undo) { e.preventDefault(); agent.undo(last.id); return; }
+    // bare "u" right after a switch undoes it; any later (or with a modifier) it is just typing
+    if (!input && e.key === "u" && !e.ctrlKey && !e.metaKey && !e.altKey && last?.kind === "tool" && last.undo && now() - (last.at ?? 0) < UNDO_KEY_MS) {
+      e.preventDefault(); agent.undo(last.id); return;
+    }
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); host.toggleFull(); return; }
-    // IME composition also fires Enter; never send mid-composition.
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); return; }
+    // IME composition also fires Enter; never send mid-composition. An empty Enter does nothing: while an answer
+    // streams, a double Enter must not interrupt it (the stop button and Esc do that).
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (input.trim()) e.currentTarget.form?.requestSubmit(); return; }
     if (e.key === "l" && e.ctrlKey) { e.preventDefault(); agent.clear(); return; }
-    if (e.key === "u" && e.ctrlKey) { e.preventDefault(); setInput(""); return; }
+    if (e.key === "u" && e.ctrlKey) { e.preventDefault(); setInput(""); unrecall(); return; }
     if (e.key === "?" && !input) { e.preventDefault(); go("/help"); }
   };
 
@@ -257,7 +287,8 @@ export default function AgentDock() {
               <button type="button" className="ag-btn" aria-label="Close (Esc)" title="Close" onClick={close}><Icon name="chevron-down" /></button>
             </span>
           </header>
-          <div className="agent-log" ref={logRef} role="log">
+          <div className="agent-log" ref={logRef} role="log"
+            onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_PX; }}>
             <Transcript items={items} h={h} />
           </div>
           {matches.length > 0 && (
@@ -276,16 +307,24 @@ export default function AgentDock() {
       )}
       {/* above the prompt, so it is seen on opening without covering answers; out of the way of the command palette */}
       <VoiceInvite open={open && !matches.length} />
-      <form className="agent-bar" autoComplete="off" onSubmit={(e) => { e.preventDefault(); if (busy && !input.trim()) agent.interrupt(); else go(input); }}>
+      <form className="agent-bar" autoComplete="off" onSubmit={(e) => {
+        e.preventDefault();
+        // the stop button interrupts, but not as the second half of a double tap on send
+        if (busy && !input.trim()) { if (now() - sentAt.current > DOUBLE_TAP_MS) agent.interrupt(); }
+        else go(input);
+      }}>
         <span className="ab-prompt" ref={tick} aria-hidden="true" />
         <label htmlFor="agent-input" className="sr-only">Ask about Rithvik</label>
         <textarea id="agent-input" ref={inputRef} className="ab-input" rows={1} value={input} maxLength={500} enterKeyHint="send"
           placeholder={narrow ? "Ask about Rithvik" : "Ask about Rithvik, or type / for commands"}
-          onChange={(e) => { setInput(e.target.value); setPalIdx(0); keyFeel(); }}
+          onChange={(e) => { const v = e.target.value; if (recalled.current !== null && v !== recalled.current) unrecall(); setInput(v); setPalIdx(0); keyFeel(); }}
           onFocus={() => { if (!open) openAgent(); }} onClick={() => { if (!open) openAgent(); }}
           onKeyDown={onKeyDown} />
         <kbd className="ab-kbd" aria-hidden="true">⌘K</kbd>
-        <Voice onTranscript={(t) => { openAgent(); setInput(t); inputRef.current?.focus(); }} live={{ transcript: (w, d) => { openAgent(); agent.liveText(w, d); }, turnEnd: agent.liveTurnEnd, tool: agent.liveTool,
+        <Voice onTranscript={(t) => { openAgent(); setInput(t); inputRef.current?.focus(); }} live={{
+            // a voice session opens the panel once, on its first words; after that a visitor who closes it keeps it closed
+            transcript: (w, d) => { if (!liveOpened.current) { liveOpened.current = true; openAgent(); } agent.liveText(w, d); },
+            turnEnd: () => { liveOpened.current = false; agent.liveTurnEnd(); }, tool: agent.liveTool,
             history: () => agent.turns.slice(-6).map((t) => `Visitor: ${t.q}\nRAG: ${t.a}`).join("\n"), refreshUsage: agent.refreshUsage }} />
         <button className={`ab-send${busy ? " busy" : ""}`} type="submit" aria-label={busy ? "Interrupt" : "Send"}><Icon name={busy ? "square" : "arrow-up"} /></button>
       </form>
