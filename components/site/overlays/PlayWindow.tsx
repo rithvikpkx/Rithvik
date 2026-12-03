@@ -22,7 +22,7 @@ const indexOf = (id?: string) => Math.max(0, PLAY.findIndex((p) => p.id === id))
 
 /** The Play window: a draggable, non-modal window with one tab per toy. Only the open tab is mounted (the Artboard stays once visited so a drawing survives a tab switch). */
 export default function PlayWindow({ initialId }: { initialId?: string }) {
-  const { close: closeLayer } = useSite();
+  const { close: closeLayer, layers } = useSite();
   const close = () => closeLayer("play");
   const [idx, setIdx] = useState(() => indexOf(initialId));
   const [prevInitial, setPrevInitial] = useState(initialId);
@@ -36,17 +36,42 @@ export default function PlayWindow({ initialId }: { initialId?: string }) {
   const active = PLAY[idx].id;
   if (active === "artboard" && !artSeen) setArtSeen(true);
 
-  // Centres the window on first open (desktop only; phones get the CSS bottom sheet). Offset sizes ignore the opening scale animation.
+  // Centres the window on first open (desktop only; phones get the CSS bottom sheet), then brings it in front of any
+  // window already open (without the raise it sat under an open case or composer). Offset sizes ignore the opening scale animation.
   useLayoutEffect(() => {
     const w = win.current;
-    if (!w || innerWidth <= 640) return;
-    const ww = w.offsetWidth, wh = w.offsetHeight;
-    w.style.left = Math.max(8, Math.min(innerWidth - ww - 8, (innerWidth - ww) / 2)) + "px";
-    w.style.top = Math.max(76, Math.min(innerHeight - wh - 8, (innerHeight - wh) / 2)) + "px";
+    if (!w) return;
+    if (innerWidth > 640) {
+      const ww = w.offsetWidth, wh = w.offsetHeight;
+      w.style.left = Math.max(8, Math.min(innerWidth - ww - 8, (innerWidth - ww) / 2)) + "px";
+      w.style.top = Math.max(innerHeight - wh - 8 >= 76 ? 76 : 8, Math.min(innerHeight - wh - 8, (innerHeight - wh) / 2)) + "px";
+    }
+    raise(w);
   }, []);
 
-  // Puts keyboard focus on the open tab so Escape and arrow keys work immediately.
-  useEffect(() => { tabs.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true }); }, []);
+  // Puts keyboard focus on the open tab so Escape and arrow keys work immediately, and hands it back to the opener on close.
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    tabs.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true });
+    return () => { prev?.focus?.({ preventScroll: true }); };
+  }, []);
+
+  // Opened again with the same toy while open (a new layer object, same key): come forward, as Window does.
+  const firstOpened = useRef(layers.play);
+  useEffect(() => {
+    const w = win.current;
+    if (!w || layers.play === firstOpened.current) return;
+    raise(w);
+    tabs.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true });
+  }, [layers.play]);
+
+  /** Esc closes the window (except inside the Artboard, where Excalidraw uses it); preventDefault marks it consumed
+   *  so the agent dock doesn't also close. */
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== "Escape" || e.defaultPrevented || (e.target as Element).closest(".artboard")) return;
+    e.preventDefault();
+    close();
+  };
 
   /** Roving tabindex: arrows/Home/End move focus and select (automatic activation). */
   const onTabKey = (e: React.KeyboardEvent) => {
@@ -59,7 +84,7 @@ export default function PlayWindow({ initialId }: { initialId?: string }) {
 
   const View = (GAME_VIEWS as Record<string, React.ComponentType | undefined>)[active];
   return (
-    <section ref={win} className="win play-win front" data-win="play" aria-label="Play" onPointerDownCapture={(e) => raise(e.currentTarget)} onKeyDown={(e) => { if (e.key === "Escape" && !(e.target as Element).closest(".artboard")) close(); }}>
+    <section ref={win} className="win play-win front" data-win="play" aria-label="Play" onPointerDownCapture={(e) => raise(e.currentTarget)} onKeyDown={onKeyDown}>
       <header
         className="win-bar"
         onPointerDown={(e) => {

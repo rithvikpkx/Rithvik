@@ -220,7 +220,7 @@ export default function Darkroom() {
             <input type="search" value={query} placeholder="Describe an effect… (retro, dots, glitchy)" aria-label="Describe an effect" autoComplete="off"
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Escape" && query) { e.stopPropagation(); setQuery(""); }
+                if (e.key === "Escape" && query) { e.preventDefault(); e.stopPropagation(); setQuery(""); } // consumed: neither the window nor the agent closes
                 if (e.key === "Enter") { const best = [...hits].sort((a, b) => b[1] - a[1])[0]; if (best && query) choose(best[0], e.shiftKey || stacking); }
               }} />
           </label>
