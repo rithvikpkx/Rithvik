@@ -17,13 +17,14 @@ type Props = {
   actions?: React.ReactNode; // extra header buttons, left of the close button
   onClose: () => void;
   initialFocus?: string; // CSS selector inside the window to focus on open
+  opened?: unknown; // the layer object that opened it (useSite().layers.<kind>): a new one means "opened again", so come forward
   children: React.ReactNode;
 };
 
 /** The shared draggable, resizable, non-modal floating window: several can be open; a press brings one forward; drag
  *  by the header, resize from the corner; Esc closes the one holding focus. Focus moves in on open and returns on
  *  close. ≤640px it becomes a bottom sheet via CSS (no drag, no resize). */
-export default function Window({ title, icon, label, name, className = "", place = "center", actions, onClose, initialFocus, children }: Props) {
+export default function Window({ title, icon, label, name, className = "", place = "center", actions, onClose, initialFocus, opened, children }: Props) {
   const ref = useRef<HTMLElement>(null);
   const closeRef = useRef(onClose); // useSite().close changes identity per render; keep the effect stable
   useEffect(() => { closeRef.current = onClose; });
@@ -36,20 +37,37 @@ export default function Window({ title, icon, label, name, className = "", place
     const x = place === "center" ? (innerWidth - ww) / 2 : innerWidth - ww - 32;
     const y = place === "center" ? (innerHeight - wh) / 2 : innerHeight - wh - 104;
     w.style.left = Math.max(8, Math.min(innerWidth - ww - 8, x)) + "px";
-    w.style.top = Math.max(76, Math.min(innerHeight - wh - 8, y)) + "px";
+    // keep clear of the header (76px) only when there is room: on a short viewport that margin pushed the footer off-screen
+    w.style.top = Math.max(innerHeight - wh - 8 >= 76 ? 76 : 8, Math.min(innerHeight - wh - 8, y)) + "px";
     raise(w);
   }, [place]);
 
-  // Focus in on open, restore on close; Esc closes (non-modal, so listen on document).
+  // Focus in on open, restore on close.
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     const w = ref.current;
     ((initialFocus && w?.querySelector<HTMLElement>(initialFocus)) || w)?.focus({ preventScroll: true });
-    // with several windows open, Esc closes only the one being used
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && w?.contains(document.activeElement)) closeRef.current(); };
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("keydown", onKey); prev?.focus?.({ preventScroll: true }); };
+    return () => { prev?.focus?.({ preventScroll: true }); };
   }, [initialFocus]);
+
+  // Opened again while already open (another project, the Email button again): it may sit behind another window, so
+  // bring it forward and take focus, or the click looks like it did nothing.
+  const firstOpened = useRef(opened);
+  useEffect(() => {
+    const w = ref.current;
+    if (!w || opened === firstOpened.current) return;
+    raise(w);
+    w.focus({ preventScroll: true });
+  }, [opened]);
+
+  /** Esc closes the window holding focus (key events from inside only, so with several open only the one in use goes).
+   *  preventDefault marks it consumed so the agent dock leaves it alone; a control inside that handles Esc itself
+   *  (the composer's confirm step, a search box) calls preventDefault or stops propagation first. */
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    e.preventDefault();
+    closeRef.current();
+  };
 
   // Drag straight on the DOM (no React state per move); header controls stay clickable.
   const startDrag = (e: React.PointerEvent<HTMLElement>) => {
@@ -70,7 +88,7 @@ export default function Window({ title, icon, label, name, className = "", place
 
   return (
     <section ref={ref} className={`win front ${className}`} data-win={name} aria-label={label} tabIndex={-1} style={{ outline: "none" }}
-      onPointerDownCapture={(e) => raise(e.currentTarget)}>
+      onPointerDownCapture={(e) => raise(e.currentTarget)} onKeyDown={onKeyDown}>
       <header className="win-bar" onPointerDown={startDrag}>
         <span className="win-title"><Icon name={icon} />{title}</span>
         <span className="win-actions">

@@ -7,7 +7,7 @@ import { Icon, Logo } from "@/components/site/Glyph";
 import { ComposerForm } from "@/components/site/overlays/ComposerWindow";
 import { ResumeSkeleton, useResumeMeta } from "@/components/site/overlays/ResumeWindow";
 
-const WIDE = "(min-width: 1180px)"; // wide enough for the agent to sit open beside the content
+const WIDE = "(min-width: 1240px)"; // wide enough for the agent (420px at right: 24px) to sit open beside the 768px column; keep in step with recruiter.css
 const noop = () => () => {};
 /** True on a phone-sized screen (read once on the client; false while server-rendering). */
 const usePhone = () => useSyncExternalStore(noop, () => matchMedia("(max-width: 640px)").matches, () => false);
@@ -66,15 +66,21 @@ function ResumeInline() {
 export default function RecruiterView() {
   const { content: c, openAgent } = useSite();
   const opened = useRef(false); // once per visit: closing the agent must stick
-  useEffect(() => { if (!opened.current && matchMedia(WIDE).matches) { opened.current = true; openAgent(); } }, [openAgent]);
+  useEffect(() => {
+    if (opened.current || !matchMedia(WIDE).matches) return;
+    opened.current = true;
+    // `auto` marks this open as the page's, not the visitor's, so analytics don't count it as engagement. The option
+    // lands in SiteProvider separately; the cast keeps this compiling whether or not that change is in yet.
+    (openAgent as (q?: string, o?: { auto?: boolean }) => void)(undefined, { auto: true });
+  }, [openAgent]);
 
   return (
-    <div className="rt">
+    <div className="rt" id="top">
       <header className="rt-top">
         <a className="rt-brand" href="/">{c.name}</a>
         <span className="rt-tag">Recruiter view</span>
         <span className="rt-top-r">
-          <button type="button" className="rt-ask" onClick={() => openAgent()}><Icon name="terminal" /> Ask RAG</button>
+          <button type="button" className="rt-ask" onClick={() => openAgent()} aria-label="Ask RAG"><Icon name="terminal" /> <span className="rt-ask-t">Ask RAG</span></button>
           <ThemeToggle />
         </span>
       </header>
@@ -96,9 +102,9 @@ export default function RecruiterView() {
         </section>
         <p className="rt-note">This is the minimal, content-first version of the site: no effects, everything expanded. <a href="/">The full site</a> has the designs and interactive pieces.</p>
 
-        <section aria-labelledby="rt-about"><h2 id="rt-about">About</h2>{c.about.map((p) => <p key={p}>{p}</p>)}</section>
+        <section id="about" aria-labelledby="rt-about"><h2 id="rt-about">About</h2>{c.about.map((p) => <p key={p}>{p}</p>)}</section>
 
-        <section aria-labelledby="rt-exp">
+        <section id="experience" aria-labelledby="rt-exp">
           <h2 id="rt-exp">Experience</h2>
           {c.experience.map((r) => (
             <article key={r.slug} className="rt-item" id={`experience-${r.slug}`}>
@@ -109,7 +115,7 @@ export default function RecruiterView() {
           ))}
         </section>
 
-        <section aria-labelledby="rt-work">
+        <section id="work" aria-labelledby="rt-work">
           <h2 id="rt-work">Projects</h2>
           {c.projects.map((p) => (
             <article key={p.slug} className="rt-item" id={`project-${p.slug}`}>
@@ -146,7 +152,7 @@ export default function RecruiterView() {
         </section>
 
         {c.faq.length > 0 && (
-          <section aria-labelledby="rt-faq">
+          <section id="questions" aria-labelledby="rt-faq">
             <h2 id="rt-faq">Quick answers</h2>
             <dl className="rt-faq">{c.faq.map(([q, a]) => <div key={q}><dt>{q}</dt><dd>{a}</dd></div>)}</dl>
           </section>

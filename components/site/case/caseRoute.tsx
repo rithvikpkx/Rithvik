@@ -20,9 +20,11 @@ export async function caseMetadata({ params }: Params): Promise<Metadata> {
   return p ? pageMeta({ title: p.title, description: p.headline, path: `/work/${p.slug}` }) : {};
 }
 
-/** The /work/[slug] page: 404s on an unknown slug, otherwise the full site with that case sheet open. */
-export async function CasePage({ params }: Params) {
+/** The /work/[slug] page: 404s on an unknown slug, otherwise the full site with that case sheet open, in the `?theme=`
+ *  look when one is given (as on /), so the server renders the same look the boot script switches <html> to. */
+export async function CasePage({ params, searchParams }: Params & { searchParams: Promise<{ theme?: string | string[] }> }) {
   const { slug } = await params;
   if (!(await getContent()).projects.some((x) => x.slug === slug)) notFound();
-  return <SitePage><OpenCase slug={slug} /></SitePage>;
+  const { theme } = await searchParams;
+  return <SitePage theme={typeof theme === "string" ? theme : null}><OpenCase slug={slug} /></SitePage>;
 }

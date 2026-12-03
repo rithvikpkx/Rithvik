@@ -105,7 +105,7 @@
 :root[data-design="thermal"] .th-meter.is-vis { opacity: 0; }
 
 /* ───────── sections ───────── */
-:root[data-design="thermal"] .th-sec { position: relative; max-width: 1280px; margin: 0 auto; padding: clamp(120px, 14vw, 200px) clamp(20px, 5vw, 64px) 0; }
+:root[data-design="thermal"] .th-sec { position: relative; max-width: 1280px; margin: 0 auto; padding: clamp(120px, 14vw, 200px) clamp(20px, 5vw, 64px) 0; scroll-margin-top: calc(var(--ly-head-h) + 24px - clamp(120px, 14vw, 200px)); } /* heading under the header on an anchor jump, not below the whole top padding (see layout.css .ly-sec) */
 :root[data-design="thermal"] .th-h2 { margin: 0 0 clamp(40px, 5vw, 72px); font: 500 clamp(2.4rem, 5vw, 4.4rem)/1.02 var(--th-sans); letter-spacing: -.038em; text-wrap: balance; }
 
 /* hot spots: six sensor frames */

@@ -1,9 +1,9 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, useTransition } from "react";
 import { track } from "@/lib/track/bus";
 import Window from "../windows/Window";
 import { useSite } from "../SiteProvider";
-import { useEditMode } from "@/components/EditModeProvider";
+import { EditModeContext } from "@/components/EditModeProvider";
 import { resumeSyncing, syncResumeNow } from "@/app/admin/resume-actions";
 import { uploadResumeFile } from "@/lib/resume/upload-client";
 
@@ -50,9 +50,10 @@ function ResumeAdmin({ pinned, onChanged }: { pinned: boolean; onChanged: () => 
 
 /** The resume window: the synced PDF (Google Doc is master) when one exists, else a paper-style summary built from site content. */
 export default function ResumeWindow() {
-  const { content: c, close: closeLayer } = useSite();
+  const { content: c, close: closeLayer, layers } = useSite();
   const close = () => closeLayer("resume");
-  const { isEditing } = useEditMode();
+  // Null-safe: /recruiter and the lab harnesses mount this window without EditModeProvider (no admin strip there).
+  const isEditing = useContext(EditModeContext)?.isEditing ?? false;
   const [meta, reload] = useResumeMeta();
   const file = `${c.name.replace(/\s+/g, "-")}-Resume.pdf`;
   const e = c.education;
@@ -83,7 +84,7 @@ export default function ResumeWindow() {
   const when = meta?.syncedAt && new Date(meta.syncedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   return (
     <Window
-      title={file} icon="file-text" label="Resume" name="resume" className="resume-win" onClose={close}
+      title={file} icon="file-text" label="Resume" name="resume" className="resume-win" onClose={close} opened={layers.resume}
       actions={pdfUrl && <>{docUrl && <a className="ui-btn" href={pdfUrl} target="_blank" rel="noopener">Open PDF</a>}<a className="ui-btn" href={pdfUrl} download={file}>Download</a></>}
     >
       {loading && <ResumeSkeleton />}
