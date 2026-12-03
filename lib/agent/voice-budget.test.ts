@@ -19,10 +19,11 @@ test("CAPS: the package's per-conversation table", () => {
   assert.equal(CAPS.draw.perHourSite, 60);
 });
 
-test("budgetChecks: registered ids get full caps by session, then burst, then the hourly IP cap", () => {
+test("budgetChecks: the burst, then full caps by session, then the hourly IP cap (the spend order)", () => {
   const c = budgetChecks("draw", true);
+  // the hourly IP cap comes last, so a conversation's refused calls never reach it
   assert.deepEqual(c.map((x) => [x.bucket, x.keyBy, x.cap, x.windowS]), [
-    ["vt-draw", "session", 3, SESSION_WINDOW_S], ["vt-burst", "session", BURST_CAP, 10], ["vt-draw-ip", "ip", 6, 3600],
+    ["vt-burst", "session", BURST_CAP, 10], ["vt-draw", "session", 3, SESSION_WINDOW_S], ["vt-draw-ip", "ip", 6, 3600],
   ]);
   assert.equal(c[2].global, 60);
   assert.equal(budgetChecks("fx", true).length, 2); // no hourly IP cap
@@ -30,9 +31,9 @@ test("budgetChecks: registered ids get full caps by session, then burst, then th
 
 test("budgetChecks: an unregistered id gets half caps (at least 1), keyed by IP", () => {
   const c = budgetChecks("fx", false);
-  assert.deepEqual([c[0].keyBy, c[0].cap, c[1].keyBy], ["ip", 20, "ip"]);
-  assert.equal(budgetChecks("draw", false)[0].cap, 1);
-  assert.equal(budgetChecks("tour", false)[0].cap, 1);
+  assert.deepEqual([c[0].keyBy, c[1].keyBy, c[1].cap], ["ip", "ip", 20]);
+  assert.equal(budgetChecks("draw", false)[1].cap, 1);
+  assert.equal(budgetChecks("tour", false)[1].cap, 1);
 });
 
 test("each bucket always uses one window (the RPC prunes by it)", () => {

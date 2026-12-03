@@ -51,13 +51,16 @@ export function budgetClass(name: string): BudgetClass | null {
  *  for that key, the site-wide cap and the window. */
 export type BudgetCheck = { bucket: string; keyBy: "session" | "ip"; cap: number; global: number; windowS: number };
 
-/** The checks a call of class `c` must pass, in order. An unregistered (forged, expired or missing) live id falls back
- *  to half the per-conversation caps keyed by IP, so forging an id only ever buys stricter limits. */
+/** The checks a call of class `c` must pass, in the order the route runs them, one at a time, stopping at the first
+ *  refusal: the RPC records every hit it allows, so a check run beside (or after) a refusal spends budget on a call that
+ *  never ran. The 10-second burst goes first (cheapest to lose), then this conversation's cap, and the hourly IP cap
+ *  last, so one conversation's refused calls can't use up the next one's hour. An unregistered (forged, expired or
+ *  missing) live id falls back to half the per-conversation caps keyed by IP, so forging an id only buys stricter limits. */
 export function budgetChecks(c: BudgetClass, registered: boolean): BudgetCheck[] {
   const k = CAPS[c], keyBy = registered ? "session" : "ip";
   const checks: BudgetCheck[] = [
-    { bucket: `vt-${c}`, keyBy, cap: registered ? k.perSession : Math.max(1, Math.floor(k.perSession / 2)), global: SITE_CAP, windowS: SESSION_WINDOW_S },
     { bucket: "vt-burst", keyBy, cap: BURST_CAP, global: SITE_CAP, windowS: BURST_WINDOW_S },
+    { bucket: `vt-${c}`, keyBy, cap: registered ? k.perSession : Math.max(1, Math.floor(k.perSession / 2)), global: SITE_CAP, windowS: SESSION_WINDOW_S },
   ];
   if (k.perIpHour) checks.push({ bucket: `vt-${c}-ip`, keyBy: "ip", cap: k.perIpHour, global: k.perHourSite ?? SITE_CAP, windowS: 3600 });
   return checks;
