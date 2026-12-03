@@ -9,8 +9,9 @@ import { escapeLike } from "@/lib/agent/chats";
 import { isUuid } from "@/lib/track/schema";
 import type { VisitorRow } from "@/lib/track/views";
 import { countryName, toPoints } from "./geo";
+import { readPaged } from "./paging";
 import { clusterQuestions, fillSeries, foldCountries, headline, periodRange, rankFeatures, rankLeads, ranked, rows, shapeKpis } from "./shape";
-import { hourRhythm, sessionStrip, visitorActivity, type Activity, type Strip, type StripRow } from "./strips";
+import { countsAsActivity, hourRhythm, sessionStrip, visitorActivity, type Activity, type ActivityEvent, type Strip, type StripRow } from "./strips";
 import type { AnswerSample, Dashboard, Period, PublicTraffic } from "./types";
 
 /* Dashboard reads. Every aggregate runs in SQL (supabase/analytics_migration.sql); this module only calls the RPCs in
@@ -87,12 +88,12 @@ export async function getDashboard(period: Period, now = Date.now()): Promise<Da
 /** Visits per UTC hour of day in the window (bots excluded): the day ring. Capped rows, so "all" stays cheap. */
 async function visitRhythm(since: Date | null, until: Date): Promise<number[]> {
   try {
-    let qb = adminClient().from("visits").select("started_at").eq("is_bot", false).lt("started_at", until.toISOString())
-      .order("started_at", { ascending: false }).limit(10_000);
-    if (since) qb = qb.gte("started_at", since.toISOString());
-    const { data, error } = await qb;
-    if (error) throw error;
-    return hourRhythm((data ?? []).map((v) => v.started_at as string));
+    const data = await readPaged<{ started_at: string }>((a, b) => {
+      let qb = adminClient().from("visits").select("started_at").eq("is_bot", false).lt("started_at", until.toISOString());
+      if (since) qb = qb.gte("started_at", since.toISOString());
+      return qb.order("started_at", { ascending: false }).range(a, b);
+    }, 10_000);
+    return hourRhythm(data.map((v) => v.started_at));
   } catch (e) {
     console.warn("[analytics] rhythm unavailable:", e instanceof Error ? e.message : e);
     return Array<number>(24).fill(0);
@@ -102,13 +103,13 @@ async function visitRhythm(since: Date | null, until: Date): Promise<number[]> {
 /** The newest 1500 answers in the window with their timings (owner sessions excluded): the latency strip plot. */
 async function answerSamples(since: Date | null, until: Date): Promise<AnswerSample[]> {
   try {
-    let qb = adminClient().from("agent_messages").select("created_at,ttfb_ms,total_ms,cached,status,error,agent_sessions!inner(is_owner)")
-      .eq("role", "assistant").eq("agent_sessions.is_owner", false).lt("created_at", until.toISOString())
-      .order("created_at", { ascending: false }).limit(1500);
-    if (since) qb = qb.gte("created_at", since.toISOString());
-    const { data, error } = await qb;
-    if (error) throw error;
-    return (data ?? []).map((m) => ({
+    const data = await readPaged<Obj>((a, b) => {
+      let qb = adminClient().from("agent_messages").select("created_at,ttfb_ms,total_ms,cached,status,error,agent_sessions!inner(is_owner)")
+        .eq("role", "assistant").eq("agent_sessions.is_owner", false).lt("created_at", until.toISOString());
+      if (since) qb = qb.gte("created_at", since.toISOString());
+      return qb.order("created_at", { ascending: false }).range(a, b);
+    }, 1500);
+    return data.map((m) => ({
       t: m.created_at as string, ttfb: n(m.ttfb_ms), total: n(m.total_ms), cached: m.cached === true,
       err: !!m.error || (n(m.status) ?? 0) >= 400,
     }));
@@ -204,15 +205,16 @@ async function activityFor(ids: string[]): Promise<Record<string, Activity>> {
   if (!ids.length) return {};
   try {
     const db = adminClient();
-    const { data: visits, error } = await db.from("visits").select("id,visitor_id,started_at").in("visitor_id", ids)
-      .gte("started_at", new Date(Date.now() - 30 * 86_400_000).toISOString()).limit(3000);
-    if (error) throw error;
-    const vids = (visits ?? []).map((v) => v.id as string).slice(0, 600); // keeps the in() list inside URL limits
+    const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
+    // newest first throughout, so whatever the caps cut is the oldest activity
+    const visits = await readPaged<{ id: string; visitor_id: string; started_at: string }>((a, b) => db.from("visits").select("id,visitor_id,started_at")
+      .in("visitor_id", ids).gte("started_at", since).order("started_at", { ascending: false }).range(a, b), 3000);
+    const vids = visits.map((v) => v.id).slice(0, 600); // keeps the in() list inside URL limits
     const ev = vids.length
-      ? await db.from("visit_events").select("visit_id,type").in("visit_id", vids).in("type", KEY_EVENTS).limit(5000)
-      : { data: [], error: null };
-    if (ev.error) throw ev.error;
-    return visitorActivity((visits ?? []) as { id: string; visitor_id: string; started_at: string }[], (ev.data ?? []) as { visit_id: string; type: string }[], Date.now());
+      ? await readPaged<ActivityEvent>((a, b) => db.from("visit_events").select("visit_id,type,data")
+        .in("visit_id", vids).in("type", KEY_EVENTS).order("at", { ascending: false }).order("id", { ascending: false }).range(a, b), 5000)
+      : [];
+    return visitorActivity(visits, ev.filter(countsAsActivity), Date.now());
   } catch (e) {
     console.warn("[analytics] visitor activity unavailable:", e instanceof Error ? e.message : e);
     return {};
@@ -225,11 +227,12 @@ export async function sessionStrips(ids: string[]): Promise<Record<string, Strip
   const ok = ids.filter((s) => isUuid(s));
   if (!ok.length) return {};
   try {
-    const { data, error } = await adminClient().from("agent_messages")
-      .select("session_id,created_at,role,status,error,cached,tokens_in,tokens_out").in("session_id", ok).order("created_at").order("id").limit(6000);
-    if (error) throw error;
+    // newest first, then reversed: a capped read drops the oldest chats' rows, not the newest ones at the top of the list
+    const data = (await readPaged<StripRow & { session_id: string }>((a, b) => adminClient().from("agent_messages")
+      .select("session_id,created_at,role,status,error,cached,tokens_in,tokens_out").in("session_id", ok)
+      .order("created_at", { ascending: false }).order("id", { ascending: false }).range(a, b), 6000)).reverse();
     const by = new Map<string, StripRow[]>();
-    for (const m of data ?? []) by.set(m.session_id as string, [...(by.get(m.session_id as string) ?? []), m as StripRow]);
+    for (const m of data) by.set(m.session_id, [...(by.get(m.session_id) ?? []), m]);
     return Object.fromEntries([...by].map(([id, r]) => [id, sessionStrip(r)]));
   } catch (e) {
     console.warn("[analytics] session strips unavailable:", e instanceof Error ? e.message : e);
@@ -241,10 +244,11 @@ export async function sessionStrips(ids: string[]): Promise<Record<string, Strip
 export async function messagesFor(sessionIds: string[]) {
   const ids = sessionIds.filter((s) => isUuid(s));
   if (!ids.length) return new Map<string, Obj[]>();
-  const { data, error } = await adminClient().from("agent_messages").select("*").in("session_id", ids).order("created_at").order("id");
-  if (error) throw error;
+  // newest first, then reversed: past PostgREST's 1000-row cap the oldest messages are what is cut
+  const data = (await readPaged<Obj>((a, b) => adminClient().from("agent_messages").select("*").in("session_id", ids)
+    .order("created_at", { ascending: false }).order("id", { ascending: false }).range(a, b), 10_000)).reverse();
   const by = new Map<string, Obj[]>();
-  for (const m of data ?? []) by.set(m.session_id as string, [...(by.get(m.session_id as string) ?? []), m]);
+  for (const m of data) by.set(m.session_id as string, [...(by.get(m.session_id as string) ?? []), m]);
   return by;
 }
 

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { clusterQuestions, delta, fillSeries, foldCountries, headline, parsePeriod, periodRange, questionKey, rankFeatures, rankLeads, scoreLead, shapeKpis } from "./shape.ts";
 import { centroid, countryName, toPoints } from "./geo.ts";
 import { rowsToItems } from "./replica.ts";
-import { hash32, hourRhythm, sessionStrip, visitorActivity } from "./strips.ts";
+import { countsAsActivity, hash32, hourRhythm, sessionStrip, visitorActivity } from "./strips.ts";
 
 const NOW = Date.UTC(2026, 10, 9, 14, 30);
 
@@ -135,4 +135,13 @@ test("strips: hour rhythm, conversation glyphs, visitor activity", () => {
   assert.deepEqual(a.a.keys, { agent_turn: 2 });
   assert.equal(hash32("x"), hash32("x"));
   assert.notEqual(hash32("x"), hash32("y"));
+});
+
+test("activity counts only case-study overlays and resume opens", () => {
+  const ev = [
+    { visit_id: "v", type: "overlay", data: { kind: "case" } }, { visit_id: "v", type: "overlay", data: { kind: "agent" } },
+    { visit_id: "v", type: "resume", data: { action: "open" } }, { visit_id: "v", type: "resume", data: { action: "close" } },
+    { visit_id: "v", type: "resume", data: { action: "download" } }, { visit_id: "v", type: "agent_turn" }, { visit_id: "v", type: "overlay", data: null },
+  ];
+  assert.deepEqual(ev.filter(countsAsActivity).map((e) => `${e.type}:${e.data?.kind ?? e.data?.action ?? ""}`), ["overlay:case", "resume:open", "agent_turn:"]);
 });
