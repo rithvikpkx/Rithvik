@@ -52,6 +52,7 @@ export type AppendKind = "thinking" | "commentary" | "instructions";
 const APPEND_BUDGET: Record<AppendKind, number> = { thinking: 60, commentary: 6, instructions: 40 };
 const THINK_QUIET_MS = 1500; // a topic's newest text goes out after this much quiet...
 const THINK_EVERY_MS = 4000; // ...and at most once per topic in this long
+const SWAP_WAIT_MS = 8000; // say() waits this long at most for a voice swap's new session
 const subs = new Set<() => void>();
 let snap: LiveSnap = OFF;
 /** What outlives a voice swap: the mic, the player and its analysers, and when the session budget runs out. */
@@ -252,6 +253,7 @@ export async function startLive(h: LiveHandlers, prefs: LivePrefs) {
   if (s || snap.phase === "connecting") return;
   const mine = ++gen;
   let m = spare;
+  const swapping = !!m; // a voice swap's replacement: voice mode is already on
   spare = null;
   if (!m) set({ phase: "connecting", message: "Connecting…" });
   let pc: RTCPeerConnection | undefined;
@@ -311,7 +313,9 @@ export async function startLive(h: LiveHandlers, prefs: LivePrefs) {
     pc?.close();
     if (mine !== gen) return;
     const denied = (err as Error).name === "NotAllowedError";
-    set({ phase: "error", message: denied ? "Microphone blocked. Allow it in your browser." : (err as Error).message || "Voice mode could not start." });
+    set({ phase: "error", message: denied ? "Microphone blocked. Allow it in your browser." : (err as Error).message || "Voice mode could not start.", standby: undefined });
+    // the swap's reconnect failed: voice mode is over (its turn already closed), so end it as stopLive would
+    if (swapping) { want = null; clearTimeout(tuneT); clearTopics(); emit({ t: "ended" }); }
     setTimeout(() => { if (snap.phase === "error") set(OFF); }, 5000);
   }
 }
@@ -338,12 +342,13 @@ export function stopLive(message = "") {
   gen++; tuneGen++;
   clearTimeout(tuneT);
   want = null;
+  const swapping = snap.phase === "switching"; // mid-swap there is no session to close, but voice mode was on
   const x = close(false);
   if (spare) { release(spare); spare = null; } // stopped mid-swap
   clearTopics();
   set({ phase: "off", message, muted: false, standby: undefined });
   x?.h.turnEnd();
-  if (x) emit({ t: "ended" });
+  if (x || swapping) emit({ t: "ended" }); // a narration waiting on this conversation must hear it end either way
   if (message) setTimeout(() => { if (snap.phase === "off") set({ message: "" }); }, 5000);
 }
 
@@ -434,14 +439,17 @@ export function comment(text: string): boolean {
 
 /** Has the voice speak `text` (session.instructions.append with <say>…</say>; 40 per conversation, shared with style
  *  changes). Unless `interrupt`, it first waits for the voice to go quiet (liveQuiet, bounded), so a line never cuts
- *  RAG off mid-sentence; a `signal` aborted during that wait cancels the line. Angle brackets and control characters
- *  are stripped, so page text can't close the tag. Resolves to whether it was sent; follow it with waitSpoken to learn
- *  when the line has been spoken. */
+ *  RAG off mid-sentence; a `signal` aborted during that wait cancels the line. A voice swap during the wait is waited
+ *  out (the line goes to the new voice); voice mode ending, or a new conversation starting, drops it. Angle brackets
+ *  and control characters are stripped, so page text can't close the tag. Resolves to whether it was sent; follow it
+ *  with waitSpoken to learn when the line has been spoken. */
 export async function say(text: string, { interrupt = false, signal }: { interrupt?: boolean; signal?: AbortSignal } = {}): Promise<boolean> {
   const line = sayContent(text);
-  if (!line || !s) return false;
-  if (!interrupt) await liveQuiet();
-  if (signal?.aborted) return false;
+  const conv = s?.m; // the media outlives a voice swap, so it names this conversation
+  if (!line || !conv) return false;
+  if (!interrupt) await liveQuiet(undefined, undefined, signal);
+  for (let t = 0; !s && snap.phase === "switching" && t < SWAP_WAIT_MS && !signal?.aborted; t += 100) await new Promise((r) => setTimeout(r, 100));
+  if (signal?.aborted || s?.m !== conv) return false;
   return append("instructions", `<say>${line}</say>`, "say");
 }
 
@@ -478,10 +486,11 @@ export const liveId = (): string | null => s?.m.lid ?? null;
 /** True while a session is connecting, live or swapping voices. */
 export const liveActive = () => !!s || snap.phase === "connecting" || snap.phase === "switching";
 
-/** Resolves once the voice has been quiet for `need` ms (or after `max` ms), e.g. before navigating away mid-answer. */
-export async function liveQuiet(max = 8000, need = 700) {
+/** Resolves once the voice has been quiet for `need` ms (or after `max` ms, or as soon as `signal` aborts), e.g. before
+ *  navigating away mid-answer. */
+export async function liveQuiet(max = 8000, need = 700, signal?: AbortSignal) {
   let quiet = 0;
-  for (let t = 0; t < max && quiet < need; t += 100) { await new Promise((r) => setTimeout(r, 100)); quiet = livePhase() === "speaking" ? 0 : quiet + 100; }
+  for (let t = 0; t < max && quiet < need && !signal?.aborted; t += 100) { await new Promise((r) => setTimeout(r, 100)); quiet = livePhase() === "speaking" ? 0 : quiet + 100; }
 }
 
 /** Starts sound the browser held back (autoplay after a page load); call from a tap. */
