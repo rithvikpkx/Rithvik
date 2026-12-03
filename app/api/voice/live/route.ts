@@ -5,7 +5,8 @@ import { LIVE_PER_KEY, agentLimit } from "@/lib/agent-limit";
 import { getContent } from "@/lib/content";
 import { renderProfile, scrubPrivate } from "@/lib/agent/profile";
 import { liveBackendInstructions, liveInstructions } from "@/lib/agent/live-prompt";
-import { allowedFor, songCount } from "@/lib/agent/allowed";
+import { allowedFor, githubRepos, songCount } from "@/lib/agent/allowed";
+import { repoPrompt } from "@/lib/agent/repos";
 import { capabilityManifest } from "@/lib/agent/capabilities";
 import { looksPrompt } from "@/lib/designs/about";
 import { SECTION_IDS, toolDefs } from "@/lib/agent/tools";
@@ -89,7 +90,8 @@ export async function POST(req: Request) {
   // step against the same lines (resumeLines), so the line that glows is the line the backend read
   const profile = scrubPrivate(renderProfile(content)) + (resume ? `\n\nResume (live, synced from Google Docs; the most current source; the line numbers are for show_resume only, never say one):\n${numberResume(resumeLines(resume))}` : "");
   // Responses-style function tools; strict off, since several parameters are optional
-  const allowed = allowedFor(content, palettes, await songCount());
+  const [songs, listed] = await Promise.all([songCount(), githubRepos(content)]);
+  const allowed = allowedFor(content, palettes, songs, listed);
   // what the visitor is looking at as voice starts (the page feed updates it from then on), allow-listed like /api/chat's
   // (never the selection: voice sends allow-listed ids only, and a selection here would sit in the instructions all session)
   const page = { ...sanitizeContext(context, {
@@ -110,7 +112,7 @@ export async function POST(req: Request) {
           instructions: liveInstructions(STYLES[pickStyle(style)], paceOf(clampRate(rate))) + swapped + (known ? `\n${known}` : "") + carry + onScreen,
           audio: { output: { voice: pickVoice(voice) } },
           ...STANDBY,
-          delegation: { type: "responses", responses: { model: BACKEND, instructions: liveBackendInstructions(profile, calendar, looksPrompt(allowed.looks), capabilityManifest(allowed)) + (known ? `\n\nVisitor:\n${known}` : "") + carry + onScreen, tools, tool_choice: "auto" } },
+          delegation: { type: "responses", responses: { model: BACKEND, instructions: liveBackendInstructions(profile, calendar, looksPrompt(allowed.looks), capabilityManifest(allowed), repoPrompt(allowed.repos ?? [])) + (known ? `\n\nVisitor:\n${known}` : "") + carry + onScreen, tools, tool_choice: "auto" } },
         },
         transport: { type: "webrtc", sdp },
       }),
