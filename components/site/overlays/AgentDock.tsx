@@ -13,6 +13,8 @@ import Transcript, { type RowHandlers } from "../agent/Transcript";
 import { useAgent } from "../agent/useAgent";
 import { scrollAndHighlight } from "../agent/highlight";
 import Voice from "../agent/Voice";
+import VoiceInvite from "../agent/VoiceInvite";
+import { useVoiceFresh } from "../agent/voiceHint";
 import { setCursorMode, useCursorMode } from "../agent/cursor";
 import "../agent/cursor.css";
 import "../agent/agent.css";
@@ -39,6 +41,7 @@ export default function AgentDock() {
   const narrow = useSyncExternalStore(subscribeNarrow, () => matchMedia(NARROW).matches, () => false);
   const [full, setFull] = useState(false);
   const cursorMode = useCursorMode();
+  const voiceFresh = useVoiceFresh(); // voice mode not yet found: the invite shows and the bar's voice button pulses
   const [detached, setDetached] = useState(false); // a floating, movable, resizable chat window instead of the dock
   const dock = useRef<HTMLDivElement>(null);
   // closing also docks a floating chat again (dropping its spot and size)
@@ -212,7 +215,7 @@ export default function AgentDock() {
   };
 
   return (
-    <div className="agent" ref={dock} data-win="chat" data-open={open} data-full={open && full && !detached} data-detached={open && detached}
+    <div className="agent" ref={dock} data-win="chat" data-open={open} data-full={open && full && !detached} data-detached={open && detached} data-voice-fresh={voiceFresh || undefined}
       onPointerDownCapture={(e) => { if (detached) raise(e.currentTarget); }}>
       {open && (
         <section className="agent-panel" aria-label="RAG, Rithvik's agent">
@@ -271,6 +274,8 @@ export default function AgentDock() {
           )}
           </section>
       )}
+      {/* above the prompt, so it is seen on opening without covering answers; out of the way of the command palette */}
+      <VoiceInvite open={open && !matches.length} />
       <form className="agent-bar" autoComplete="off" onSubmit={(e) => { e.preventDefault(); if (busy && !input.trim()) agent.interrupt(); else go(input); }}>
         <span className="ab-prompt" ref={tick} aria-hidden="true" />
         <label htmlFor="agent-input" className="sr-only">Ask about Rithvik</label>
