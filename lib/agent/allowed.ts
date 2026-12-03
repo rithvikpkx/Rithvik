@@ -6,6 +6,7 @@ import { GAMES } from "@/lib/play/games";
 import type { Allowed, ToolCtx } from "./tools";
 import { githubUser, linkedRepos, readCode } from "./github";
 import { getSongs } from "@/lib/songs";
+import { diagramSubjects, vocabFor } from "./diagram-vocab";
 
 /** What tool arguments may name this turn, from the published content, the design registry and the palettes, plus the
  *  number of records in the Play deck's crate (songCount) for operate's track numbers. */
@@ -18,7 +19,30 @@ export function allowedFor(content: Content, palettes: Theme[], songs = 0): Allo
     places: content.places.map((p) => ({ key: p.key, city: p.city, tz: p.tz })),
     songs,
     repos: (() => { const u = githubUser(content.links.github); return u ? linkedRepos(content.projects.flatMap((p) => Object.values(p.links)), u) : []; })(),
+    subjects: diagramSubjects(content),
   };
+}
+
+/** How long a repo's README and file list stay in the whiteboard's vocabulary cache (readCode's fetches cache too). */
+const REPO_TTL_MS = 3_600_000;
+const repoText = new Map<string, { at: number; text: string }>();
+
+/** draw_diagram's vocabulary lookup (lib/agent/diagram-vocab): a project's words include its linked repos' README and
+ *  file names, read through read_code's reader (only the owner's repos) and cached an hour. */
+export function diagramVocab(content: Content): Pick<ToolCtx, "vocab"> {
+  const user = githubUser(content.links.github);
+  const readRepos = async (urls: string[]) => {
+    if (!user) return "";
+    const texts = await Promise.all(linkedRepos(urls, user).map(async (repo) => {
+      const hit = repoText.get(repo);
+      if (hit && Date.now() - hit.at < REPO_TTL_MS) return hit.text;
+      const { text, summary } = await readCode(user, repo);
+      if (summary.startsWith("README")) repoText.set(repo, { at: Date.now(), text }); // a failure isn't cached: the next sketch retries
+      return text;
+    }));
+    return texts.join("\n");
+  };
+  return { vocab: (subject) => vocabFor(subject, content, readRepos) };
 }
 
 /** How many records the Play deck's crate holds (the songs table, through getSongs' 60 s cache); 0 when it can't be

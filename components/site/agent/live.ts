@@ -4,6 +4,7 @@ import { QUIET_MAX_MS, QUIET_MS, liveChange, settleMs, tuneOf, type LiveTune } f
 import { WAKING_MS, keepSample, standby, standbyStep, type Standby, type StandbyEvent, type WakeSample } from "@/lib/voice-standby";
 import { MAX_APPEND, sayContent, spokenDone, type SaySample, type SpokenResult } from "@/lib/voice-say";
 import { openWindows, type PageContext } from "@/lib/agent/context";
+import { feedMeter } from "@/lib/agent/session-meter";
 
 /** Voice mode: one live voice session over WebRTC (mic up, voice down, events on the "oai-events" data channel), as a
  *  module-level store like ./speech. /api/voice/live trades the browser's offer for OpenAI's answer, so the key never
@@ -98,6 +99,14 @@ export function onLive(fn: (e: LiveEvent) => void): () => void {
   listeners.add(fn);
   return () => { listeners.delete(fn); };
 }
+// X-ray's meter (lib/agent/session-meter) follows the conversation: a new one starts it (a voice swap keeps it), and the
+// transcript's timing gives the reply gap
+onLive((e) => {
+  if (e.t === "ready" && !e.swap) feedMeter({ t: "start", at: Date.now() });
+  else if (e.t === "in") feedMeter({ t: "in", at: Date.now(), endMs: e.endMs });
+  else if (e.t === "out") feedMeter({ t: "out", at: Date.now(), startMs: e.startMs });
+});
+
 /** Hands one event to every listener; a listener that throws can't break the session or the others. */
 function emit(e: LiveEvent) {
   for (const f of listeners) { try { f(e); } catch (err) { console.error("[live] listener failed", err); } }
@@ -166,7 +175,9 @@ async function onCall(h: LiveHandlers, it: Item) {
   const mine = s;
   if (mine) mine.thinking = true;
   let output: string;
+  const t0 = performance.now();
   try { output = await h.tool(it.name, it.arguments ?? "{}"); } catch { output = "Rejected: the action failed."; }
+  feedMeter({ t: "tool", ms: performance.now() - t0 });
   const dc = s === mine ? s?.dc : undefined; // a voice swap since: the call belonged to the old session
   if (!dc || dc.readyState !== "open") return;
   dc.send(JSON.stringify({ type: "response.item.create", item: { type: "function_call_output", call_id: it.call_id, output } }));
@@ -198,6 +209,7 @@ function onEvent(h: LiveHandlers, raw: string) {
       break;
     case "response.event": { // the backend at work; a finished function call is ours to run
       if (s) s.thinking = true;
+      feedMeter({ t: "backend", at: Date.now() });
       const inner = e.event ?? e.response_event ?? e.data;
       if (inner?.type === "response.output_item.done" && inner.item?.type === "function_call") void onCall(h, inner.item);
       break;
@@ -210,6 +222,11 @@ function onEvent(h: LiveHandlers, raw: string) {
     case "session.thinking.appended": emit({ t: "appended", kind: "thinking", id: e.event_id }); break;
     case "session.commentary.appended": emit({ t: "appended", kind: "commentary", id: e.event_id }); break;
     case "session.instructions.appended": emit({ t: "appended", kind: "instructions", id: e.event_id }); break;
+    case "session.usage.updated": { // its payload isn't documented: read the likely fields, else X-ray keeps its own clock
+      const u = (e as { usage?: Record<string, unknown> }).usage ?? (e as Record<string, unknown>);
+      feedMeter({ t: "usage", seconds: (u.seconds ?? u.duration_seconds ?? u.audio_seconds) as number | undefined, ratio: (u.context_ratio ?? u.context_window_ratio) as number | undefined });
+      break;
+    }
     case "session.closed": stopLive(); break;
     case "error": case "session.error": console.warn("[live]", e.error?.message ?? raw.slice(0, 200)); break;
   }

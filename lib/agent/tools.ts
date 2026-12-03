@@ -9,6 +9,9 @@ import { ARTIFACT_TYPES, MAX_COLS, MAX_HTML, MAX_POINTS, MAX_ROWS, MAX_SERIES, M
 import { WINDOWS } from "./context.ts";
 import { CONTROLS, needsClick, operateError, validateOperate } from "./controls.ts";
 import { TOUR_CONTROLS, TOUR_KINDS, TOUR_STARTED, isTourKind } from "./tour.ts";
+import { EDGE_LABELS, MAX_ARROWS, MAX_BOXES, MAX_LABEL, MAX_SAY, MAX_TITLE, MIN_BOXES, NODE_KINDS, groundDiagram, groundingRefusal, parseDiagram, type Diagram } from "./diagram.ts";
+import { clampMeter, cleanNames, xrayReply, type XrayNames } from "./xray.ts";
+import type { Meter } from "./session-meter.ts";
 
 // The window names live with page awareness (context.ts), so the browser's page feed can allow-list them too.
 export { WINDOWS };
@@ -47,6 +50,7 @@ export type Allowed = {
   places: { key: string; city: string; tz: string }[];
   repos?: string[]; // GitHub repos linked from project pages (read_code)
   songs?: number; // records in the Play deck's crate (operate records track)
+  subjects?: string[]; // what the whiteboard may sketch (draw_diagram): project-<slug>, experience-<slug>, site, rag
 };
 
 /** `artifact` is set only for render_artifact: the rebuilt spec the route sends as an `artifact` frame (no tool row).
@@ -57,7 +61,7 @@ export type ValidCall = { id: string; name: string; args: Record<string, string>
 
 /** Voice-only tools: toolDefs adds their definitions only with { live: true } (the voice route), and screenCalls refuses
  *  them unless ctx.live. A voice-only feature adds its name here and its definition in toolDefs' live list. */
-export const LIVE_ONLY: ReadonlySet<string> = new Set<string>(["set_copilot"]);
+export const LIVE_ONLY: ReadonlySet<string> = new Set<string>(["set_copilot", "draw_diagram", "show_xray"]);
 
 const fn = (name: string, description: string, properties: Record<string, unknown> = {}, required: string[] = []): ToolDef => ({
   type: "function",
@@ -72,6 +76,20 @@ export function toolDefs(a: Allowed, opts: { live?: boolean } = {}): ToolDef[] {
   const live: ToolDef[] = opts.live ? [
     // voice-only definitions go here (each name also in LIVE_ONLY)
     fn("set_copilot", "Turn your occasional unprompted remarks (co-pilot offers, like explaining what the visitor highlighted) off when the visitor says stop commenting or similar, or back on when they ask.", { state: enumOf(["on", "off"], "on or off") }, ["state"]),
+    fn("draw_diagram", "Sketch how one of Rithvik's projects or roles, this site (site) or you yourself (rag) fit together, on the Play window's whiteboard: boxes appear one by one as each box's say line is spoken. Only for those subjects, never anything else (another company's system, a flowchart for the visitor, a picture). Label boxes only with parts named in the Profile or in code you read with read_code; generic words like client, server, database or API are fine, but at least half the boxes must name something specific to the subject. You give a labelled graph only; the page lays it out and draws it.", {
+      subject: enumOf(a.subjects ?? [], "What to sketch"),
+      title: { type: "string", description: `Max ${MAX_TITLE} chars` },
+      nodes: { type: "array", minItems: MIN_BOXES, maxItems: MAX_BOXES, items: { type: "object", properties: {
+        id: { type: "string", description: "Short id: lowercase letters, digits, - or _" },
+        label: { type: "string", description: `Max ${MAX_LABEL} chars, 4 words` },
+        kind: enumOf([...NODE_KINDS], "What the box is; optional"),
+        say: { type: "string", description: `Spoken as the box appears, max ${MAX_SAY} chars, plain speech` },
+      }, required: ["id", "label"], additionalProperties: false } },
+      edges: { type: "array", maxItems: MAX_ARROWS, items: { type: "object", properties: {
+        from: { type: "string" }, to: { type: "string" }, label: enumOf([...EDGE_LABELS], "Optional"),
+      }, required: ["from", "to"], additionalProperties: false } },
+    }, ["subject", "title", "nodes", "edges"]),
+    fn("show_xray", "X-ray: show how you (RAG) work. Draws your own pipeline on the whiteboard (a card on phones) with this conversation's live numbers: time live, tool calls, typical reply gap, estimated cost, and the models' names. Use it for \"how do you work?\", \"what powers you?\" or \"what model are you?\". You supply nothing: the page measures, the server writes the result.", {}),
   ] : [];
   return [
     fn("open_project", "Open a project's case sheet on the page.", { slug: enumOf(a.projects.map((p) => p.slug), "Project slug") }, ["slug"]),
@@ -178,6 +196,12 @@ function artifactError(args: string): string {
   return p.ok ? "" : p.error;
 }
 
+/** Why a draw_diagram call was refused, worded for the model to fix; "" when it parses. */
+function diagramError(args: string, a: Allowed): string {
+  const p = parseDiagram(args.trim() ? args : "{}", a.subjects ?? []);
+  return p.ok ? "" : p.error;
+}
+
 /** "7:42 PM EST" in `tz` at `now`. */
 export function localTime(tz: string, now: Date): string {
   try {
@@ -228,6 +252,7 @@ export function validateToolCall(call: ToolCall, a: Allowed, now = new Date()): 
     case "open_resume":
     case "open_recruiter_mode":
     case "forget_me":
+    case "show_xray":
       return { id, name: call.name, args: {} };
     case "arrange_window": {
       const w = s("window"), act = s("action"), spot = s("spot"), size = s("size");
@@ -282,6 +307,11 @@ export function validateToolCall(call: ToolCall, a: Allowed, now = new Date()): 
       const state = s("state");
       return state === "on" || state === "off" ? { id, name: call.name, args: { state } } : null;
     }
+    case "draw_diagram": {
+      // the payload is the rebuilt spec; args stay flat for the tool row
+      const p = parseDiagram(raw, a.subjects ?? []);
+      return p.ok ? { id, name: call.name, args: { subject: p.spec.subject, title: p.spec.title }, payload: p.spec } : null;
+    }
     case "local_time": {
       const v = s("place");
       const p = a.places.find((x) => x.city.toLowerCase() === v || x.key === v) ?? a.places.find((x) => v && v.startsWith(x.city.toLowerCase()));
@@ -304,6 +334,11 @@ export type ToolCtx = {
   /** forget_me: erases this browser's memory and self-given details (absent for the owner and evals). */
   forget?: () => Promise<boolean>;
   readCode?: (repo?: string, path?: string) => Promise<{ text: string; summary: string }>;
+  /** draw_diagram: a subject's display name and grounding vocabulary (lib/agent/diagram-vocab); null when unknown. */
+  vocab?: (subject: string) => Promise<{ name: string; words: ReadonlySet<string> } | null>;
+  /** show_xray: this conversation's meter (clamped by the route) and the model names (null when X-ray doesn't name them). */
+  meter?: Meter;
+  models?: XrayNames | null;
 };
 
 /** Validates a step's calls in order, caps side effects, and runs calendar lookups (`visitorTz` is the server-checked
@@ -315,18 +350,44 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
   let effects = 0;
   let lookups = 0;
   let artifacts = 0;
+  let draws = 0;
   for (const c of calls) {
     const v = validateToolCall(c, a, now);
     if (!v) {
       const why = c.name === "request_meeting" ? meetingError(c.arguments) : "";
       const bad = c.name === "render_artifact" ? artifactError(c.arguments) : "";
       const op = c.name === "operate" ? controlError(c.arguments, a) : "";
-      replies.push({ id: c.id, content: why ? `Rejected: ${why} Ask the visitor to fix it, then call request_meeting again.` : bad ? `Rejected: ${bad} Fix the data and call render_artifact once more, or answer in text.` : op ? `Rejected: ${op} Fix it and call operate again, or answer in text.` : "Rejected: unknown tool or argument. Do not retry it; answer in text." });
+      const sketch = c.name === "draw_diagram" ? diagramError(c.arguments, a) : "";
+      replies.push({ id: c.id, content: why ? `Rejected: ${why} Ask the visitor to fix it, then call request_meeting again.` : bad ? `Rejected: ${bad} Fix the data and call render_artifact once more, or answer in text.` : op ? `Rejected: ${op} Fix it and call operate again, or answer in text.` : sketch ? `Rejected: ${sketch} Fix it and call draw_diagram once more, or explain in words.` : "Rejected: unknown tool or argument. Do not retry it; answer in text." });
       continue;
     }
     if (LIVE_ONLY.has(v.name) && !ctx.live) { replies.push({ id: c.id, content: "Rejected: that only works in voice mode. Answer in text." }); continue; }
     // reading a toy's state answers the model, and only voice mode sends the page's answer back to it
     if (v.name === "operate" && v.args.action === "state" && !ctx.live) { replies.push({ id: c.id, content: "Rejected: a toy's state can only be read in voice mode. Answer from what the visitor told you." }); continue; }
+    if (v.name === "draw_diagram") {
+      // the scope lock's last server layer: every label must come from what is published about the subject
+      if (++draws > 1) { replies.push({ id: c.id, content: "Rejected: one sketch at a time." }); continue; }
+      const spec = v.payload as Diagram;
+      const vocab = ctx.vocab ? await ctx.vocab(spec.subject) : null;
+      if (!vocab) { replies.push({ id: c.id, content: "Rejected: the whiteboard is unavailable right now. Explain in words." }); continue; }
+      const g = groundDiagram(spec, vocab.words);
+      if (!g.ok) {
+        console.info(`[diagram] rejected subject=${spec.subject} unknown=[${g.unknown.join(",")}] specific=${g.specific}/${g.boxes}`);
+        replies.push({ id: c.id, content: groundingRefusal(vocab.name, g.bad) });
+        continue;
+      }
+      kept.push({ ...v, result: `${spec.nodes.length} boxes` });
+      replies.push({ id: c.id, content: "Drawing it on the whiteboard now. The page speaks each box's line as it appears: say one short intro sentence only, and don't describe the boxes yourself." });
+      continue;
+    }
+    if (v.name === "show_xray") {
+      // nothing model-written: the boxes are RAG_PIPELINE, the numbers the clamped meter, the names the server's
+      if (++draws > 1) { replies.push({ id: c.id, content: "Rejected: one sketch at a time." }); continue; }
+      const meter = clampMeter(ctx.meter), names = cleanNames(ctx.models);
+      kept.push({ ...v, result: "pipeline", payload: { meter, names } });
+      replies.push({ id: c.id, content: xrayReply(meter, names) });
+      continue;
+    }
     if (v.artifact) {
       if (++artifacts > MAX_ARTIFACTS) { replies.push({ id: c.id, content: "Rejected: one artifact per answer." }); continue; }
       kept.push(v);

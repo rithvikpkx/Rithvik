@@ -13,6 +13,10 @@ import { isTyping } from "./keys";
 import { panelCoversPage } from "./highlight";
 import { resolveTarget } from "@/lib/agent/targets";
 import { parseArtifact } from "@/lib/agent/artifacts";
+import { parseDiagram } from "@/lib/agent/diagram";
+import { clampMeter, cleanNames, xraySpecs } from "@/lib/agent/xray";
+import { meterNow } from "@/lib/agent/session-meter";
+import { sketchOnBoard } from "./whiteboard";
 import { collectContext } from "@/lib/agent/context";
 import { citedNumbers } from "@/lib/agent/highlight";
 import { capOffers, MAX_OFFERS } from "@/lib/agent/offers";
@@ -382,6 +386,24 @@ export function useAgent(host: Host) {
           };
           if (cursor) perform(e.name, a, go); else go();
         });
+      }
+      case "draw_diagram": { // voice only: the server grounded every label; the page lays it out and narrates it
+        const p = parseDiagram(e.payload);
+        if (!p.ok) return;
+        add({ kind: "tool", name: "Whiteboard", args: p.spec.title, result: `${p.spec.nodes.length} boxes` });
+        // the reply already went back (RAG talks while the board loads); a board that never comes is explained in words
+        void sketchOnBoard(p.spec, host).then((ok) => { if (!ok) { comment("the whiteboard did not load; explain in words"); host.toast("The whiteboard didn't load"); } });
+        return;
+      }
+      case "show_xray": { // voice only: RAG's own pipeline with this conversation's numbers (all server-built, re-checked here)
+        const p = (e.payload ?? {}) as { meter?: unknown; names?: unknown };
+        const { diagram, stats } = xraySpecs(clampMeter(p.meter), cleanNames(p.names));
+        const card = () => { const s = parseArtifact(stats); if (s.ok) add({ kind: "artifact", spec: s.spec }); };
+        // phones and performance mode get the numbers as a card; so does a whiteboard that didn't load
+        if (host.lite || window.innerWidth < 640) { card(); return; }
+        add({ kind: "tool", name: "XRay", args: "", result: "Drawing the pipeline" });
+        void sketchOnBoard(diagram, host).then((ok) => { if (!ok) card(); });
+        return;
       }
       case "start_game": {
         const g = GAMES.find((x) => x.id === a.id);
@@ -783,7 +805,8 @@ export function useAgent(host: Host) {
     try {
       const res = await fetch("/api/voice/tool", {
         method: "POST", headers: { "Content-Type": "application/json", ...adminHeaders() },
-        body: JSON.stringify({ name, arguments: args, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, lid: liveId() }), // lid: this conversation's budgets
+        // lid: this conversation's budgets; X-ray's meter rides along only for show_xray (the server clamps it)
+        body: JSON.stringify({ name, arguments: args, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, lid: liveId(), ...(name === "show_xray" ? { meter: meterNow() } : {}) }),
       });
       j = await res.json();
     } catch { return "Rejected: the action could not run."; }

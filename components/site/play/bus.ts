@@ -1,5 +1,6 @@
 import { PLAY } from "@/lib/play/games";
 import { rateGate } from "@/lib/agent/operate";
+import type { Diagram } from "@/lib/agent/diagram";
 
 /** The toy bus: how the agent operates the site's interactive parts. A toy (Darkroom, the record player, a game, the
  *  artboard) or the open project window registers named handlers while it is mounted; operate() runs one and returns
@@ -88,6 +89,36 @@ async function run(target: string, action: string, args: Record<string, string>,
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** A sketch on the board: reveal(n) shows its first n boxes, with the title and every arrow whose two ends show. */
+export type Sketch = { reveal: (n: number) => void };
+/** The board tells whoever narrates a sketch that it went (removed, replaced or the board cleared). */
+export type SketchHooks = { onGone?: () => void };
+/** The artboard's surface for RAG's whiteboard sketches (lib/agent/diagram), typed because a diagram is structured, not
+ *  flat arguments. draw places a sketch beside the visitor's drawing, replacing an earlier sketch; clearSketch removes
+ *  it and returns how many elements went. Neither ever touches the visitor's own elements. */
+export type Sketcher = { draw: (d: Diagram, hooks?: SketchHooks) => Sketch; clearSketch: () => number };
+let sketcher: Sketcher | null = null;
+
+/** The artboard registers its sketcher while mounted; returns the unregister (a remount's newer one stays). */
+export function registerSketcher(s: Sketcher): () => void {
+  sketcher = s;
+  waiters.forEach((w) => w());
+  return () => { if (sketcher === s) sketcher = null; };
+}
+
+/** Opens the artboard in the Play window and resolves its sketcher once registered, or null after `ms` (the Excalidraw
+ *  chunk failed to load, or the board never mounted). */
+export function openSketcher(host: BusHost, ms: number): Promise<Sketcher | null> {
+  host.openPlay("artboard");
+  if (sketcher) return Promise.resolve(sketcher);
+  return new Promise((done) => {
+    const check = () => { if (sketcher) finish(sketcher); };
+    const timer = setTimeout(() => finish(null), ms);
+    const finish = (s: Sketcher | null) => { clearTimeout(timer); waiters.delete(check); done(s); };
+    waiters.add(check);
+  });
 }
 
 /** Operates `target`: actions on one target run one after another (each waits for the last), different targets in parallel.

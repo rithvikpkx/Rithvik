@@ -6,6 +6,7 @@ import { cleanTimeZone, contextPrompt, nearestLandmark, pageUpdate, sanitizeCont
 import { cleanRewrite, rewriteMessages } from "./rewrite.ts";
 import { anchorFor, citedNumbers } from "./highlight.ts";
 import { LIVE_ONLY, screenCalls, toolDefs, validateToolCall, type Allowed } from "./tools.ts";
+import { vocabWords } from "./diagram.ts";
 
 const A: Allowed = {
   projects: [{ slug: "boilerframe", title: "BoilerFrame" }, { slug: "qrify", title: "QRIfy" }],
@@ -120,6 +121,48 @@ test("tools: { live: true } adds exactly the LIVE_ONLY tools; typed chat never s
   const extra = toolDefs(A, { live: true }).map((d) => d.function.name).filter((n) => !typed.has(n));
   assert.deepEqual(new Set(extra), new Set(LIVE_ONLY));
   for (const n of LIVE_ONLY) assert.ok(!typed.has(n), `${n} leaked into typed chat`);
+});
+
+test("tools: draw_diagram is voice only, grounded in the subject, one per step, its payload the rebuilt spec", async () => {
+  const W: Allowed = { ...A, subjects: ["project-boilerframe", "site", "rag"] };
+  const words = vocabWords(["BoilerFrame: React, Express, MongoDB and AWS Rekognition"]);
+  const voice = { immediate: true, live: true, vocab: async (s: string) => (s === "project-boilerframe" ? { name: "BoilerFrame", words } : null) };
+  const sketch = (labels: string[], id = "d1", subject = "project-boilerframe") => call("draw_diagram", {
+    subject, title: "BoilerFrame", nodes: labels.map((label, i) => ({ id: `n${i}`, label, say: `Box ${i}` })), edges: [{ from: "n0", to: "n1", label: "calls" }],
+  }, id);
+  const ok = await screenCalls([sketch(["React", "Express", "MongoDB", "AWS Rekognition"])], W, new Date(), undefined, voice);
+  assert.equal(ok.kept.length, 1);
+  assert.deepEqual(ok.kept[0].args, { subject: "project-boilerframe", title: "BoilerFrame" });
+  assert.equal((ok.kept[0].payload as { nodes: unknown[] }).nodes.length, 4);
+  assert.match(ok.replies[0].content, /one short intro sentence/);
+
+  const typed = await screenCalls([sketch(["React", "Express", "MongoDB"])], W);
+  assert.match(typed.replies[0].content, /only works in voice mode/);
+  const netflix = await screenCalls([sketch(["Zuul gateway", "Cassandra", "Open Connect", "Eureka"])], W, new Date(), undefined, voice);
+  assert.equal(netflix.kept.length, 0);
+  assert.match(netflix.replies[0].content, /^Rejected: the whiteboard only draws Rithvik's projects.*published about BoilerFrame: .*Zuul gateway/);
+  const two = await screenCalls([sketch(["React", "Express", "MongoDB"], "a"), sketch(["React", "Express", "MongoDB"], "b")], W, new Date(), undefined, voice);
+  assert.deepEqual(two.kept.map((k) => k.id), ["a"]);
+  assert.match(two.replies[1].content, /one sketch at a time/);
+  const other = await screenCalls([sketch(["A", "B", "C"], "x", "project-netflix")], W, new Date(), undefined, voice);
+  assert.match(other.replies[0].content, /subject must be one of the listed subjects/);
+  assert.match((await screenCalls([sketch(["React", "Express", "MongoDB"], "s", "site")], W, new Date(), undefined, voice)).replies[0].content, /unavailable/);
+});
+
+test("tools: show_xray is voice only; its numbers are the clamped meter and its names only the server's", async () => {
+  const x = (id = "x") => call("show_xray", { voice: "evil-model", seconds: 5 }, id);
+  assert.match((await screenCalls([x()], A)).replies[0].content, /only works in voice mode/);
+  const meter = { seconds: 9e9, toolCalls: 3, replyGapMs: 1200, toolMsP50: 500, contextRatio: 0.2, backendCalls: 4 };
+  const r = await screenCalls([x("a"), x("b")], A, new Date(), undefined, { immediate: true, live: true, meter, models: { voice: "gpt-live-1.1", backend: "gpt-6-luna" } });
+  assert.deepEqual(r.kept.map((k) => k.id), ["a"]);
+  assert.deepEqual(r.kept[0].args, {});
+  assert.deepEqual(r.kept[0].payload, { meter: { ...meter, seconds: 600 }, names: { voice: "gpt-live-1.1", backend: "gpt-6-luna" } });
+  assert.match(r.replies[0].content, /^This conversation: 10m 0s live, 3 tool calls.*gpt-live-1\.1.*gpt-6-luna/);
+  assert.ok(!r.replies[0].content.includes("evil-model"));
+  assert.match(r.replies[1].content, /one sketch at a time/);
+  const anon = await screenCalls([x()], A, new Date(), undefined, { immediate: true, live: true, models: null });
+  assert.ok(!/gpt/.test(anon.replies[0].content));
+  assert.match(anon.replies[0].content, /0s live, 0 tool calls/);
 });
 
 test("profile: renders every project and role with slugs, no graduation date", () => {
