@@ -434,12 +434,14 @@ export function comment(text: string): boolean {
 
 /** Has the voice speak `text` (session.instructions.append with <say>…</say>; 40 per conversation, shared with style
  *  changes). Unless `interrupt`, it first waits for the voice to go quiet (liveQuiet, bounded), so a line never cuts
- *  RAG off mid-sentence. Angle brackets and control characters are stripped, so page text can't close the tag. Resolves
- *  to whether it was sent; follow it with waitSpoken to learn when the line has been spoken. */
-export async function say(text: string, { interrupt = false }: { interrupt?: boolean } = {}): Promise<boolean> {
+ *  RAG off mid-sentence; a `signal` aborted during that wait cancels the line. Angle brackets and control characters
+ *  are stripped, so page text can't close the tag. Resolves to whether it was sent; follow it with waitSpoken to learn
+ *  when the line has been spoken. */
+export async function say(text: string, { interrupt = false, signal }: { interrupt?: boolean; signal?: AbortSignal } = {}): Promise<boolean> {
   const line = sayContent(text);
   if (!line || !s) return false;
   if (!interrupt) await liveQuiet();
+  if (signal?.aborted) return false;
   return append("instructions", `<say>${line}</say>`, "say");
 }
 
