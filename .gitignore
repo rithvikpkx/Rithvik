@@ -19,3 +19,7 @@ evals/results/*.json
 
 # Excalidraw fonts, copied from node_modules by the postinstall script
 public/excalidraw/
+
+# Voice Lab local key file (never commit)
+scripts/.voice-lab-key
+.vercel

@@ -1,0 +1,566 @@
+<!doctype html>
+<!-- Voice Lab: a local, single-file harness for comparing ElevenLabs voices. Open it in a browser, paste an API key, go.
+     Calls api.elevenlabs.io straight from the page (it allows CORS); the key stays in this browser's localStorage. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Lab · ElevenLabs</title>
+<style>
+  :root { --bg:#0e0f12; --panel:#16181d; --line:#2a2d35; --text:#e8e9ec; --dim:#8b8f99; --acc:#7cc4ff; --good:#7ee2a8; --bad:#ff8a8a; --star:#ffd36b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13px/1.45 ui-sans-serif,system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); height:100vh; display:flex; flex-direction:column; }
+  header { display:flex; gap:8px; align-items:center; padding:10px 14px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header b { font-size:15px; margin-right:6px; }
+  main { flex:1; display:grid; grid-template-columns:290px 1fr 340px; min-height:0; }
+  main > * { overflow:auto; padding:12px 14px; min-height:0; }
+  #controls, #finder { background:var(--panel); }
+  #controls { border-right:1px solid var(--line); } #finder { border-left:1px solid var(--line); }
+  h3 { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin:16px 0 6px; }
+  h3:first-child { margin-top:0; }
+  input, select, textarea, button { font:inherit; color:inherit; background:#0f1115; border:1px solid var(--line); border-radius:6px; padding:5px 8px; }
+  textarea { width:100%; resize:vertical; }
+  select, .full { width:100%; }
+  button { cursor:pointer; background:#20232b; }
+  button:hover:not(:disabled) { border-color:#4a4f5c; }
+  button:disabled { opacity:.45; cursor:default; }
+  button.pri { background:#1d3a55; border-color:#2f5d86; }
+  button.bad { color:var(--bad); }
+  button.link { background:none; border:none; color:var(--acc); padding:2px 0; }
+  label { display:block; margin:6px 0; }
+  .dim, small { color:var(--dim); }
+  small { display:block; font-size:11px; }
+  .err { color:var(--bad); white-space:pre-wrap; margin:6px 0; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0; }
+  .grow { flex:1; }
+  #key { width:320px; }
+  #status.err { margin:0; }
+  .sl { display:grid; grid-template-columns:1fr 44px; gap:0 8px; align-items:center; }
+  .sl span { grid-column:1/3; }
+  .sl input { width:100%; padding:0; }
+  .sl output { text-align:right; font-variant-numeric:tabular-nums; }
+  .off { opacity:.4; }
+  .ck input { margin-right:6px; }
+  .vs { border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin:6px 0; }
+  #bench { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .card.star { border-color:var(--star); }
+  .card .head { display:flex; gap:6px; align-items:baseline; }
+  .badge { font-size:10px; color:var(--acc); border:1px solid var(--acc); border-radius:99px; padding:0 6px; }
+  .tags { color:var(--dim); font-size:11px; margin-bottom:6px; }
+  .btns { display:flex; gap:6px; flex-wrap:wrap; }
+  .note { width:100%; margin-top:6px; }
+  .take { border-top:1px solid var(--line); margin-top:8px; padding-top:8px; }
+  .take audio { width:100%; height:32px; }
+  .take .meta { font-size:11px; color:var(--dim); display:flex; gap:8px; align-items:flex-start; }
+  .take .meta span { flex:1; }
+  .fast { color:var(--good); }
+  .tabs { display:flex; gap:4px; margin-bottom:8px; }
+  .tabs button.on, .chips button.on { background:#1d3a55; border-color:#2f5d86; }
+  .chips { display:flex; gap:4px; flex-wrap:wrap; margin:4px 0; }
+  .chips button { padding:2px 8px; border-radius:99px; font-size:12px; }
+  .res { display:grid; grid-template-columns:auto 1fr auto; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid var(--line); }
+  .res small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .res > div { min-width:0; }
+  details summary { cursor:pointer; color:var(--dim); margin:6px 0; }
+  .cutrow { display:flex; gap:8px; align-items:center; padding:3px 0; }
+  .cutrow span { flex:1; }
+  /* narrow windows: stack the three panels and let the page scroll */
+  @media (max-width: 1100px) {
+    body { height:auto; }
+    main { display:flex; flex-direction:column; }
+    main > * { overflow:visible; }
+    #center { order:-1; }
+    #controls, #finder { border:0; border-top:1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <b>Voice Lab</b>
+  <input id="key" type="text" placeholder="Paste your ElevenLabs API key" autocomplete="off" spellcheck="false">
+  <button id="pasteKey" title="Paste the key from your clipboard">Paste</button>
+  <button id="connect" class="pri">Connect</button>
+  <button id="forget" title="Remove the key from this browser">Forget key</button>
+  <span id="quota" class="dim"></span>
+  <span class="grow"></span>
+  <span id="status" class="dim"></span>
+</header>
+
+<main>
+  <!-- Left: everything the TTS API takes. Voice settings here are the default for every bench voice. -->
+  <aside id="controls">
+    <h3>Model</h3>
+    <select id="model"><option>Connect to load models</option></select>
+    <small id="modelInfo"></small>
+    <label>Output format
+      <select id="format">
+        <option value="mp3_22050_32">mp3 22.05kHz 32kbps</option>
+        <option value="mp3_44100_32">mp3 44.1kHz 32kbps</option>
+        <option value="mp3_44100_64">mp3 44.1kHz 64kbps</option>
+        <option value="mp3_44100_96">mp3 44.1kHz 96kbps</option>
+        <option value="mp3_44100_128">mp3 44.1kHz 128kbps</option>
+        <option value="mp3_44100_192">mp3 44.1kHz 192kbps (Creator+)</option>
+      </select>
+    </label>
+    <label>Language <select id="lang"><option value="">auto</option></select></label>
+
+    <h3>Voice settings <span class="dim">· default for all</span></h3>
+    <div id="globalVs"></div>
+
+    <h3>Request</h3>
+    <label>Seed <input id="seed" type="number" min="0" max="4294967295" placeholder="random each time" class="full">
+      <small>Fix it to compare settings on the same take.</small></label>
+    <label>Text normalization
+      <select id="norm"><option value="auto">auto</option><option value="on">on</option><option value="off">off</option></select>
+      <small>How numbers, dates and units get spelled out.</small></label>
+    <label class="ck"><input id="langNorm" type="checkbox">Language text normalization <small>Better pronunciation for some languages (e.g. Japanese); adds latency.</small></label>
+    <label class="ck"><input id="logging" type="checkbox">enable_logging <small>Off = zero retention mode (enterprise only, errors otherwise).</small></label>
+    <label>optimize_streaming_latency (deprecated)
+      <select id="osl"><option value="">not sent</option><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+    <details>
+      <summary>Continuity: previous / next text</summary>
+      <small>Context the model hears but doesn't speak, so intonation flows between turns.</small>
+      <label>previous_text <textarea id="prev" rows="2"></textarea></label>
+      <label>next_text <textarea id="next" rows="2"></textarea></label>
+    </details>
+  </aside>
+
+  <!-- Centre: the script and the bench of voices under comparison. -->
+  <section id="center">
+    <div class="row">
+      <select id="preset" style="width:auto"><option value="">Script presets…</option></select>
+      <span class="grow"></span><span id="chars" class="dim"></span>
+    </div>
+    <textarea id="script" rows="5" placeholder="Text every voice will read"></textarea>
+    <div class="row">
+      <button id="genAll" class="pri">Generate all</button>
+      <label class="ck" style="margin:0"><input id="onlyStar" type="checkbox">★ only</label>
+      <span class="grow"></span>
+      <span id="benchCount" class="dim"></span>
+      <button id="export">Export ★ picks</button>
+    </div>
+    <div id="bench"></div>
+    <details id="cutBox"><summary id="cutSum"></summary><div id="cutList"></div></details>
+  </section>
+
+  <!-- Right: find voices (your own + premade, or the shared library) and put them on the bench. -->
+  <aside id="finder">
+    <div class="tabs"><button data-tab="mine" class="on">My + premade</button><button data-tab="lib">Voice library</button></div>
+    <div class="chips" id="accents"></div>
+    <div class="chips" id="genders"></div>
+    <input id="q" class="full" placeholder="Search name / description (Enter)">
+    <div class="row"><button id="shortlist">+ Add suggested shortlist</button></div>
+    <div id="results"></div>
+    <button id="more" class="full" hidden>Load more</button>
+  </aside>
+</main>
+
+<script>
+const API = "https://api.elevenlabs.io";
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const VS_DEF = { stability: 0.5, similarity_boost: 0.75, style: 0, use_speaker_boost: true, speed: 1 };
+const SLIDERS = [
+  ["stability", 0, 1, 0.05, "Stability", "Lower = more expressive and varied; higher = steadier. v3-style models only take 0 / 0.5 / 1."],
+  ["similarity_boost", 0, 1, 0.05, "Similarity", "How closely it sticks to the original voice."],
+  ["style", 0, 1, 0.05, "Style exaggeration", "Amplifies the voice's own style. Adds latency; keep low for live."],
+  ["speed", 0.7, 1.2, 0.01, "Speed", "0.7 to 1.2, 1 is natural."],
+];
+const ACCENTS = ["", "american", "british", "indian", "australian"];
+const GENDERS = ["", "female", "male"];
+const SHORTLIST = ["Jessica", "Laura", "Liam", "Will", "Lily", "Alice", "George", "Charlie"];
+const PRESETS = {
+  "Greeting (short turn)": "Hey! I'm RAG, Rithvik's assistant. I can tell you about his work, pull up his projects, or help you get in touch. What brings you here today?",
+  "Recruiter overview": "Sure. Rithvik studies computer science and math at Purdue, and right now he's researching TinyML at Purdue's Snowball Lab. Before that he built an AI-powered RAG learning platform for a non-profit serving more than 500 learners, and he spent two years teaching kids to code. He's looking for software engineering or AI and ML internships, and he's open to relocating.",
+  "Tech names (pronunciation)": "You give it reference photos of a person and some video. It runs a facial-recognition pipeline across the footage and returns every timestamp where that person shows up. It's a MERN app, and the face matching runs on AWS Rekognition. His closest ML project classifies left, right and neutral thoughts from a 16-channel OpenBCI headset using TensorFlow and Keras.",
+  "Curious / excited": "That's the idea. The sound hitting the microphone generates a little energy, so in principle a device could listen and power itself with the same part. It's early research, but that's what he's chasing.",
+  "Action one-liners": "Here's BoilerFrame. The code is on his GitHub if you want to dig into it. Done. You're on Corsa now, the one with the supercar. I've prepared a request for you to confirm. Just hit the button and it goes straight to Rithvik.",
+  "Off-topic deflection": "Ha, I wouldn't know. I'm only here to talk about Rithvik and his work. Want to hear about his mind-controlled robotic arm instead?",
+  "Audio tags (v3/v4 only)": "[excited] Yes. Really! [laughs] It's one of his favorite projects. [thoughtfully] But the arm was never really the point. [pause] He built it as a first step toward turning a person's intent into sign-language gestures. [warmly] Want to see it move?",
+};
+
+// Persisted state (never the key, so an export or a screenshot of storage can't leak it).
+const S = Object.assign(
+  { model: "", format: "mp3_44100_128", lang: "", seed: "", norm: "auto", langNorm: false, logging: true, osl: "", prev: "", next: "",
+    vs: { ...VS_DEF }, script: PRESETS["Greeting (short turn)"], bench: [], cut: [] },
+  JSON.parse(localStorage.getItem("voicelab.state") || "{}"),
+);
+S.bench.forEach((c) => (c.busy = false)); // a reload mid-generation must not leave a card stuck
+let KEY = localStorage.getItem("voicelab.key") || "";
+const save = () => localStorage.setItem("voicelab.state", JSON.stringify(S));
+const takes = {}; // voice_id -> [{url, meta}]; in memory only, object URLs die with the tab
+let MODELS = [], model = null, mine = null, lib = { page: 0, items: [], more: false }, tab = "mine";
+const F = { accent: "", gender: "", q: "" };
+const player = new Audio();
+
+/** Show a status line in the header; errors in red. */
+function say(msg, err = false) { const s = $("#status"); s.textContent = msg; s.className = err ? "err" : "dim"; }
+
+/** Call the ElevenLabs API with the key; throws the API's own error message on failure. */
+async function api(path, opts = {}) {
+  const headers = { ...(KEY ? { "xi-api-key": KEY } : {}), ...(opts.body ? { "content-type": "application/json" } : {}) };
+  const r = await fetch(API + path, { ...opts, headers });
+  if (!r.ok) {
+    let m = `HTTP ${r.status}`;
+    try { const j = await r.json(); m += ": " + (j.detail?.message || j.detail?.status || JSON.stringify(j.detail ?? j)); } catch {}
+    throw new Error(m);
+  }
+  return r;
+}
+
+/** Load models + quota with the pasted key, then redraw everything that depends on the model. */
+async function connect() {
+  KEY = $("#key").value.trim();
+  localStorage.setItem("voicelab.key", KEY);
+  if (!KEY) return say("Paste an API key first", true);
+  say("Connecting…");
+  try {
+    MODELS = (await (await api("/v1/models")).json()).filter((m) => m.can_do_text_to_speech);
+    model = MODELS.find((m) => m.model_id === S.model)
+      || MODELS.find((m) => /v4/.test(m.model_id) && /turbo/.test(m.model_id))
+      || MODELS.find((m) => m.model_id === "eleven_flash_v2_5") || MODELS[0];
+    S.model = model?.model_id || "";
+    save(); refreshQuota(); renderControls(); renderBench(); count();
+    mine = null; loadFinder();
+    say(`Connected · ${MODELS.length} TTS models`);
+  } catch (e) { say(e.message, true); }
+}
+
+/** Show characters used this billing period (restricted keys may not allow it; then stay quiet). */
+async function refreshQuota() {
+  try {
+    const s = await (await api("/v1/user/subscription")).json();
+    $("#quota").textContent = `${s.character_count.toLocaleString()} / ${s.character_limit.toLocaleString()} credits used · ${s.tier}`;
+  } catch { $("#quota").textContent = ""; }
+}
+
+/** A voice_settings editor bound to `vs`; controls the current model can't use are disabled. */
+function vsForm(vs) {
+  const d = document.createElement("div");
+  d.className = "vs";
+  for (const [k, min, max, step, label, hint] of SLIDERS) {
+    const off = k === "style" && model && !model.can_use_style;
+    const row = document.createElement("label");
+    row.className = "sl" + (off ? " off" : "");
+    row.innerHTML = `<span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${vs[k] ?? VS_DEF[k]}" ${off ? "disabled" : ""}><output>${vs[k] ?? VS_DEF[k]}</output><small style="grid-column:1/3">${hint}</small>`;
+    const inp = row.querySelector("input"), out = row.querySelector("output");
+    inp.oninput = () => { vs[k] = +inp.value; out.textContent = inp.value; save(); };
+    d.append(row);
+  }
+  const off = model && !model.can_use_speaker_boost;
+  const b = document.createElement("label");
+  b.className = "ck" + (off ? " off" : "");
+  b.innerHTML = `<input type="checkbox" ${vs.use_speaker_boost ? "checked" : ""} ${off ? "disabled" : ""}>Speaker boost <small>Closer to the original speaker; slightly slower.</small>`;
+  b.querySelector("input").onchange = (e) => { vs.use_speaker_boost = e.target.checked; save(); };
+  const reset = document.createElement("button");
+  reset.textContent = "Reset to defaults";
+  reset.onclick = () => { Object.assign(vs, VS_DEF); save(); d.replaceWith(vsForm(vs)); };
+  d.append(b, reset);
+  return d;
+}
+
+/** Fill the left panel from S and the selected model. */
+function renderControls() {
+  $("#model").innerHTML = MODELS.map((m) => `<option value="${esc(m.model_id)}" ${m === model ? "selected" : ""}>${esc(m.name)} · ${esc(m.model_id)}</option>`).join("");
+  $("#modelInfo").textContent = model
+    ? `${model.description || ""} Max ${model.maximum_text_length_per_request?.toLocaleString() ?? "?"} chars/request. Style: ${model.can_use_style ? "yes" : "no"} · Speaker boost: ${model.can_use_speaker_boost ? "yes" : "no"}.`
+    : "";
+  const langs = model?.languages || [];
+  if (!langs.some((l) => l.language_id === S.lang)) S.lang = "";
+  $("#lang").innerHTML = `<option value="">auto</option>` + langs.map((l) => `<option value="${esc(l.language_id)}" ${l.language_id === S.lang ? "selected" : ""}>${esc(l.name)} (${esc(l.language_id)})</option>`).join("");
+  $("#globalVs").replaceChildren(vsForm(S.vs));
+  for (const id of ["format", "seed", "norm", "osl", "prev", "next"]) $("#" + id).value = S[id];
+  $("#langNorm").checked = S.langNorm;
+  $("#logging").checked = S.logging;
+}
+
+/** The request body for one voice: its own settings if tuned, else the defaults, minus what the model rejects. */
+function body(card) {
+  const vs = { ...(card.own || S.vs) };
+  if (model && !model.can_use_style) delete vs.style;
+  if (model && !model.can_use_speaker_boost) delete vs.use_speaker_boost;
+  const b = { text: S.script, model_id: S.model, voice_settings: vs, apply_text_normalization: S.norm };
+  if (S.lang) b.language_code = S.lang;
+  if (S.seed !== "") b.seed = +S.seed;
+  if (S.prev) b.previous_text = S.prev;
+  if (S.next) b.next_text = S.next;
+  if (S.langNorm) b.apply_language_text_normalization = true;
+  return b;
+}
+
+/** Generate one take over the streaming endpoint, timing time-to-first-audio (what a live agent feels). */
+async function gen(card) {
+  if (!KEY) return say("Paste your API key and Connect first", true);
+  if (!S.script.trim()) return say("The script is empty", true);
+  card.busy = true; card.err = ""; renderBench();
+  const b = body(card);
+  const q = new URLSearchParams({ output_format: S.format, enable_logging: S.logging });
+  if (S.osl !== "") q.set("optimize_streaming_latency", S.osl);
+  const t0 = performance.now();
+  let first;
+  try {
+    const r = await api(`/v1/text-to-speech/${encodeURIComponent(card.voice_id)}/stream?${q}`, { method: "POST", body: JSON.stringify(b) });
+    const rd = r.body.getReader(), parts = [];
+    for (;;) {
+      const { done, value } = await rd.read();
+      if (done) break;
+      first ??= performance.now() - t0;
+      parts.push(value);
+    }
+    const url = URL.createObjectURL(new Blob(parts, { type: "audio/mpeg" }));
+    (takes[card.voice_id] ??= []).unshift({ url, meta: { ...b, first: Math.round(first), total: Math.round(performance.now() - t0), format: S.format } });
+    refreshQuota();
+  } catch (e) { card.err = e.message; }
+  card.busy = false; save(); renderBench();
+}
+
+/** Generate every bench voice one after another (sequential stays inside plan concurrency limits). */
+async function genAll() {
+  const list = S.bench.filter((c) => !$("#onlyStar").checked || c.star);
+  for (const c of list) await gen(c);
+}
+
+/** One line of a voice's labels. */
+const tagLine = (v) => [v.accent, v.gender, v.age, v.descriptive, v.use_case?.replace(/_/g, " ")].filter(Boolean).join(" · ");
+
+/** One-line summary of the settings a take was made with. */
+function takeLine(m) {
+  const v = m.voice_settings, f = (x) => (x === undefined ? "–" : x);
+  return `${m.model_id} · stab ${f(v.stability)} · sim ${f(v.similarity_boost)} · style ${f(v.style)} · speed ${f(v.speed)} · boost ${v.use_speaker_boost === undefined ? "–" : v.use_speaker_boost ? "on" : "off"}`
+    + (m.seed !== undefined ? ` · seed ${m.seed}` : "") + (m.language_code ? ` · ${m.language_code}` : "") + ` · ${m.text.length} chars`;
+}
+
+/** Redraw the bench cards, their tuning panels and takes, plus the cut tray. */
+function renderBench() {
+  const g = $("#bench");
+  g.replaceChildren();
+  $("#benchCount").textContent = `${S.bench.length} on bench · ${S.bench.filter((c) => c.star).length} ★`;
+  if (!S.bench.length) g.innerHTML = `<p class="dim">Add voices from the right panel (or “Add suggested shortlist”), then Generate.</p>`;
+  for (const c of S.bench) {
+    const el = document.createElement("div");
+    el.className = "card" + (c.star ? " star" : "");
+    el.innerHTML = `
+      <div class="head"><b>${esc(c.name)}</b>${c.shared ? `<span class="badge">library</span>` : ""}</div>
+      <div class="tags">${esc(tagLine(c))}</div>
+      <div class="btns">
+        <button data-a="prev" ${c.preview_url ? "" : "disabled"}>▶ Preview</button>
+        <button data-a="gen" class="pri" ${c.busy ? "disabled" : ""}>${c.busy ? "Generating…" : "Generate"}</button>
+        <button data-a="star" title="Keep">${c.star ? "★" : "☆"}</button>
+        <button data-a="tune">${c.tune ? "▾" : "▸"} Tune${c.own ? " •" : ""}</button>
+        <button data-a="cut" class="bad">✕ Cut</button>
+      </div>
+      ${c.shared ? `<button data-a="addlib" class="link">Add to My Voices (if Generate says the voice isn't found)</button>` : ""}
+      <input class="note" placeholder="Notes…" value="${esc(c.note || "")}">
+      ${c.err ? `<p class="err">${esc(c.err)}</p>` : ""}
+      <div class="tunebox"></div><div class="takes"></div>`;
+    el.querySelector(".note").oninput = (e) => { c.note = e.target.value; save(); };
+    el.onclick = (e) => {
+      const a = e.target.closest("button")?.dataset.a;
+      if (a === "prev") preview(c.preview_url);
+      if (a === "gen") gen(c);
+      if (a === "star") { c.star = !c.star; save(); renderBench(); }
+      if (a === "tune") { c.tune = !c.tune; save(); renderBench(); }
+      if (a === "cut") { S.bench.splice(S.bench.indexOf(c), 1); S.cut.unshift(c); save(); renderBench(); renderResultsAgain(); }
+      if (a === "addlib") addToMine(c);
+    };
+    if (c.tune) {
+      const box = el.querySelector(".tunebox");
+      const own = document.createElement("label");
+      own.className = "ck";
+      own.innerHTML = `<input type="checkbox" ${c.own ? "checked" : ""}>Own settings for this voice <small>Unchecked = uses the defaults on the left.</small>`;
+      own.querySelector("input").onchange = (e) => { c.own = e.target.checked ? { ...S.vs } : null; save(); renderBench(); };
+      box.append(own);
+      if (c.own) {
+        const load = document.createElement("button");
+        load.textContent = "Load this voice's saved settings";
+        load.onclick = async () => {
+          try { Object.assign(c.own, await (await api(`/v1/voices/${encodeURIComponent(c.voice_id)}/settings`)).json()); save(); renderBench(); }
+          catch (e) { say(e.message, true); }
+        };
+        box.append(vsForm(c.own), load);
+      }
+    }
+    const tk = el.querySelector(".takes");
+    (takes[c.voice_id] || []).forEach((t, i, all) => {
+      const d = document.createElement("div");
+      d.className = "take";
+      const fast = t.meta.first < 400 ? "fast" : "";
+      d.innerHTML = `<audio controls src="${t.url}"></audio>
+        <div class="meta"><span title="${esc(t.meta.text)}">#${all.length - i} · <b class="${fast}">first audio ${t.meta.first}ms</b> · total ${t.meta.total}ms<br>${esc(takeLine(t.meta))}</span>
+        <a download="${esc(c.name.split(" - ")[0])}-${all.length - i}.mp3" href="${t.url}">⬇</a><button class="link" title="Delete take">✕</button></div>`;
+      d.querySelector(".meta button").onclick = () => { URL.revokeObjectURL(t.url); all.splice(i, 1); renderBench(); };
+      tk.append(d);
+    });
+    g.append(el);
+  }
+  $("#cutSum").textContent = `Cut (${S.cut.length})`;
+  $("#cutBox").hidden = !S.cut.length;
+  $("#cutList").replaceChildren(...S.cut.map((c) => {
+    const r = document.createElement("div");
+    r.className = "cutrow";
+    r.innerHTML = `<span>${esc(c.name)} <small style="display:inline">${esc(tagLine(c))}</small></span><button data-a="restore">Restore</button><button data-a="forget" class="bad">Forget</button>`;
+    r.onclick = (e) => {
+      const a = e.target.closest("button")?.dataset.a;
+      if (!a) return;
+      S.cut.splice(S.cut.indexOf(c), 1);
+      if (a === "restore") S.bench.push(c);
+      save(); renderBench(); renderResultsAgain();
+    };
+    return r;
+  }));
+}
+
+/** Play a free preview clip (costs no credits); clicking the same one again pauses. */
+function preview(url) {
+  if (!url) return;
+  if (player.src === url && !player.paused) return player.pause();
+  player.src = url;
+  player.play().catch((e) => say("Preview failed: " + e.message, true));
+}
+
+/** Copy a library voice into My Voices so TTS accepts it, then re-point the card (and its takes) at the new id. */
+async function addToMine(c) {
+  try {
+    const r = await (await api(`/v1/voices/add/${encodeURIComponent(c.shared)}/${encodeURIComponent(c.voice_id)}`, { method: "POST", body: JSON.stringify({ new_name: c.name }) })).json();
+    if (takes[c.voice_id]) { takes[r.voice_id] = takes[c.voice_id]; delete takes[c.voice_id]; }
+    c.voice_id = r.voice_id; c.shared = null; c.err = ""; mine = null;
+    save(); renderBench(); say(`Added ${c.name} to My Voices`);
+  } catch (e) { say(e.message, true); }
+}
+
+/** Put a voice on the bench (unless it's already there or was cut). */
+function addToBench(v) {
+  if (S.bench.some((c) => c.voice_id === v.voice_id)) return;
+  S.cut = S.cut.filter((c) => c.voice_id !== v.voice_id);
+  S.bench.push({ ...v, own: null, star: false, note: "" });
+  save(); renderBench(); renderResultsAgain();
+}
+
+const matches = (v) => (!F.accent || v.accent === F.accent) && (!F.gender || v.gender === F.gender)
+  && (!F.q || `${v.name} ${v.description || ""} ${v.descriptive || ""} ${v.use_case || ""}`.toLowerCase().includes(F.q.toLowerCase()));
+
+/** Load the finder list: own + premade voices (filtered here), or the shared library (filtered by the API). */
+async function loadFinder() {
+  const box = $("#results");
+  $("#more").hidden = true;
+  if (tab === "mine") {
+    if (!mine) {
+      box.innerHTML = `<p class="dim">Loading…</p>`;
+      try {
+        mine = (await (await api("/v1/voices")).json()).voices.map((v) => ({
+          voice_id: v.voice_id, name: v.name, preview_url: v.preview_url, description: v.description, category: v.category, shared: null, ...(v.labels || {}),
+        }));
+      } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+    }
+    return renderResults(mine.filter(matches));
+  }
+  if (!KEY) { box.innerHTML = `<p class="err">The library's filters need an API key. Connect first.</p>`; return; }
+  const q = new URLSearchParams({ page_size: 30, page: lib.page });
+  if (F.accent) q.set("accent", F.accent);
+  if (F.gender) q.set("gender", F.gender);
+  if (F.q) q.set("search", F.q);
+  if (!lib.items.length) box.innerHTML = `<p class="dim">Loading…</p>`;
+  try {
+    const d = await (await api("/v1/shared-voices?" + q)).json();
+    lib.items.push(...d.voices.map((v) => ({
+      voice_id: v.voice_id, name: v.name, preview_url: v.preview_url, accent: v.accent, gender: v.gender, age: v.age,
+      descriptive: v.descriptive, use_case: v.use_case, description: v.description, shared: v.public_owner_id, clones: v.cloned_by_count,
+    })));
+    lib.more = d.has_more; lib.page++;
+  } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  renderResults(lib.items);
+  $("#more").hidden = !lib.more;
+}
+
+let lastResults = [];
+/** Draw finder rows with preview + add buttons. */
+function renderResults(list) {
+  lastResults = list;
+  const box = $("#results");
+  if (!list.length) { box.innerHTML = `<p class="dim">No voices match.</p>`; return; }
+  box.replaceChildren(...list.map((v) => {
+    const on = S.bench.some((c) => c.voice_id === v.voice_id), cut = S.cut.some((c) => c.voice_id === v.voice_id);
+    const r = document.createElement("div");
+    r.className = "res";
+    r.innerHTML = `<button data-a="prev" ${v.preview_url ? "" : "disabled"}>▶</button>
+      <div><b>${esc(v.name)}</b><small title="${esc(v.description)}">${esc(tagLine(v))}${v.clones ? ` · ${v.clones.toLocaleString()} uses` : ""}</small></div>
+      <button data-a="add" ${on ? "disabled" : ""}>${on ? "On bench" : cut ? "Re-add" : "+ Bench"}</button>`;
+    r.onclick = (e) => {
+      const a = e.target.closest("button")?.dataset.a;
+      if (a === "prev") preview(v.preview_url);
+      if (a === "add") addToBench(v);
+    };
+    return r;
+  }));
+}
+const renderResultsAgain = () => renderResults(lastResults);
+
+/** Filter chips for accent and gender; changing one reloads the list. */
+function chips(el, values, key) {
+  el.replaceChildren(...values.map((v) => {
+    const b = document.createElement("button");
+    b.textContent = v || `any ${key}`;
+    b.className = F[key] === v ? "on" : "";
+    b.onclick = () => { F[key] = v; chips(el, values, key); lib = { page: 0, items: [], more: false }; loadFinder(); };
+    return b;
+  }));
+}
+
+// --- wiring ---
+$("#key").value = KEY;
+$("#connect").onclick = connect;
+$("#pasteKey").onclick = async () => {
+  try { $("#key").value = (await navigator.clipboard.readText()).trim(); connect(); }
+  catch (e) { say("Clipboard blocked: " + e.message + ". Try ⌘V in the field.", true); }
+};
+$("#key").onkeydown = (e) => e.key === "Enter" && connect();
+$("#forget").onclick = () => { localStorage.removeItem("voicelab.key"); KEY = ""; $("#key").value = ""; $("#quota").textContent = ""; say("Key removed from this browser"); };
+$("#model").onchange = (e) => { model = MODELS.find((m) => m.model_id === e.target.value); S.model = model.model_id; save(); renderControls(); renderBench(); };
+for (const id of ["format", "lang", "seed", "norm", "osl", "prev", "next"]) $("#" + id).oninput = (e) => { S[id] = e.target.value; save(); };
+$("#langNorm").onchange = (e) => { S.langNorm = e.target.checked; save(); };
+$("#logging").onchange = (e) => { S.logging = e.target.checked; save(); };
+$("#script").value = S.script;
+const count = () => ($("#chars").textContent = `${S.script.length} chars${model?.maximum_text_length_per_request ? ` / ${model.maximum_text_length_per_request.toLocaleString()} max` : ""}`);
+$("#script").oninput = (e) => { S.script = e.target.value; save(); count(); };
+$("#preset").innerHTML += Object.keys(PRESETS).map((k) => `<option>${esc(k)}</option>`).join("");
+$("#preset").onchange = (e) => { if (!e.target.value) return; S.script = $("#script").value = PRESETS[e.target.value]; e.target.value = ""; save(); count(); };
+$("#genAll").onclick = genAll;
+$("#export").onclick = () => {
+  const kept = S.bench.filter((c) => c.star);
+  if (!kept.length) return say("Star (☆) the voices you want to keep first", true);
+  const json = JSON.stringify(kept.map((c) => ({
+    name: c.name, voice_id: c.voice_id, accent: c.accent, gender: c.gender, model_id: S.model, voice_settings: c.own || S.vs, note: c.note || undefined,
+  })), null, 2);
+  navigator.clipboard?.writeText(json).catch(() => {});
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([json], { type: "application/json" })), download: "voice-picks.json" });
+  a.click();
+  say(`Exported ${kept.length} picks (copied + downloaded)`);
+};
+document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => {
+  tab = b.dataset.tab;
+  document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
+  lib = { page: 0, items: [], more: false };
+  loadFinder();
+}));
+$("#q").onkeydown = (e) => { if (e.key === "Enter") { F.q = e.target.value.trim(); lib = { page: 0, items: [], more: false }; loadFinder(); } };
+$("#q").oninput = (e) => { if (tab === "mine") { F.q = e.target.value.trim(); loadFinder(); } };
+$("#more").onclick = loadFinder;
+$("#shortlist").onclick = async () => {
+  if (!mine) { tab = "mine"; await loadFinder(); }
+  for (const n of SHORTLIST) { const v = mine?.find((x) => x.name.split(" - ")[0] === n); if (v) addToBench(v); }
+  say("Added the premade shortlist. For Indian and Australian female voices, use the Voice library tab with the accent chips.");
+};
+chips($("#accents"), ACCENTS, "accent");
+chips($("#genders"), GENDERS, "gender");
+renderControls(); renderBench(); loadFinder(); count();
+// Fallback when pasting fails: a gitignored scripts/.voice-lab-key next to this file (works when served over http).
+(async () => {
+  if (!KEY && location.protocol.startsWith("http")) {
+    try { const r = await fetch(".voice-lab-key", { cache: "no-store" }); if (r.ok) $("#key").value = (await r.text()).trim(); } catch {}
+  }
+  if ($("#key").value) connect();
+})();
+</script>
+</body>
+</html>
