@@ -76,3 +76,17 @@ export const paceOf = (rate: number): string => (rate < 0.95 ? "a relaxed, unhur
 export const pickStyle = (s: unknown): StyleId => (typeof s === "string" && Object.hasOwn(STYLES, s) ? (s as StyleId) : "natural");
 /** A playback rate inside the supported band (non-numbers become 1). */
 export const clampRate = (r: unknown): number => (typeof r === "number" && Number.isFinite(r) ? Math.min(RATE_MAX, Math.max(RATE_MIN, r)) : 1);
+
+/** A short, stable hash (FNV-1a, 32-bit, base 36) of a string: names a piece of content in a URL or cache key. */
+export function shortHash(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(36);
+}
+
+const INVITE_TEXT = "Hey, I'm RAG, Rithvik's agent. Skip the typing: tap Talk and just ask me out loud. I'll show you around.";
+const INVITE_VOICE = "marin", INVITE_STYLE: StyleId = "upbeat";
+/** The voice-mode invite: the line the dock's "Hear RAG" button plays (and shows as its caption), the voice and style it
+ *  is spoken in, and `v`, a hash of all three. /api/voice/invite caches the clip under `v` and the client asks for it as
+ *  `?v=`, so editing the line gives every cache layer (data cache, CDN, browser) a fresh entry with no manual bump. */
+export const INVITE = { text: INVITE_TEXT, voice: INVITE_VOICE, style: INVITE_STYLE, v: shortHash(`${INVITE_VOICE}|${INVITE_STYLE}|${INVITE_TEXT}`) } as const;
