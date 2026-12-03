@@ -170,7 +170,7 @@ Env (`.env.local`, see `.env.local.example`): `OPENAI_API_KEY`, `SUPABASE_SERVIC
 
 ### Voice upgrade package (Dec 2026)
 
-Nine features on top of voice mode (GPT-Live). Plan: the "Implementation plan" tab of the wow-factor proposals doc.
+Nine features on top of voice mode (GPT-Live, or ElevenLabs: see Voice providers below). Plan: the "Implementation plan" tab of the wow-factor proposals doc.
 - **Foundations** (`components/site/agent/live.ts`): `think` / `comment` / `say` append events with per-session budgets (thinking 60, commentary 6, instructions 40), `waitSpoken` speech-done detection (`lib/voice-say.ts`), `onLive` event bus, `liveId()`. The page feed (`pageFeed.ts`) sends allow-listed ids only. Tool budgets per conversation are keyed by a server-minted live id (`lib/agent/voice-budget.ts`, buckets `live-lid`, `vt-*`, `vt-burst` on `rate_limit_hits`; a bucket must always use the same window). `forget_me` is never budgeted.
 - **Narration**: one sequencer (`lib/agent/sequencer.ts`) and driver (`narrate.ts`) shared by tours, code walks and whiteboard sketches.
 - **Sound effects**: Web Audio earcons for RAG's own actions only (`lib/sfx.ts`, `components/site/agent/sfx.ts`), mute in `localStorage[rithvik-sfx]`, `/sound`.
@@ -182,10 +182,30 @@ Nine features on top of voice mode (GPT-Live). Plan: the "Implementation plan" t
 - **Repos** (`lib/agent/repos.ts`, `github.ts`): `read_code`, `show_code` and `draw_diagram` (`repo-<name>`) reach every PUBLIC repo of his GitHub user (list cached 1h; falls back to the repos projects link), each marked featured (linked from a project) or GitHub-only, never presented as a site project; visibility is re-checked on each repo's own metadata (fresh with a token) before any file, so private repos stay unreachable even with `GITHUB_TOKEN`.
 - Set `GITHUB_TOKEN` in Vercel for code walk and the whiteboard (unauthenticated GitHub allows 60 requests/hour shared by everyone).
 
+### Voice providers: ElevenLabs or OpenAI (`VOICE_PROVIDER`)
+
+`VOICE_PROVIDER=elevenlabs` (with `ELEVENLABS_API_KEY`) puts read-aloud, the invite clip and voice mode on ElevenLabs (**Eleven v4 Turbo**). Anything else keeps OpenAI (`gpt-4o-mini-tts` + GPT-Live), which stays the fallback. Today it is set for Preview (dev) only.
+- **Voices** (`lib/voice.ts` `VOICES`): the owner's picks from `scripts/voice-lab.html`, all ElevenLabs premade voices. Each entry has its `el` voice_id, an `openai` fallback voice (one that both GPT-Live and the speech model accept), and an optional `tune`. Settings are `VOICE_BASE` (0.5 / 0.75 / 0 / speaker boost), then `STYLE_TUNE[style]`, then the voice's own `tune`. The lab export's 1 / 0 values were untouched global sliders, not tuning. One pick still drives both modes. Old OpenAI ids fall back to the default (`VOICES[0]`).
+- **Read-aloud** (`lib/tts.ts` `synthesize`, `/api/speak`): ElevenLabs streaming TTS with the voice's settings and native `speed`. `splitRate` gives ElevenLabs as much of the visitor's rate (slider × `BASE_RATE`) as its 0.7-1.2 band allows. `X-Speech-Speed` tells the player the speed used, and `playbackRate` makes up the rest. Usage is recorded in characters (provider `elevenlabs`).
+- **Voice mode** = an ElevenLabs Agent whose **custom LLM is `/api/voice/llm`**. ElevenLabs only does speech-to-text, turn-taking and the voice; this codebase still writes every answer.
+  - `/api/voice/live` keeps its rate limits and the 10-minute cap. It mints a conversation token (`ELEVENLABS_AGENT_ID`) plus a **signed visitor context** (`lib/voice-eleven.ts`, HMAC with `VOICE_LLM_SECRET`, 15-minute expiry). The page passes that context back as `customLlmExtraBody`. Until the agent env vars exist, it stays on GPT-Live.
+  - `/api/voice/llm` checks the bearer secret and the context. Every turn it rebuilds the prompt with `lib/agent/voice-session.ts` (the same assembly GPT-Live uses: `liveInstructions` and `liveBackendInstructions` merged by `voiceAgentInstructions`, plus profile, resume and `toolDefs`), and it drops anything ElevenLabs sent as a system prompt. It streams chat-completion chunks.
+  - **Tools**: the agent has a single client tool, `site_action {name, args}`. The route wraps the model's real tool calls in it and unwraps them on the next turn, and the page runs them through `/api/voice/tool` as before. So a new tool needs no agent change.
+  - `components/site/agent/live.ts` keeps its exports. On ElevenLabs it runs an `@elevenlabs/client` conversation (lazy, WebRTC via LiveKit):
+    - transcripts come from its messages;
+    - the orb follows its speaking/listening mode and VAD score (its raw meters read room noise as speech);
+    - `think`/`comment` become contextual updates;
+    - `say` becomes a user message starting with `SAY_MARK`, which the LLM route speaks verbatim with no model call;
+    - there is no standby;
+    - a style or speed change reconnects, as a voice change does (ElevenLabs fixes both per conversation).
+  - **Usage**: the post-call webhook `/api/webhooks/elevenlabs` (HMAC, `ELEVENLABS_WEBHOOK_SECRET`) writes one `api_usage` row per conversation, with `audio_ms`, `credits` and `ref` = the conversation id, deduped (`supabase/api_usage_voice_migration.sql`, applied). The LLM's tokens are recorded by `streamChat` (feature `voice`). Webhook rows can't tell the owner apart: owner is always false.
+  - **Setup**: `node --env-file=<env> scripts/eleven-agent.mjs <base url> [--agent <id>] [--webhook]` creates or updates the agent (custom LLM + secret, `site_action`, TTS overrides, auth on, voice recording off, 600 s cap) and the webhook. Put the printed ids in Vercel. A protected preview also needs `VERCEL_BYPASS` (a Vercel automation-bypass secret), sent as a header.
+  - CSP `connect-src` allows `https://*.elevenlabs.io wss://*.elevenlabs.io`.
+
 ### Costs & APIs (`/admin` section 06)
 
 - **Exact usage per call** → `api_usage` (`supabase/api_usage_migration.sql`, service role only, 400-day prune in the `agent-prune` cron). `recordUsage()` (`lib/usage/record.ts`, fire-and-forget via `after()`) copies the provider's own `usage` numbers: `lib/openai.ts` reports every `complete`/`streamChat` call itself (tag it with `feature`), plus embeddings, captions, dictation, read-aloud (characters), voice sessions and Resend emails. Owner and local-dev calls are flagged `owner`, not skipped: they cost money too.
-- **Exact $** comes from the **OpenAI Costs API** (`OPENAI_ADMIN_KEY`, read live and cached 15 min in `lib/usage/billing.ts`). The per-feature $ is exact tokens × `PRICES` in `lib/agent/pricing.ts` (cached input at the cached rate); voice (gpt-live) and read-aloud bill per audio, so their $ is only in the billed line items.
+- **Exact $** comes from the **OpenAI Costs API** (`OPENAI_ADMIN_KEY`, read live and cached 15 min in `lib/usage/billing.ts`). The per-feature $ is exact tokens × `PRICES` in `lib/agent/pricing.ts` (cached input at the cached rate); voice (gpt-live) and read-aloud bill per audio, so their $ is only in the billed line items; ElevenLabs is billed in credits (exact from the subscription, and per voice conversation from the webhook).
 - **Run-out dates** (`lib/usage/runway.ts`, tested): OpenAI has **no balance API**, so the owner enters the balance in the dashboard (`costs.openai_balance`, written directly, never embedded) and exact spend since is subtracted; ElevenLabs credits are exact from `/v1/user/subscription`. Burn = average of the last 7 full UTC days; "top up by" = run-out − 3 days.
 - New OpenAI call site → pass `feature` (or call `recordUsage`). New model → add it to `PRICES`.
 
