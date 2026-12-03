@@ -79,7 +79,7 @@ let tuneGen = 0; // a newer change (or a stop) makes a pending one bail
 let wakes: WakeSample[] = []; // last few wake latencies, across sessions
 let appendSeq = 0; // event ids for appends
 /** One think() topic: the text waiting to go out, the last text sent and when, and the pending timer. */
-type Topic = { text?: string; sent?: string; at: number; timer?: ReturnType<typeof setTimeout> };
+type Topic = { text?: string; sent?: string; at: number; timer?: ReturnType<typeof setTimeout>; evenResting?: boolean };
 let topics = new Map<string, Topic>(); // per session: a new (or swapped-in) session has heard none of them
 
 /** What the session did, for features that follow it (tours, co-pilot, the page feed). `in` / `out` are transcript
@@ -426,10 +426,12 @@ function append(kind: AppendKind, content: string, tag: string = kind): boolean 
 /** Background facts for the session (what is on screen, a tour's state) as session.thinking.append. Coalesced per
  *  `topic`: the newest text replaces a pending one and goes out after THINK_QUIET_MS of quiet, at most once per topic
  *  every THINK_EVERY_MS, never twice in a row with the same text. While the session rests it is held until it resumes
- *  or the visitor speaks, so a page update can't wake it at the active rate. A no-op without a session. */
-export function think(topic: string, text: string) {
+ *  or the visitor speaks, so a page update can't wake it at the active rate; `evenResting` sends it anyway, for a
+ *  deliberate act (a highlight) whose context must be there before the visitor's reply. A no-op without a session. */
+export function think(topic: string, text: string, o: { evenResting?: boolean } = {}) {
   if (!s) return;
   const tp = topics.get(topic) ?? { at: -Infinity };
+  tp.evenResting = o.evenResting;
   topics.set(topic, tp);
   clearTimeout(tp.timer);
   tp.timer = undefined;
@@ -442,7 +444,7 @@ function sendTopic(topic: string) {
   const tp = topics.get(topic);
   if (!tp || tp.text === undefined || !s) return;
   tp.timer = undefined;
-  if (s.sb.rest === "resting") return; // held: the text stays pending for flushHeld
+  if (s.sb.rest === "resting" && !tp.evenResting) return; // held: the text stays pending for flushHeld
   if (append("thinking", tp.text, `think_${topic}`)) { tp.sent = tp.text; tp.at = performance.now(); }
   tp.text = undefined; // sent, or dropped by the budget
 }

@@ -8,7 +8,7 @@ import { play, setSfx, useSfx } from "./sfx";
 import { useVoice } from "./useVoice";
 import { startPageFeed } from "./pageFeed";
 import { tourRunning } from "./tour";
-import { setCopilot, startCopilot, useCopilot } from "./copilot";
+import { setCopilot, startCopilot, useCopilot, useCopilotHint } from "./copilot";
 import { useSite } from "../SiteProvider";
 import { pulseEnd, pulseTick, pulseTool } from "./pulse";
 import Standby from "./Standby";
@@ -65,6 +65,7 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
   const sp = useSpeaker();
   const sfx = useSfx();
   const copilot = useCopilot();
+  const hint = useCopilotHint(); // a co-pilot offer shown while the session rests
   const { content } = useSite();
   const lv = useLive();
   const on = lv.phase !== "off" && lv.phase !== "error";
@@ -189,7 +190,9 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
           <span className="vo-eq" aria-hidden="true">{[0, 1, 2, 3, 4].map((k) => <i key={k} style={{ ["--k" as string]: k }} />)}</span>
           {lv.muted
             ? <button type="button" className="vo-unmute" onClick={unmuteLive}>Tap to hear RAG</button>
-            : <span className="vo-phase" ref={label}>{PHASE_TEXT[lv.phase]}</span>}
+            : <><span className="vo-phase" ref={label} hidden={!!hint}>{PHASE_TEXT[lv.phase]}</span>
+              {/* the co-pilot's offer while the session rests: its own node, since the frame loop writes the label's text */}
+              {hint && <span className="vo-phase vo-hint">{hint}</span>}</>}
           <Standby />
         </span>
       ) : (
