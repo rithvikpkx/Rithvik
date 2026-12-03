@@ -42,6 +42,19 @@ test("controls: unknown targets, actions, effects and presets are refused with a
   assert.equal(validateOperate("darkroom", A), null);
 });
 
+test("controls: prototype names are never targets, actions or values", () => {
+  for (const k of ["constructor", "__proto__", "toString", "hasOwnProperty", "valueOf"]) {
+    assert.equal(validateOperate(op(k, "clear"), A), null, `target ${k}`);
+    assert.match(operateError(op(k, "clear"), A), /operate has no target/);
+    assert.equal(validateOperate(op("darkroom", k), A), null, `action ${k}`);
+    assert.equal(validateOperate(op("site", "performance", { on: k }), A), null, `bool ${k}`);
+    assert.equal(validateOperate(op("records", "set", { knob: k, value: 0.5 }), A), null, `knob ${k}`);
+  }
+  const v = validateOperate(op("darkroom", "add", { id: "vhs", params: JSON.parse('{"__proto__": {"bleed": 99}, "bleed": 2}') }), A)!;
+  assert.deepEqual(JSON.parse(v.params), { bleed: 2, track: 0.6, snow: 0.5 });
+  for (const val of Object.values(validateOperate(op("site", "performance", { on: "yes" }), A)!)) assert.equal(typeof val, "string");
+});
+
 test("controls: presets resolve by name, title or word; their steps exist", () => {
   assert.equal(validateOperate(op("darkroom", "preset", { name: "VHS 90s" }), A)!.name, "vhs-90s");
   assert.equal(validateOperate(op("darkroom", "preset", { name: "Oil paint" }), A)!.name, "oil-paint");

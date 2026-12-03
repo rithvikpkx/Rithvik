@@ -79,6 +79,9 @@ export const needsClick = (a: Record<string, string>) => OPERATE_BUTTON.has(`${a
 type Ok<T> = { ok: true; value: T } | { ok: false; error: string };
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const word = (v: unknown) => (typeof v === "string" ? v.trim().toLowerCase() : "");
+/** `o[k]` only when it is o's own entry: a model-chosen "constructor" or "__proto__" must never reach Object.prototype. */
+const own = <T>(o: Record<string, T>, k: string): T | undefined => (Object.hasOwn(o, k) ? o[k] : undefined);
+const BOOLS: Record<string, string> = { true: "true", on: "true", yes: "true", "1": "true", false: "false", off: "false", no: "false", "0": "false" };
 /** A finite number from a number or a numeric string; NaN otherwise. */
 const num = (v: unknown) => (typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN);
 /** Short text for a number: integers as is, fractions to two places without the leading zero ("0.55" → ".55"). */
@@ -153,7 +156,7 @@ function argOf(key: string, spec: ArgSpec, v: unknown, songs: number, fxId?: str
     }
     case "bool": {
       const w = typeof v === "boolean" ? String(v) : typeof v === "number" ? String(v !== 0) : word(v);
-      const b = ({ true: "true", on: "true", yes: "true", "1": "true", false: "false", off: "false", no: "false", "0": "false" } as Record<string, string>)[w];
+      const b = own(BOOLS, w);
       return b ? { ok: true, value: b } : { ok: false, error: `${key} must be true or false.` };
     }
     case "fx": return effectId(v);
@@ -181,9 +184,9 @@ function argOf(key: string, spec: ArgSpec, v: unknown, songs: number, fxId?: str
 function check(raw: unknown, a: { songs?: number }): Ok<Record<string, string>> {
   if (!isObj(raw)) return { ok: false, error: "operate needs a target and an action." };
   const target = word(raw.target), action = word(raw.action);
-  const t = CONTROLS[target];
+  const t = own(CONTROLS, target);
   if (!t) return { ok: false, error: `operate has no target "${target.slice(0, 30)}"; targets: ${Object.keys(CONTROLS).join(", ")}.` };
-  const spec = t.actions[action];
+  const spec = own(t.actions, action);
   if (!spec) return { ok: false, error: `${target} has no action "${action.slice(0, 30)}"; use ${Object.keys(t.actions).join(", ")}.` };
   const flat = Object.fromEntries(Object.entries(raw).filter(([k]) => k !== "target" && k !== "action" && k !== "args"));
   const given: Record<string, unknown> = { ...flat, ...(isObj(raw.args) ? raw.args : {}) };
