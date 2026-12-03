@@ -189,9 +189,10 @@ export default function Darkroom() {
     if (!r || !o || exporting) return;
     setExporting(true);
     try {
-      const big = grab(o, PREVIEW * 2), key = `x${++srcN.current}`;
+      // one fixed key, freed afterwards: a fresh key per export filled the worker's source slots and pushed the preview out
+      const big = grab(o, PREVIEW * 2), key = "export";
       r.setSource(key, big);
-      const out = await r.run({ srcKey: key, steps, t: STILL_T, cache: false });
+      const out = await r.run({ srcKey: key, steps, t: STILL_T, cache: false }).finally(() => r.dropSource(key));
       const c = document.createElement("canvas");
       c.width = out.w; c.height = out.h;
       c.getContext("2d")!.putImageData(new ImageData(out.data as Uint8ClampedArray<ArrayBuffer>, out.w, out.h), 0, 0);
@@ -220,7 +221,7 @@ export default function Darkroom() {
             <input type="search" value={query} placeholder="Describe an effect… (retro, dots, glitchy)" aria-label="Describe an effect" autoComplete="off"
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Escape" && query) { e.stopPropagation(); setQuery(""); }
+                if (e.key === "Escape" && query) { e.preventDefault(); e.stopPropagation(); setQuery(""); } // consumed: neither the window nor the agent closes
                 if (e.key === "Enter") { const best = [...hits].sort((a, b) => b[1] - a[1])[0]; if (best && query) choose(best[0], e.shiftKey || stacking); }
               }} />
           </label>

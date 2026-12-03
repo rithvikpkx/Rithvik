@@ -8,6 +8,7 @@ import { TEMPERATURE_KEY, TEMP_DEFAULT, clampTemperature } from "@/lib/rag-setti
 import { deriveActions, isDeclineAnswer } from "@/lib/chat-actions";
 import { loadActionLinks } from "@/lib/action-links";
 import { clientKey, rateHeaders } from "@/lib/rate-limit";
+import { readJsonObject } from "@/lib/json-body";
 import { getContent } from "@/lib/content";
 import { getPalettes } from "@/lib/designs/server";
 import { allowedFor, codeReader } from "@/lib/agent/allowed";
@@ -18,7 +19,7 @@ import { renderProfile, scrubPrivate } from "@/lib/agent/profile";
 import { calendarPromptContext } from "@/lib/calendar/tools";
 import { cleanTimeZone, contextPrompt, sanitizeContext } from "@/lib/agent/context";
 import { logRequest, logTurn, startSession } from "@/lib/agent/log";
-import { cacheable, normalizeQuestion, replayChunks, storableParts } from "@/lib/agent/cache";
+import { cacheable, normalizeQuestion, replayChunks, storableParts, stripNul } from "@/lib/agent/cache";
 import { currentHash, lookupCache, recordHit, storeCache } from "@/lib/agent/cache-db";
 import { isOwner } from "@/lib/track/owner";
 import { CHAT_PER_KEY, agentLimit } from "@/lib/agent-limit";
@@ -27,6 +28,7 @@ import { visitorIdFromCookie } from "@/lib/track/schema";
 import type { TurnRow } from "@/lib/agent/obs";
 import { cleanRewrite, rewriteMessages } from "@/lib/agent/rewrite";
 import { anchorFor } from "@/lib/agent/highlight";
+import { tailFromQuestion } from "@/lib/agent/history";
 import { MAX_STEPS, SECTION_IDS, screenCalls, toolDefs, type Allowed, type ToolCtx } from "@/lib/agent/tools";
 
 // Models come from env (CHAT_MODEL / AUX_MODEL, see lib/openai.ts). Temperature is read per
@@ -47,7 +49,6 @@ async function readTemperature(db: ReturnType<typeof adminClient>): Promise<numb
 }
 
 const MAX_INPUT_LENGTH = 500;
-const MAX_HISTORY_MESSAGES = 5; // last 5 turns, matches the client slice
 const MAX_HISTORY_CHARS = 2000; // per-turn cap; history is client-supplied, so it needs its own bound
 const PRIMARY_MATCHES = 5; // the profile already carries every primary record; these are for citing + actions
 const SECONDARY_MATCHES = 6; // uploaded docs (and the resume) are only reachable through retrieval
@@ -69,7 +70,8 @@ function sanitizeHistory(raw: unknown): Turn[] {
 		const { role, content } = m as { role?: unknown; content?: unknown };
 		return (role === "user" || role === "assistant") && typeof content === "string" && content.trim().length > 0;
 	};
-	return raw.filter(ok).slice(-MAX_HISTORY_MESSAGES).map((m) => ({ role: m.role, content: m.content.slice(0, MAX_HISTORY_CHARS) }));
+	// last 3 whole exchanges (CHAT_HISTORY_MESSAGES), opening on a question so no answer arrives without its prompt
+	return tailFromQuestion(raw.filter(ok)).map((m) => ({ role: m.role, content: m.content.slice(0, MAX_HISTORY_CHARS) }));
 }
 
 /** Short label for a retrieved record (Search row + footnotes), from its metadata. */
@@ -133,7 +135,7 @@ TOOLS
 - ARTIFACTS: call render_artifact only when a small visual clearly beats prose and every number or date is in the Profile or Records: a timeline of his roles or projects, a comparison across projects, his skills grouped by area, a few headline stats. Counts you can read off the Profile (how many projects, roles per year) are fine; never estimate, rank by feel or invent values ("skill level" scores are invented, so use a table or timeline instead). When the visitor asks for a visual, infographic, summary graphic or anything "cool"/"rich", use type html and design something genuinely striking (layout, hierarchy, accent colour, a little motion) rather than a plain table. Plain questions, one-fact answers and anything off-topic get text. Never put a link in artifact data, and markup only inside an html artifact. After it renders, add at most one sentence of takeaway and do not restate the data.
 - CODE: for how a project works (architecture, stack, a function, how something is implemented), call read_code: the repo first (README + file list), then at most one or two relevant files. Explain from what you read and name the file; never invent code. If a project has no repo, say so.
 - LOOKS: the site has many designs (see Looks below). When you switch one, or the visitor asks about themes or wants a style ("something dark", "retro"), describe the look in a short vivid phrase from Looks and mention two or three others that fit their taste. Themes are a highlight of the site, so suggest one now and then when it fits naturally.
-- RECRUITERS: when the visitor says they recruit or are hiring, offer open_recruiter_mode once (a minimal page with everything open).
+- RECRUITERS: when the visitor says they recruit or are hiring, ask once whether they would like recruiter mode (a minimal page with everything open); call open_recruiter_mode only after they say yes. It adds an "Open recruiter mode" button for them to tap and never switches by itself, so say the button is there.
 - Tool names must come from the enums. Side-effect tools only add a button under your answer that the visitor may click or ignore, so say what you've offered ("there's a button to open …") rather than claiming it already happened.
 
 ${SITE_FEATURES}
@@ -158,12 +160,9 @@ ${records ? `\n## Records (retrieved for this question; cite as [n])\n${records}
 }
 
 export async function POST(req: Request) {
-	let body: { message?: unknown; messages?: unknown; offered?: unknown; context?: unknown; sessionId?: unknown; timeZone?: unknown; cursor?: unknown };
-	try {
-		body = (await req.json()) as typeof body;
-	} catch {
-		return new Response("Invalid request.", { status: 400 });
-	}
+	// `null`, a number or an array is valid JSON but not a request: 400, not a TypeError 500
+	const body = await readJsonObject(req);
+	if (!body) return new Response("Invalid request.", { status: 400 });
 
 	const message = body.message;
 	if (!message || typeof message !== "string" || message.trim().length === 0) {
@@ -184,9 +183,12 @@ export async function POST(req: Request) {
 	const limited = await agentLimit(req, "chat", clientKey(req), RATE_LIMIT, RATE_LIMIT_GLOBAL); // none for the signed-in admin
 	if (!limited.ok) {
 		after(() => logRequest({ status: limited.status, errorKind: "rate_limited" }));
-		const text = limited.status === 429
-			? "You've reached the message limit. Please try again later."
-			: "Chat is temporarily unavailable. Please try again shortly.";
+		// a global-cap refusal is not the visitor's own limit, so it reads as busy (its headers carry their real window)
+		const text = limited.status !== 429
+			? "Chat is temporarily unavailable. Please try again shortly."
+			: limited.scope === "global"
+				? "Chat is busy right now. Please try again in a few minutes."
+				: "You've reached the message limit. Please try again later.";
 		return new Response(text, {
 			status: limited.status,
 			headers: { "Retry-After": String(limited.retryAfter), "Content-Type": "text/plain; charset=utf-8", ...rateHeaders(limited.info) },
@@ -220,8 +222,12 @@ export async function POST(req: Request) {
 	});
 	const profile = renderProfile(content);
 	const t0 = Date.now();
-	// First turns with no page-relative context and no tools may be served from / stored in the response cache.
-	const useCache = cacheable({ evalRun: isEval(req), evalOptIn: req.headers.get("x-eval-cache") === "on", owner: isOwner(req), history: history.length, selection: page.selection, question: message });
+	// First turns with no page-relative context, no remembered visitor and no tools may be served from / stored in the
+	// response cache. The look in use is folded into the cache key instead, since the prompt names it.
+	const useCache = cacheable({ evalRun: isEval(req), evalOptIn: req.headers.get("x-eval-cache") === "on", owner: isOwner(req), history: history.length, selection: page.selection, caseSlug: page.caseSlug, knownVisitor: !!known.trim(), cursor: cursorMode, question: message });
+	// A cached answer is replayed whatever the visitor has scrolled to, so a cacheable turn's prompt leaves the section
+	// out (any wording that would need it, "this"/"here"/"it", already made the turn uncacheable).
+	const promptPage = useCache ? { ...page, section: undefined } : page;
 
 	// Observability: the turn's facts are gathered here and written after the response, never on the stream's path.
 	const log = { answer: "", tools: [] as { name: string; args: unknown; result?: string }[], sources: [] as Source[], tokens: 0, ttfb: 0, status: 200, errorKind: undefined as string | undefined, cached: false, hitId: undefined as string | undefined, store: null as Parameters<typeof storeCache>[0] | null };
@@ -283,7 +289,7 @@ export async function POST(req: Request) {
 				let hash: string | null = null;
 				if (useCache) {
 					try {
-						const [[v], h] = await Promise.all([embedTexts([normalizeQuestion(standalone)]), currentHash(content, model)]);
+						const [[v], h] = await Promise.all([embedTexts([normalizeQuestion(standalone)]), currentHash(content, model, page.design)]);
 						bareVec = v;
 						hash = h;
 						const hit = h ? await lookupCache(v, h) : null;
@@ -351,7 +357,7 @@ export async function POST(req: Request) {
 				const recordsText = records.map((r, i) => `[${i + 1}] (${labelOf(r)}) ${scrubPrivate(r.content)}`).join("\n\n");
 				const contextBlock = `${profile}\n\n${recordsText}`;
 				const messages: ChatMessage[] = [
-					{ role: "system", content: systemPrompt(profile, recordsText, contextPrompt(page), calendar, visitorTz, known, looksPrompt(allowed.looks), cursorMode, resume) },
+					{ role: "system", content: systemPrompt(profile, recordsText, contextPrompt(promptPage), calendar, visitorTz, known, looksPrompt(allowed.looks), cursorMode, resume) },
 					...history,
 					{ role: "user", content: message }, // the visitor's own words; the rewrite only steers retrieval
 				];
@@ -371,8 +377,9 @@ export async function POST(req: Request) {
 					for await (const ev of stream) {
 						if ("text" in ev) {
 							if (!ttft) ttft = Date.now() - t0;
-							stepText += ev.text;
-							send(ev.text);
+							const chunk = stripNul(ev.text); // NUL delimits frames on the wire; one in model text would desync the parser
+							stepText += chunk;
+							if (chunk) send(chunk);
 						} else if ("usage" in ev) tokens += ev.usage;
 						else calls = ev.toolCalls;
 					}

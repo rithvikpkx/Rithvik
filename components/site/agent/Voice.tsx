@@ -5,12 +5,14 @@ import { RATE_MAX, RATE_MIN, STYLES, VOICES, type StyleId } from "@/lib/voice";
 import { setSpeaker, setVoicePrefs, speak, stopSpeaking, useSpeaker } from "./speech";
 import { RESUME_KEY, liveLevels, livePhase, startLive, stopLive, tuneLive, unmuteLive, useLive, type LiveHandlers, type Phase } from "./live";
 import { useVoice } from "./useVoice";
+import Standby from "./Standby";
+import { escElsewhere } from "./keys";
 import { VOICE_START } from "./voiceHint";
 import "./voice.css";
 
 const STYLE_NAMES: Record<StyleId, string> = { natural: "Natural", upbeat: "Upbeat", calm: "Calm" };
 const PREVIEW = "Hi, I'm RAG, Rithvik's agent. Ask me anything about his work.";
-const PHASE_TEXT: Record<Phase, string> = { off: "", connecting: "Connecting…", switching: "Switching voice…", ready: "Go ahead, I'm listening", listening: "Listening…", thinking: "Thinking…", speaking: "Speaking…", error: "" };
+const PHASE_TEXT: Record<Phase, string> = { off: "", connecting: "Connecting…", switching: "Switching voice…", ready: "Go ahead, I'm listening", listening: "Listening…", thinking: "Thinking…", speaking: "Speaking…", resting: "Resting, just start talking", error: "" };
 
 /** Voice controls for the agent bar. One voice system: the visitor's voice, style and speed picks drive both modes.
  *  - voice mode: a live, full-duplex conversation (./live) that can use the site's tools, transcripts flowing into the
@@ -96,7 +98,8 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
   // Space-hold in the empty prompt; Esc ends voice mode / silences speech / cancels recording before the dock's own Esc.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && (keys.current.busy || keys.current.speaking || keys.current.on)) {
+      // (not while a window, the Artboard or a dialog has focus: those own their Esc)
+      if (e.key === "Escape" && (keys.current.busy || keys.current.speaking || keys.current.on) && !escElsewhere(e, pop.current?.closest(".agent") ?? null)) {
         e.stopPropagation(); stopSpeaking(); stop(true); setOpen(false);
         if (keys.current.on) stopLive();
         return;
@@ -129,6 +132,7 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
           {lv.muted
             ? <button type="button" className="vo-unmute" onClick={unmuteLive}>Tap to hear RAG</button>
             : <span className="vo-phase" ref={label}>{PHASE_TEXT[lv.phase]}</span>}
+          <Standby />
         </span>
       ) : (
         <span className="vo-status" role="status" aria-live="polite" data-state={lv.message ? "error" : state}>{lv.message || message}</span>
@@ -172,6 +176,8 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
         </button>
         {open && (
           <span className="vo-pop" role="dialog" aria-label="Voice settings">
+            {/* on phones the capsule keeps only voice mode and this popover, so read-aloud moves in here */}
+            <label className="vo-k vo-aloud"><input type="checkbox" checked={sp.on} onChange={(e) => setSpeaker(e.target.checked)} /> Read replies aloud</label>
             <span className="vo-k">Voice</span>
             <span className="vo-chips" role="radiogroup" aria-label="Voice">
               {VOICES.map((v) => (

@@ -98,7 +98,7 @@ Effort: S = under half a day, M = half a day to two days, L = three days or more
 - What, logging: a visitor fragment that got no agent answer is counted, not stored as a question.
 - Why: GPT-Live has no turn detection setting and no documented diarization, so the model's judgment plus a deterministic mute are the only levers.
 - Files: `lib/agent/live-prompt.ts`, `components/site/agent/live.ts`, `Voice.tsx`, `useAgent.ts`.
-- Measure: side-talk clips in the voice eval (P1.4) where the right behaviour is silence; "wasn't talking to you" occurrences per 100 sessions in the log.
+- Measure: "wasn't talking to you" occurrences per 100 sessions in the log (the voice eval this once named is dropped).
 
 **P0.6 Cache-friendly backend prompt** (S)
 - What: in `liveBackendInstructions`, move `Calendar:` below `Profile:`. The calendar block starts with the current time to the millisecond (`lib/calendar/tools.ts`), and it sits above the profile, so the largest block can never be served from the prompt cache. Order should be: rules, tools, site facts, looks, profile and resume, then calendar, visitor, carried history.
@@ -137,7 +137,7 @@ Effort: S = under half a day, M = half a day to two days, L = three days or more
 - Files: new `lib/agent/persona.ts`, `lib/voice.ts`, `app/api/speak/route.ts`, `components/site/agent/speech.ts`, `Voice.tsx`.
 - Measure: read-aloud time to first audio; a listening pass that the two modes sound like the same character.
 
-**P1.4 Evals for voice** (M)
+**P1.4 Evals for voice** (M). **Dropped** (Rithvik, 2026-12-03: no spending on extra testing). Kept below for reference only; not to be built.
 - Text layer: run `evals/agent.jsonl` against the voice backend prompt and tools (`npm run eval -- --voice`), checking grounding, privacy (no phone number, no graduation date), tool choice, and spoken style (no markdown, links, or citation numbers; at most four sentences).
 - Segmentation layer: the fixtures from P0.4.
 - Audio layer: about a dozen synthesized clips (made with `/api/speak`) streamed into a real session over the WebSocket transport: plain questions, a tool request, a barge-in, two people talking to each other, "wasn't talking to you", laughter. Assert on silence vs answer, tool called, and latency. Costs well under a dollar per run; run before a merge that touches voice.

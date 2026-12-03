@@ -326,6 +326,8 @@ line.d-gl { stroke: var(--line); stroke-dasharray: 2 4; }
 .d-toggles a:hover, .d-toggles label:hover { color: var(--fg); border-color: var(--line-2); }
 .d-toggles a[aria-current="true"], .d-toggles label:has(input:checked) { color: var(--bg); background: var(--fg); border-color: var(--fg); }
 .d-toggles input { position: absolute; opacity: 0; pointer-events: none; }
+/* the chats date range sits in the same pills, but its inputs must stay visible and typeable */
+.d-toggles input[type="date"] { position: static; opacity: 1; pointer-events: auto; padding: 0; border: 0; background: transparent; color: var(--fg); font: inherit; }
 .d-keys { color: var(--dim); font: 400 11px/1 var(--mono); }
 .d-keys kbd { padding: 2px 5px; border: 1px solid var(--line-2); border-radius: 3px; font: inherit; color: var(--muted); }
 

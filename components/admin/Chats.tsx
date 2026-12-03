@@ -25,8 +25,11 @@ function Face({ s, size = 36 }: { s: S; size?: number }) {
   return d ? <span className="d-logo-big" style={{ width: size, height: size }}><Logo host={d} fallback={sigil} /></span> : sigil;
 }
 
-/** /admin/chats: every conversation, newest first, grouped by day; GET filters; j/k + Enter. */
-export function ChatsView({ rows, f, base, now, strips }: { rows: SessionSummary[]; f: Filters; base: string; now: number; strips: Record<string, Strip> }) {
+/** /admin/chats: every conversation, newest first, grouped by the owner's day; GET filters; j/k + Enter; an
+ *  older/newest pager when the list is capped (`pager`, built by the page from the filters). */
+export function ChatsView({ rows, f, base, now, strips, pager }: {
+  rows: SessionSummary[]; f: Filters; base: string; now: number; strips: Record<string, Strip>; pager?: { newer: string | null; older: string | null };
+}) {
   const groups: [string, SessionSummary[]][] = [];
   for (const s of rows) {
     const day = dayLabel(s.created_at, now);
@@ -46,6 +49,9 @@ export function ChatsView({ rows, f, base, now, strips }: { rows: SessionSummary
         <div className="d-toggles">
           <label><input type="checkbox" name="email" value="1" defaultChecked={f.email} />left an email</label>
           <label><input type="checkbox" name="follow" value="1" defaultChecked={f.followUp} />flagged</label>
+          {/* parseFilters reads these and listSessions applies them as UTC days, so the labels say so */}
+          <label>from<input type="date" name="from" defaultValue={f.from ?? ""} aria-label="From (UTC day)" /></label>
+          <label>to<input type="date" name="to" defaultValue={f.to ?? ""} aria-label="To (UTC day)" /></label>
         </div>
         <button type="submit">filter</button>
       </form>
@@ -86,6 +92,13 @@ export function ChatsView({ rows, f, base, now, strips }: { rows: SessionSummary
           ))}
         </KeyNav>
       ) : <Empty>No conversations match. Every conversation with the agent lands here (yours too, marked “you”, and left out of the analytics).</Empty>}
+      {(pager?.newer || pager?.older) && (
+        <div className="d-pager">
+          {pager.newer ? <a href={pager.newer}>← newest</a> : <span />}
+          <span>{f.to ? `through ${f.to} (utc)` : "newest first"}</span>
+          {pager.older ? <a href={pager.older}>older →</a> : <span />}
+        </div>
+      )}
     </main>
   );
 }

@@ -19,21 +19,31 @@ export function cacheThreshold(env: string | undefined = process.env.AGENT_CACHE
 /** The text that is embedded and stored: case, punctuation and spacing differences must not matter. */
 export const normalizeQuestion = normalizeForMatch;
 
-/** Words that make an answer depend on what the visitor is looking at ("explain this"), which the key cannot see. */
-const DEICTIC = /\b(this|these|here|above|below)\b/i;
+/** Words that make an answer depend on what the visitor is looking at ("explain this", "what does it use?") or on the
+ *  moment ("is he free today?"), none of which the key can see. Pronouns are in because a first turn asked with a case
+ *  sheet or section in view resolves "it"/"that" against the page, not against the question. */
+const DEICTIC = /\b(this|these|that|those|here|above|below|it|its|they|them|their|current|currently|today|tonight|tomorrow)\b/i;
 
-/** Whether this request may read or write the cache: a visitor's first turn, no quoted selection and no
- *  page-relative wording, never the owner, and never an eval run unless it opted in (x-eval-cache: on). */
-export function cacheable(o: { evalRun: boolean; evalOptIn: boolean; owner: boolean; history: number; selection?: string; question: string }): boolean {
+/** Whether this request may read or write the cache: a visitor's first turn, no quoted selection, no open case sheet,
+ *  no page- or time-relative wording, no remembered visitor (their name and company are in the prompt), cursor mode off
+ *  (the answer narrates on-screen actions), never the owner, and never an eval run unless it opted in (x-eval-cache: on). */
+export function cacheable(o: { evalRun: boolean; evalOptIn: boolean; owner: boolean; history: number; selection?: string; caseSlug?: string; knownVisitor?: boolean; cursor?: boolean; question: string }): boolean {
 	if (o.owner || (o.evalRun && !o.evalOptIn)) return false;
+	if (o.knownVisitor || o.cursor || o.caseSlug) return false;
 	return o.history === 0 && !o.selection && !DEICTIC.test(o.question);
 }
 
-/** sha256 over everything the answer is derived from: site content, resume version, uploaded docs and the answer model.
- *  Any edit changes it, which strands every older entry. */
-export function contentHash(o: { content: unknown; resumeSha: string | null; docs: { id: string; at: string }[]; model: string }): string {
+/** sha256 over everything a cacheable answer is derived from: site content, resume version, uploaded docs, the answer
+ *  model, the deployed code version (the system prompt and site facts live in code) and the look in use (the prompt
+ *  names it). Any change strands every older entry. */
+export function contentHash(o: { content: unknown; resumeSha: string | null; docs: { id: string; at: string }[]; model: string; version?: string; design?: string }): string {
 	const docs = [...o.docs].sort((a, b) => a.id.localeCompare(b.id));
-	return createHash("sha256").update(JSON.stringify([o.content, o.resumeSha, docs, o.model])).digest("hex");
+	return createHash("sha256").update(JSON.stringify([o.content, o.resumeSha, docs, o.model, o.version ?? "", o.design ?? ""])).digest("hex");
+}
+
+/** The code version folded into the hash: the deployed commit on Vercel, else a fixed marker for local runs. */
+export function codeVersion(env: string | undefined = process.env.VERCEL_GIT_COMMIT_SHA): string {
+	return env || "local";
 }
 
 /** The parts worth storing from a finished turn's raw stream, or null when it must not be cached: any tool frame,
@@ -53,10 +63,16 @@ export function storableParts(raw: string): Part[] | null {
 	return parts.map((p) => (p.type === "event" && p.event.t === "trailer" ? { ...p, event: { ...p.event, usage: { total_tokens: 0 } } } : p));
 }
 
-/** The stream to send for a hit: a `cache` frame first, then the stored parts in order. */
+/** Removes U+0000 from answer text: NUL delimits frames on the v2 wire, so one inside text would swallow what follows. */
+export function stripNul(s: string): string {
+	return s.includes("\u0000") ? s.replaceAll("\u0000", "") : s;
+}
+
+/** The stream to send for a hit: a `cache` frame first, then the stored parts in order (text NUL-stripped, since
+ *  rows stored before the route stripped deltas may hold one). */
 export function replayChunks(parts: Part[], createdAt: string, now = Date.now()): string[] {
 	const age = Math.max(0, Math.round((now - Date.parse(createdAt)) / 1000));
-	return [frame({ t: "cache", age }), ...parts.map((p) => (p.type === "text" ? p.text : frame(p.event)))];
+	return [frame({ t: "cache", age }), ...parts.map((p) => (p.type === "text" ? stripNul(p.text) : frame(p.event)))];
 }
 
 /** Narrows a jsonb value read back from the table to well-formed parts; anything else is a miss. */
