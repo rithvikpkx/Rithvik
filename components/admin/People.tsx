@@ -15,7 +15,7 @@ import Trash from "./Trash";
 import VisitStory from "./VisitStory";
 import { deleteVisitor } from "@/app/admin/chats-actions";
 import { KeyNav, Logo } from "./live";
-import { ago, Empty, Panel, stamp, workDomain } from "./ui";
+import { ago, Empty, Panel, seen, stamp, workDomain } from "./ui";
 import { DayCells, Ico, Sigil } from "./viz";
 
 const TYPES: [string, string][] = [["", "any"], ["business", "business"], ["edu", "university"], ["isp", "home / isp"], ["hosting", "hosting / vpn"], ["bot", "bots"]];
@@ -195,7 +195,7 @@ export function VisitorInspector({ v, visits, chats, messages, base, now, replay
             {(v.company_given || v.company) && (v.company_given || v.company) !== who && <span>{v.company_given || v.company}</span>}
             {place(v) !== "—" && <span>{place(v)}</span>}
             <span>{v.visits} visit{v.visits === 1 ? "" : "s"}</span>
-            <span>seen {ago(v.last_seen, now)} ago</span>
+            <span>{seen(v.last_seen, now)}</span>
           </p>
         </div>
         <div className="d-acts">
