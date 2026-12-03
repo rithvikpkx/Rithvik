@@ -3,19 +3,23 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { PLAY } from "@/lib/play/games";
 import { copiesFor, onScreen, place, velocity, wrap } from "@/lib/play/field";
 import DarkroomPreview from "./DarkroomPreview";
+import { GaltonMini, MorphMini } from "./MiniToys";
 import "./playfield.css";
 
-/** One toy placed on the tile of the plane (world px). `k` is the PLAY id. Two staggered rows of three: row two sits half a column over. */
+/** One toy placed on the tile of the plane (world px). `k` is the PLAY id. Two staggered rows (five over four): each
+ *  toy in row two sits under a gap of row one, so tiles and name tags never touch, across the wrap too. */
 type Spot = { k: string; x: number; y: number; w: number; h: number; r?: number };
-const TW = 1400, TH = 880, PAD = 360; // PAD > the largest spot plus its label, so copies only wrap out of sight
+const TW = 1820, TH = 880, PAD = 360; // PAD > the largest spot plus its label, so copies only wrap out of sight
 const SPOTS: Spot[] = [
   { k: "records", x: 50, y: 95, w: 300, h: 225 },
-  { k: "artboard", x: 425, y: 90, w: 250, h: 230, r: -4 },
-  { k: "typeracer", x: 740, y: 115, w: 320, h: 150, r: 4 },
-  { k: "darkroom", x: 1110, y: 80, w: 240, h: 240, r: 3 },
-  { k: "center", x: 235, y: 530, w: 230, h: 230, r: 2 },
-  { k: "angle", x: 700, y: 535, w: 230, h: 210 },
-  { k: "dots", x: 1190, y: 505, w: 150, h: 270, r: 7 },
+  { k: "artboard", x: 445, y: 90, w: 250, h: 230, r: -4 },
+  { k: "typeracer", x: 785, y: 115, w: 320, h: 150, r: 4 },
+  { k: "darkroom", x: 1190, y: 80, w: 240, h: 240, r: 3 },
+  { k: "galton", x: 1520, y: 60, w: 210, h: 260, r: -3 },
+  { k: "center", x: 215, y: 530, w: 230, h: 230, r: 2 },
+  { k: "angle", x: 682, y: 535, w: 230, h: 210 },
+  { k: "dots", x: 1149, y: 505, w: 150, h: 270, r: 7 },
+  { k: "morph", x: 1536, y: 540, w: 260, h: 220, r: -2 },
 ];
 const TOYS = new Map(PLAY.map((p) => [p.id, p]));
 const LABEL_H = 44; // the name tag under a toy counts towards its on-screen box
@@ -23,7 +27,7 @@ const LABEL_H = 44; // the name tag under a toy counts towards its on-screen box
 /** Mutable pan state, kept out of React so moving never re-renders. Positions in world px; velocity in px/ms. */
 type Pan = { x: number; y: number; vx: number; vy: number; tx: number; ty: number; w: number; h: number; s: number; raf: number; last: number; n: [number, number] };
 
-/** The Play section: an infinite plane of the six toys, each a live miniature button, panned by drag (with inertia),
+/** The Play section: an infinite plane of the toys, each a live miniature button, panned by drag (with inertia),
  *  a sideways trackpad swipe, or the arrow keys. A vertical wheel or a vertical touch swipe still scrolls the page. */
 export default function PlayField() {
   const frame = useRef<HTMLDivElement>(null);
@@ -297,6 +301,8 @@ function Preview({ k }: { k: string }) {
       </span>
     );
     case "darkroom": return <DarkroomPreview />;
+    case "galton": return <GaltonMini />;
+    case "morph": return <MorphMini />;
     default: return null;
   }
 }

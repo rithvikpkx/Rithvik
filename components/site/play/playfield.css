@@ -1,4 +1,4 @@
-/* The Play field: a framed, infinite plane of the six toys (every item on it is a button) (components/site/play/PlayField.tsx). Every look themes it
+/* The Play field: a framed, infinite plane of the toys (every item on it is a button) (components/site/play/PlayField.tsx). Every look themes it
    through the --pf-* tokens below (set them on `:root[data-design="<id>"] .pf-wrap`); the defaults derive from the
    shared --ui-* tokens, so a new design gets a coherent field for free. */
 
@@ -141,3 +141,43 @@ html.lite .pf * { animation: none !important; }
 .pf-darkroom i.c1 { background: var(--pf-b); box-shadow: 0 0 0 3px var(--pf-face), 0 0 0 4.5px var(--pf-b), 0 0 14px color-mix(in srgb, var(--pf-b) 70%, transparent); }
 .pf-darkroom i.c2 { background: var(--pf-ink); box-shadow: 0 0 0 3px var(--pf-face), 0 0 0 4.5px var(--pf-ink); }
 @keyframes pf-twinkle { 0%, 100% { scale: 1; opacity: 1; } 50% { scale: .72; opacity: .75; } }
+
+/* galton board: a peg triangle over seven bins heaped into a bell, balls zig-zagging down (components/site/play/MiniToys.tsx) */
+.pf-galton .pf-shape { border-radius: 26px 26px 18px 18px; background: var(--pf-face); box-shadow: var(--pf-shadow), inset 0 0 0 1px var(--pf-line); overflow: hidden; }
+.pf-galton svg, .pf-morph svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.pf-gt-funnel { fill: none; stroke: var(--pf-ink); stroke-width: 1.2; stroke-linecap: round; opacity: .55; }
+.pf-gt-peg { fill: var(--pf-ink); }
+.pf-gt-bin { stroke: var(--pf-line); stroke-width: .8; }
+.pf-gt-floor { stroke: var(--pf-ink); stroke-width: 1; opacity: .5; }
+.pf-gt-ball { fill: var(--pf-a); }
+.pf-gt-fall { transform: translate(var(--x7), var(--y7)); opacity: 0; animation: pf-galton 4.3s infinite; }
+@keyframes pf-galton {
+  0% { transform: translate(var(--x0), 9px); opacity: 0; animation-timing-function: cubic-bezier(.5, 0, .9, .5); }
+  4% { opacity: 1; }
+  10% { transform: translate(var(--x1), 22.1px); animation-timing-function: cubic-bezier(.4, -.4, .9, .6); }
+  22% { transform: translate(var(--x2), 31.1px); animation-timing-function: cubic-bezier(.4, -.4, .9, .6); }
+  34% { transform: translate(var(--x3), 40.1px); animation-timing-function: cubic-bezier(.4, -.4, .9, .6); }
+  46% { transform: translate(var(--x4), 49.1px); animation-timing-function: cubic-bezier(.4, -.4, .9, .6); }
+  58% { transform: translate(var(--x5), 58.1px); animation-timing-function: cubic-bezier(.4, -.4, .9, .6); }
+  70% { transform: translate(var(--x6), 67.1px); animation-timing-function: cubic-bezier(.5, 0, .9, .5); }
+  80% { transform: translate(var(--x7), 84px); animation-timing-function: cubic-bezier(.5, 0, 1, .6); }
+  88%, 94% { transform: translate(var(--x7), var(--y7)); opacity: 1; }
+  100% { transform: translate(var(--x7), var(--y7)); opacity: 0; }
+}
+
+/* particle morph: dots on a dark plinth hold RK, scatter, then regroup as a chip, a lambda and a frame */
+.pf-morph .pf-shape { border-radius: 26px; background: radial-gradient(70% 80% at 50% 30%, color-mix(in srgb, var(--pf-vinyl) 78%, #fff), var(--pf-vinyl) 70%); box-shadow: var(--pf-shadow), inset 0 0 0 1px var(--pf-line); overflow: hidden; }
+.pf-mo-top { fill: color-mix(in srgb, var(--pf-vinyl) 70%, #fff); }
+.pf-mo-plinth { fill: color-mix(in srgb, var(--pf-vinyl) 86%, #fff); }
+.pf-mo-dot { fill: color-mix(in srgb, #fff 88%, var(--pf-a)); transform: translate(var(--x0), var(--y0)); animation: pf-morph 14s infinite; }
+.pf-mo-dot.a { fill: var(--pf-a); }
+@keyframes pf-morph {
+  0%, 19% { transform: translate(var(--x0), var(--y0)); animation-timing-function: cubic-bezier(.2, .8, .3, 1); }
+  25% { transform: translate(var(--sx), var(--sy)) rotate(40deg); animation-timing-function: cubic-bezier(.5, 0, .2, 1.25); }
+  31%, 44% { transform: translate(var(--x1), var(--y1)); animation-timing-function: cubic-bezier(.2, .8, .3, 1); }
+  50% { transform: translate(var(--sx), var(--sy)) rotate(40deg); animation-timing-function: cubic-bezier(.5, 0, .2, 1.25); }
+  56%, 69% { transform: translate(var(--x2), var(--y2)); animation-timing-function: cubic-bezier(.2, .8, .3, 1); }
+  75% { transform: translate(var(--sx), var(--sy)) rotate(40deg); animation-timing-function: cubic-bezier(.5, 0, .2, 1.25); }
+  81%, 94% { transform: translate(var(--x3), var(--y3)); animation-timing-function: cubic-bezier(.5, 0, .2, 1.25); }
+  100% { transform: translate(var(--x0), var(--y0)); }
+}

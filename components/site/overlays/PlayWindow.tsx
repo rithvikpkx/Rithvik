@@ -12,6 +12,8 @@ import Boundary from "./Boundary";
 const Records = dynamic(() => import("../play/Records"), { ssr: false });
 const Artboard = dynamic(() => import("../play/Artboard"), { ssr: false });
 const Darkroom = dynamic(() => import("../play/Darkroom"), { ssr: false });
+const Galton = dynamic(() => import("../play/Galton"), { ssr: false });
+const Morph = dynamic(() => import("../play/Morph"), { ssr: false });
 const GAME_VIEWS = {
   typeracer: dynamic(() => import("../play/TypeRacer"), { ssr: false }),
   angle: dynamic(() => import("../play/Angle"), { ssr: false }),
@@ -120,6 +122,8 @@ export default function PlayWindow({ initialId }: { initialId?: string }) {
         <Boundary key={active} name={`play:${active}`} fallback={toyFailed}>
           {active === "records" && <div className="play-pane" data-pane="records"><Records /></div>}
           {active === "darkroom" && <div className="play-pane" data-pane="darkroom"><Darkroom /></div>}
+          {active === "galton" && <div className="play-pane" data-pane="galton"><Galton /></div>}
+          {active === "morph" && <div className="play-pane" data-pane="morph"><Morph /></div>}
           {View && <div className="play-pane" data-pane="game"><div className="gf-body"><View /></div></div>}
         </Boundary>
       </div>

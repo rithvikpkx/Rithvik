@@ -6,6 +6,8 @@ import { designById } from "@/lib/designs/registry";
 import type { Palette } from "@/lib/art/art";
 import Mark from "@/components/site/mark/Mark";
 import Tether from "@/components/site/tether/Tether";
+import PortalLink from "@/components/site/fx/portal/PortalLink";
+import ElasticTitles from "@/components/site/fx/elastic/ElasticTitles";
 import Header from "./Header";
 import { DEFAULT_SECTIONS } from "./sections";
 import "./layout.css";
@@ -37,6 +39,7 @@ export default function SiteLayout({ content: c, skin, rootRef, hero, portraitBa
         {SECTIONS.map((id, i) => <Section key={id} id={id} index={i} content={c} skin={skin} />)}
       </main>
       <Footer content={c} skin={skin} />
+      <ElasticTitles />
     </div>
   );
 }
@@ -61,12 +64,12 @@ function Hero({ content: c, skin, backdrop, children }: { content: Content; skin
           </h1>
           <p className="ly-status" data-edit="v7.status">{c.status}</p>
           <p className="ly-line" data-edit="v7.line">{c.line}</p>
-          {/* a plain link (a full load into recruiter mode's own minimal layout) */}
-          <a className="ly-recruit" href="/recruiter" title="A minimal, content-first version: resume, projects, experience and contact, all on one page">
+          {/* a plain link (a full load into recruiter mode's own minimal layout); a plain click steps through the Portal first */}
+          <PortalLink className="ly-recruit" info={{ name: c.name, status: c.status, line: c.line }} title="A minimal, content-first version: resume, projects, experience and contact, all on one page">
             <span className="ly-recruit-k">Recruiter mode</span>
             <span className="ly-recruit-d">Just the essentials, no effects</span>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
-          </a>
+          </PortalLink>
         </div>
         <div className="ly-hero-pt">{backdrop}<Tether id="hero" fx={skin.PortraitFx} /></div>
       </div>
