@@ -4,6 +4,9 @@ import { Icon } from "../Glyph";
 import { raise } from "./stack";
 import "./windows.css";
 
+// Header elements that must keep their own click instead of starting a window drag.
+const INTERACTIVE = "a, button, input, select, textarea, label, [role=button]";
+
 type Props = {
   title: React.ReactNode;
   icon: string;
@@ -48,10 +51,12 @@ export default function Window({ title, icon, label, name, className = "", place
     return () => { document.removeEventListener("keydown", onKey); prev?.focus?.({ preventScroll: true }); };
   }, [initialFocus]);
 
-  // Drag straight on the DOM (no React state per move); header buttons stay clickable.
+  // Drag straight on the DOM (no React state per move); header controls stay clickable.
   const startDrag = (e: React.PointerEvent<HTMLElement>) => {
     const w = ref.current;
-    if (!w || innerWidth <= 640 || (e.target as Element).closest("button")) return;
+    // Pointer capture retargets the click to the header, so a link pressed here (the resume's Open PDF / Download)
+    // never got its click: skip the drag for every interactive control, not just buttons.
+    if (!w || innerWidth <= 640 || (e.target as Element).closest(INTERACTIVE)) return;
     const dx = e.clientX - w.offsetLeft, dy = e.clientY - w.offsetTop;
     e.currentTarget.setPointerCapture(e.pointerId);
     const move = (ev: PointerEvent) => {

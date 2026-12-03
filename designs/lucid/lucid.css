@@ -58,7 +58,6 @@
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
-:root[data-design="lucid"] .pt-node { box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, .7), inset 0 0 0 1px rgba(255, 255, 255, .22), inset 0 -10px 16px -8px rgba(143, 230, 255, .45), 0 14px 26px -12px rgba(0, 0, 0, .8); border-color: transparent; }
 /* the refracting kinds: frosted everywhere, a true lens where the engine can draw one */
 :root[data-design="lucid"] :is(.ly-head, .agent-bar, .pt-node, .cl-node, .wk-hub) { -webkit-backdrop-filter: var(--lg-frost); backdrop-filter: var(--lg-frost); }
 :root[data-design="lucid"][data-lg="refract"] :is(.ly-head, .agent-bar) { backdrop-filter: var(--lg-f, blur(12px)) saturate(1.6) brightness(1.04); }
@@ -100,10 +99,6 @@
 :root[data-design="lucid"] .ly-line { color: var(--lg-soft); }
 /* the photo sits in a thick glass bezel: a lit rim, a clear band, a second rim, the shadow it casts */
 :root[data-design="lucid"] .pt-photo { box-shadow: 0 0 0 1px rgba(255, 255, 255, .6), 0 0 0 9px rgba(190, 220, 255, .07), 0 0 0 10px rgba(255, 255, 255, .28), inset 0 0 0 1px rgba(255, 255, 255, .25), var(--pt-shadow); }
-:root[data-design="lucid"] .pt { --pt-node-size: 13%; }
-:root[data-design="lucid"] .pt-node { border-width: 1px; }
-:root[data-design="lucid"] .pt-node::after { border-radius: 999px; padding: 6px 10px; font: 600 12px/1 var(--lg-sans); background: rgba(12, 14, 38, .78); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2); }
-@media (hover: hover) and (pointer: fine) { :root[data-design="lucid"] .pt-node:hover { scale: 1.12; } }
 
 /* ───────── sections ───────── */
 :root[data-design="lucid"] .ly-title { font-weight: 800; letter-spacing: -.05em; color: var(--lg-fg);
@@ -144,9 +139,9 @@
   --lg-fill: linear-gradient(180deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, .02) 46%, rgba(143, 230, 255, .06)); }
 :root[data-design="lucid"] .ly-contact-k { color: var(--lg-ice); font: 600 13px/1.3 var(--lg-sans); letter-spacing: .02em; text-transform: none; }
 :root[data-design="lucid"] .ly .ly-contact-h { font-weight: 800; letter-spacing: -.045em; }
-:root[data-design="lucid"] .cl { --cl-size: 92px; }
+:root[data-design="lucid"] .cl:not(.cl-orbit) { --cl-size: 92px; }
 :root[data-design="lucid"] .cl::before { background: radial-gradient(closest-side, rgba(143, 230, 255, .16), rgba(154, 123, 255, .08) 60%, transparent); }
-:root[data-design="lucid"] .cl-fil { opacity: 0; } /* the membrane (motion.ts) draws the strands instead */
+:root[data-design="lucid"] .cl:not(.cl-orbit) .cl-fil { opacity: 0; } /* the membrane (motion.ts) draws the Contact strands instead; the hero keeps its filament */
 :root[data-design="lucid"] .lg-goo { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 :root[data-design="lucid"] .lg-goo circle { fill: #fff; }
 :root[data-design="lucid"] .ly .cl-node { border-width: 1px; font: 600 12px/1 var(--lg-sans); }
@@ -168,7 +163,7 @@
   :root[data-design="lucid"] .ly-iam { width: 40px; padding: 0; }
   :root[data-design="lucid"] .lg-drop { height: 26px; }
   :root[data-design="lucid"] .lg-mail { border-radius: 32px; }
-  :root[data-design="lucid"] .cl { --cl-size: 80px; }
+  :root[data-design="lucid"] .cl:not(.cl-orbit) { --cl-size: 80px; }
 }
 
 /* ───────── performance mode + reduced motion: a designed still ───────── */
