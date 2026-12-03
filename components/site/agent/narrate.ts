@@ -1,6 +1,6 @@
 import { IDLE, seqStep, type SeqEvent, type SeqState } from "@/lib/agent/sequencer";
 import { estSpeechMs } from "@/lib/voice-say";
-import { liveActive, onLive, say, waitSpoken } from "./live";
+import { liveActive, liveHold, onLive, say, waitSpoken } from "./live";
 
 /** The narration driver: runs a list of steps through the sequencer (lib/agent/sequencer) on the page. Each step's
  *  action runs (the caller's act: scroll, open, glow a code range, reveal a box), then its line is spoken by the live
@@ -51,12 +51,14 @@ export function narrate<S extends NarrateStep>(o: NarrateOpts<S>): Narration {
   let st: SeqState = IDLE;
   let wake: (() => void) | null = null; // ends the loop's wait while paused
   let line: AbortController | null = null; // the line in flight; an outside control makes it moot
+  const busy = voice ? liveHold() : () => {}; // acting or speaking is RAG talking: voice mode's quiet clock waits
 
   /** Moves the sequencer; true when the state changed. */
   const dispatch = (e: SeqEvent): boolean => {
     const next = seqStep(st, e, n);
     if (next === st) return false;
     st = next;
+    busy(st.k === "acting" || st.k === "speaking");
     o.onState?.(st);
     return true;
   };
