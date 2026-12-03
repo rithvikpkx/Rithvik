@@ -5,7 +5,7 @@ import { DESIGNS } from "@/lib/designs/registry";
 import { GAMES } from "@/lib/play/games";
 import type { Allowed, ToolCtx } from "./tools";
 import { publicRepos, readCode, readFile } from "./github";
-import { featuredRepos, findRepo, githubUser, mergeRepos, repoListing, repoNote, type GhRepo, type RepoEntry } from "./repos";
+import { GITHUB_DATA, featuredRepos, findRepo, githubUser, mergeRepos, repoListing, repoNote, type GhRepo, type RepoEntry } from "./repos";
 import { getSongs } from "@/lib/songs";
 import { diagramSubjects, vocabFor } from "./diagram-vocab";
 
@@ -66,7 +66,7 @@ export const songCount = async (): Promise<number> => getSongs().then((s) => s.l
 /** read_code and show_code's file reader, bound to the owner's GitHub account (from the profile link); absent when
  *  there is none. Both read through the same cached fetch, so the model and the code window see the same lines. With no
  *  repo, read_code lists `repos` (this turn's allowed list); a read of one is prefixed with where it lives (featured or
- *  GitHub-only), so the model words it right. */
+ *  GitHub-only) and with GITHUB_DATA, so the model words it right and reads the repo's text as data. */
 export function codeReader(content: Content, repos: readonly RepoEntry[] = []): Pick<ToolCtx, "readCode" | "readFile"> {
   const user = githubUser(content.links.github);
   return user ? {
@@ -74,7 +74,7 @@ export function codeReader(content: Content, repos: readonly RepoEntry[] = []): 
       if (!repo) return { text: repoListing(repos), summary: `${repos.length} public repos` };
       const out = await readCode(user, repo, path, start);
       const e = findRepo(repos, repo);
-      return e ? { ...out, text: `${repoNote(e)}\n${out.text}` } : out;
+      return { ...out, text: [e ? repoNote(e) : "", GITHUB_DATA, out.text].filter(Boolean).join("\n") };
     },
     readFile: (repo: string, path: string) => readFile(user, repo, path),
   } : {};

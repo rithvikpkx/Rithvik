@@ -1,6 +1,6 @@
 import "server-only";
 import { fileHref, fileText, numberLines, rangeHeader, type FileText } from "./code";
-import { isPublicRepo, publicOwnRepos, type GhRepo } from "./repos";
+import { isPublicRepo, oneLine, publicOwnRepos, type GhRepo } from "./repos";
 
 /** Reads Rithvik's public GitHub code for the agent's read_code tool: a repo's README and file tree, or one file; one
  *  file's text for the code window (readFile, show_code); and the list of his public repos (publicRepos). Responses are
@@ -136,7 +136,7 @@ export async function readCode(user: string, repo: string, path?: string, start 
     const paths = tree.ok ? ((await tree.json()) as { tree: { path: string; type: string }[] }).tree.filter((t) => t.type === "blob").map((t) => t.path) : [];
     const rd = readme.ok ? (await readme.text()).slice(0, MAX_FILE) : "(no README)";
     return {
-      text: `Repo ${repo}${m.language ? ` (${m.language})` : ""}${m.description ? `: ${m.description}` : ""}\nFiles (${paths.length}${paths.length > MAX_TREE ? `, first ${MAX_TREE}` : ""}):\n${paths.slice(0, MAX_TREE).join("\n")}\n\nREADME:\n${rd}`,
+      text: `Repo ${repo}${m.language ? ` (${m.language})` : ""}${m.description ? `: ${oneLine(m.description)}` : ""}\nFiles (${paths.length}${paths.length > MAX_TREE ? `, first ${MAX_TREE}` : ""}):\n${paths.slice(0, MAX_TREE).join("\n")}\n\nREADME:\n${rd}`,
       summary: `README + ${paths.length} files`,
     };
   } catch {
