@@ -65,6 +65,9 @@ export function escapeLike(s: string): string {
   return s.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
+/** The owner's timezone for the admin date filters (West Lafayette, Indiana): his "Nov 9" is a day in this zone. */
+export const OWNER_DAY_TZ = "America/Indiana/Indianapolis";
+
 /** Midnight at the start of a YYYY-MM-DD date in `tz`, as an inclusive lower bound for `created_at`. The admin's
  *  "Nov 9" means his Nov 9, not UTC's, which starts and ends hours apart from it. */
 export function dayStart(ymd: string, tz = "UTC"): string {
