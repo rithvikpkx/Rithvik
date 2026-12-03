@@ -47,7 +47,7 @@ export type Host = {
   content: Content;
   design: Design;
   openCase: (slug: string) => void;
-  openResume: () => void;
+  openResume: (o?: { window?: boolean }) => void;
   openComposer: (subject?: string, body?: string, meta?: ComposerMeta) => void;
   openPlay: (id?: string) => void;
   /** Opens the code window on a walk (absent where the site has none, e.g. a lab harness). */
@@ -95,7 +95,18 @@ const cited = (text: string, sources: Source[]) =>
 const LOG_KEY = "rithvik-agent-log";
 /** A full load on purpose: recruiter mode is its own root layout (the conversation is carried in sessionStorage). */
 // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- crosses root layouts
-const toRecruiter = () => location.assign("/recruiter");
+const leaveFor = (path: "/recruiter" | "/") => location.assign(path);
+/** Crosses into or out of recruiter mode; mid-conversation by voice it lets RAG finish the sentence and the next page
+ *  resumes voice mode. */
+function crossTo(path: "/recruiter" | "/") {
+  if (!liveActive()) { leaveFor(path); return; }
+  try { sessionStorage.setItem(RESUME_KEY, "1"); } catch { /* voice won't resume */ }
+  void liveQuiet().then(() => {
+    // the visitor ended voice mode while RAG finished its sentence: the next page must not start it again
+    if (!liveActive()) try { sessionStorage.removeItem(RESUME_KEY); } catch { /* nothing stored */ }
+    leaveFor(path);
+  });
+}
 
 /** The tab's saved conversation, minus action rows (their buttons can't survive a reload), with streaming stopped and
  *  Undo keys dropped (their callbacks are gone with the old page). */
@@ -329,7 +340,7 @@ export function useAgent(host: Host) {
         if (!walk) return no;
         // the server already replied "Shown": the page answers instead, once it knows a resume window came up (recruiter
         // mode shows the resume inline and has none), or RAG would introduce a walk nobody sees
-        return new Promise<string>((done) => act("resume-walk", "Walk through the resume", () => { void startResumeWalk(walk, host.openResume).then((ok) => done(ok ? RESUME_SHOWN : no)); }));
+        return new Promise<string>((done) => act("resume-walk", "Walk through the resume", () => { void startResumeWalk(walk, () => host.openResume({ window: true })).then((ok) => done(ok ? RESUME_SHOWN : no)); }));
       }
       case "remember_visitor": // saved on the server; the row keeps it visible that the agent noted it
         add({ kind: "tool", name: "Noted", args: Object.keys(a).join(", "), result: e.result ?? "Noted for Rithvik" });
@@ -393,20 +404,18 @@ export function useAgent(host: Host) {
       case "open_recruiter_mode": {
         // already there: say so, or the voice would announce a switch that never comes
         if (location.pathname === "/recruiter") return now ? "Rejected: the visitor is already in recruiter mode." : undefined;
-        /** Leaves for recruiter mode; mid-conversation by voice it lets RAG finish the sentence and the next page resumes. */
-        const go = () => {
-          if (!liveActive()) { toRecruiter(); return; }
-          try { sessionStorage.setItem(RESUME_KEY, "1"); } catch { /* voice won't resume */ }
-          void liveQuiet().then(() => {
-            // the visitor ended voice mode while RAG finished its sentence: the next page must not start it again
-            if (!liveActive()) try { sessionStorage.removeItem(RESUME_KEY); } catch { /* nothing stored */ }
-            toRecruiter();
-          });
-        };
+        const go = () => crossTo("/recruiter");
         // by voice RAG asked out loud and the visitor said yes, so it switches over (no button, a tool row like the
         // other voice actions); typed chat and cursor mode keep the button, since leaving the page there is a click
         if (now && liveActive()) { add({ kind: "tool", name: tool.name, args: tool.args, result: "Switching to recruiter mode" }); go(); }
         else offer("recruiter", "Open recruiter mode", go);
+        return;
+      }
+      case "exit_recruiter_mode": { // the way back out, the same way in
+        if (location.pathname !== "/recruiter") return now ? "Rejected: the visitor is already on the full site, not in recruiter mode." : undefined;
+        const go = () => crossTo("/");
+        if (now && liveActive()) { add({ kind: "tool", name: tool.name, args: tool.args, result: "Back to the full site" }); go(); }
+        else offer("full-site", "Back to the full site", go);
         return;
       }
       case "operate": { // a toy, the open project or performance mode, through the toy bus (components/site/play/bus.ts)

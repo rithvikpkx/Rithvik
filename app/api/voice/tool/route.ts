@@ -61,7 +61,9 @@ export async function POST(req: Request) {
   if (!limited.ok) return Response.json({ call: null, reply: "Rejected: too many actions right now." }, { status: limited.status });
 
   const call = { id: "live", name: body.name, arguments: args };
-  const [songs, listed] = await Promise.all([songCount(), githubRepos(content)]);
+  // only the code and whiteboard tools need his repo list (a GitHub round trip on a cold instance): the rest skip it
+  const repoTool = body.name === "read_code" || body.name === "show_code" || body.name === "draw_diagram";
+  const [songs, listed] = await Promise.all([songCount(), repoTool ? githubRepos(content) : null]);
   const allowed = allowedFor(content, palettes, songs, listed);
   // only a call that would run is counted: a malformed one gets its fix-it reason from screenCalls for free
   const cls = validateToolCall(call, allowed) ? budgetClass(body.name) : null;

@@ -111,6 +111,7 @@ function targetFor(name: string, a: Record<string, string>): Element | null {
     case "start_game": return find('.ly-nav a[href="#play"]', "[data-play]", "#play");
     case "switch_design": return find(".sw-puck");
     case "open_recruiter_mode": return find(".ly-recruit");
+    case "exit_recruiter_mode": return find(".rt-brand", ".rt-full");
     default: return null;
   }
 }

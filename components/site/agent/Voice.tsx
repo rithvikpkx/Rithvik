@@ -17,7 +17,7 @@ import { VOICE_START } from "./voiceHint";
 import "./voice.css";
 
 const PREVIEW = "Hi, I'm RAG, Rithvik's agent. Ask me anything about his work.";
-const PHASE_TEXT: Record<Phase, string> = { off: "", connecting: "Connecting…", switching: "Switching voice…", ready: "Go ahead, I'm listening", listening: "Listening…", thinking: "Thinking…", speaking: "Speaking…", resting: "Resting, just start talking", error: "" };
+const PHASE_TEXT: Record<Phase, string> = { off: "", connecting: "Connecting…", switching: "One moment…", ready: "Go ahead, I'm listening", listening: "Listening…", thinking: "Thinking…", speaking: "Speaking…", resting: "Resting, just start talking", error: "" };
 
 /** The voice picker: one radiogroup in a short scrolling box, its chips under Feminine / Masculine / Neutral labels.
  *  A roving tabindex keeps it one tab stop; the arrow keys move through every voice in display order (across groups),

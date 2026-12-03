@@ -10,7 +10,7 @@ export type ComposerMeta = { agentSessionId?: string };
 export type Overlay =
   | { kind: "case"; slug: string }
   | { kind: "composer"; subject: string; body?: string; meta?: ComposerMeta }
-  | { kind: "resume" }
+  | { kind: "resume"; window?: boolean }
   /** `originRect` = fly the question from there into the dock's input, then send it (see AgentDock); without it the question only prefills the prompt.
    *  `auto` = the page opened it, not the visitor, so tracking skips it. */
   | { kind: "agent"; question?: string; originRect?: DOMRect; auto?: boolean }
@@ -36,7 +36,8 @@ type SiteCtx = {
   layers: Layers;
   openCase: (slug: string) => void;
   openComposer: (subject?: string, body?: string, meta?: ComposerMeta) => void; // body prefills the draft; it never sends
-  openResume: () => void;
+  /** `window`: the floating window even where the page shows the resume inline (/recruiter), e.g. for a resume walk. */
+  openResume: (o?: { window?: boolean }) => void;
   /** Opens the agent. With `opts.originRect` the question flies from that rect into the prompt and is sent; plain `openAgent(q)` prefills it.
    *  `openAgent({ auto: true })` (or `openAgent(undefined, { auto: true })`) is a page-driven open that tracking ignores.
    *  With no question it does nothing while the agent is already open. */
@@ -146,7 +147,7 @@ export default function SiteProvider({ content, children, overlays = <Overlays /
     content, overlay, layers, toasts, toast, dismissToast, lite, setLite, close,
     openCase: (slug) => setOverlay({ kind: "case", slug }),
     openComposer: (subject = "", body?: string, meta?: ComposerMeta) => setOverlay({ kind: "composer", subject, body, meta }),
-    openResume: () => setOverlay({ kind: "resume" }),
+    openResume: (o) => setOverlay({ kind: "resume", window: o?.window }),
     openAgent,
     openPlay: (id) => setOverlay({ kind: "play", id }),
     openCode: (walk) => setOverlay({ kind: "code", walk }),

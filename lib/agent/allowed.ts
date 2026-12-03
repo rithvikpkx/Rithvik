@@ -23,6 +23,7 @@ export function allowedFor(content: Content, palettes: Theme[], songs = 0, liste
     places: content.places.map((p) => ({ key: p.key, city: p.city, tz: p.tz })),
     songs,
     repos,
+    reposPartial: listed === null,
     subjects: diagramSubjects(content, repos),
   };
 }
@@ -71,10 +72,16 @@ export function codeReader(content: Content, repos: readonly RepoEntry[] = []): 
   const user = githubUser(content.links.github);
   return user ? {
     readCode: async (repo?: string, path?: string, start?: number) => {
-      if (!repo) return { text: repoListing(repos), summary: `${repos.length} public repos` };
+      if (!repo) {
+        // the turn's list may be the featured repos alone (GitHub was slow or failed): give the list one longer try
+        const listed = repos.some((r) => !r.project) ? null : await publicRepos(user, 6000);
+        const all = listed ? mergeRepos(featuredRepos(content.projects, user), listed) : repos;
+        return { text: repoListing(all), summary: `${all.length} public repos` };
+      }
       const out = await readCode(user, repo, path, start);
-      const e = findRepo(repos, repo);
-      return { ...out, text: [e ? repoNote(e) : "", GITHUB_DATA, out.text].filter(Boolean).join("\n") };
+      // featured repos are always in the list, so one that isn't is GitHub-only
+      const e = findRepo(repos, repo) ?? { name: repo, project: null, description: "", language: "", archived: false, pushedAt: "" };
+      return { ...out, text: [repoNote(e), GITHUB_DATA, out.text].join("\n") };
     },
     readFile: (repo: string, path: string) => readFile(user, repo, path),
   } : {};

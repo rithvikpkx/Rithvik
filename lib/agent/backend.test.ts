@@ -17,6 +17,28 @@ const A: Allowed = {
 };
 const call = (name: string, args: unknown, id = "c1") => ({ id, name, arguments: typeof args === "string" ? args : JSON.stringify(args) });
 
+test("tools: leaving recruiter mode is a button when typed and at once by voice; the page context says which page", async () => {
+  const typed = await screenCalls([call("exit_recruiter_mode", {}, "x")], A);
+  assert.match(typed.replies[0].content, /Back to the full site" button/);
+  const v = await screenCalls([call("exit_recruiter_mode", {}, "x")], A, new Date(), undefined, { immediate: true, live: true });
+  assert.match(v.replies[0].content, /Going back to the full site now/);
+  assert.match(contextPrompt(sanitizeContext({ page: "recruiter" }, { looks: [], sections: [], projects: [] })), /recruiter mode.*exit_recruiter_mode/);
+  assert.equal(sanitizeContext({ page: "admin" }, { looks: [], sections: [], projects: [] }).page, undefined);
+  assert.match(pageUpdate({ page: "recruiter" }), /Page: recruiter mode/);
+});
+
+test("tools: a repo missing from a partial list (GitHub couldn't list them) still goes through; a full list stays the gate", () => {
+  const listed: Allowed = { ...A, repos: [{ name: "BoilerFrame", project: "BoilerFrame", description: "", language: "", archived: false, pushedAt: "" }] };
+  assert.equal(validateToolCall(call("read_code", { repo: "Luhnatic" }), listed), null);
+  const partial: Allowed = { ...listed, reposPartial: true };
+  assert.deepEqual(validateToolCall(call("read_code", { repo: "Luhnatic" }), partial)?.args, { repo: "Luhnatic" });
+  assert.equal(validateToolCall(call("read_code", { repo: "../x" }), partial), null);
+  // no enum to pick from when the list is partial: the model may name any of his repos
+  const repoParam = (a: Allowed) => (toolDefs(a).find((d) => d.function.name === "read_code")!.function.parameters as { properties: { repo: { enum?: string[] } } }).properties.repo;
+  assert.ok(repoParam(listed).enum);
+  assert.equal(repoParam(partial).enum, undefined);
+});
+
 test("tools: arrange_window open/close are capped side effects and buttons; moves apply at once", async () => {
   const w = (action: string, id: string) => call("arrange_window", { window: "resume", action }, id);
   const typed = await screenCalls([w("open", "a"), w("move", "b"), w("close", "c"), w("front", "d"), call("open_resume", {}, "e")], A);
@@ -122,8 +144,8 @@ test("tools: definitions carry enums from content", () => {
   const defs = toolDefs(A);
   const op = defs.find((d) => d.function.name === "open_project")!;
   assert.deepEqual((op.function.parameters as { properties: { slug: { enum: string[] } } }).properties.slug.enum, ["boilerframe", "qrify"]);
-  assert.equal(defs.length, 19); // + render_artifact, arrange_window, open_recruiter_mode, remember_visitor, read_code, forget_me, operate, start_tour, tour_control
-  assert.equal(toolDefs(A, { live: true }).length, 24); // voice adds set_copilot, draw_diagram, show_xray, show_code, show_resume
+  assert.equal(defs.length, 20); // + render_artifact, arrange_window, open_recruiter_mode, exit_recruiter_mode, remember_visitor, read_code, forget_me, operate, start_tour, tour_control
+  assert.equal(toolDefs(A, { live: true }).length, 25); // voice adds set_copilot, draw_diagram, show_xray, show_code, show_resume
 });
 
 test("tools: { live: true } adds exactly the LIVE_ONLY tools; typed chat never sees them", () => {

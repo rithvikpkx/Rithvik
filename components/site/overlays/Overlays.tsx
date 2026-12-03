@@ -24,7 +24,7 @@ export default function Overlays({ resumeAnchor }: { resumeAnchor?: string }) {
   const failed = useCallback((kind: LayerKind) => { close(kind); toast("That window hit an error and was closed."); }, [close, toast]);
 
   // Inline resume: "Open resume" (agent button, /resume, data-resume) jumps to the section and drops the layer again.
-  const wantResume = !!(resumeAnchor && l.resume);
+  const wantResume = !!(resumeAnchor && l.resume && !l.resume.window); // a walk asks for the window itself
   useEffect(() => {
     if (!wantResume) return;
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -40,7 +40,7 @@ export default function Overlays({ resumeAnchor }: { resumeAnchor?: string }) {
           <ComposerWindow subject={l.composer.subject} body={l.composer.body} agentSessionId={l.composer.meta?.agentSessionId} />
         </Boundary>
       )}
-      {l.resume && !resumeAnchor && <Boundary name="resume" onError={() => failed("resume")}><ResumeWindow /></Boundary>}
+      {l.resume && (!resumeAnchor || l.resume.window) && <Boundary name="resume" onError={() => failed("resume")}><ResumeWindow /></Boundary>}
       {l.play && <Boundary key={l.play.id ?? ""} name="play" onError={() => failed("play")}><PlayWindow initialId={l.play.id} /></Boundary>}
       {l.code && <Boundary name="code" onError={() => failed("code")}><CodeWindow walk={l.code.walk} /></Boundary>}{/* no key: a new walk swaps the file in the same window */}
       <Boundary name="agent"><AgentDock /></Boundary>

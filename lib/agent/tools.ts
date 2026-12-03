@@ -14,7 +14,7 @@ import { clampMeter, cleanNames, xrayReply, type XrayNames } from "./xray.ts";
 import type { Meter } from "./session-meter.ts";
 import { checkSteps, cleanSteps, langOf, okPath, viewEnd, viewWindow, MAX_SAY as MAX_CODE_SAY, MAX_WALK_STEPS, type CodeStep, type CodeWalk } from "./code.ts";
 import { MAX_RESUME_RANGE, RESUME_SHOWN, RESUME_STEPS_HELP, screenResumeWalk, type ResumeStep } from "./resume-walk.ts";
-import { findRepo, type RepoEntry } from "./repos.ts";
+import { findRepo, okRepoName, type RepoEntry } from "./repos.ts";
 
 // The window names live with page awareness (context.ts), so the browser's page feed can allow-list them too.
 export { WINDOWS };
@@ -35,12 +35,14 @@ export const SIZES = ["small", "medium", "large", "full"] as const;
 const MAX_ARTIFACTS = 1;
 /** At most this many calendar lookups per step; extras are rejected. */
 const MAX_CALENDAR = 4;
-const SIDE_EFFECTS = new Set(["open_project", "show_section", "open_resume", "start_game", "switch_design", "draft_email", "request_meeting", "open_recruiter_mode", "operate", "start_tour"]);
+const SIDE_EFFECTS = new Set(["open_project", "show_section", "open_resume", "start_game", "switch_design", "draft_email", "request_meeting", "open_recruiter_mode", "exit_recruiter_mode", "operate", "start_tour"]);
 /** Never run without a click, even in voice or cursor mode: sending something, or leaving the page. */
-const ALWAYS_A_BUTTON = new Set(["request_meeting", "open_recruiter_mode"]);
+const ALWAYS_A_BUTTON = new Set(["request_meeting", "open_recruiter_mode", "exit_recruiter_mode"]);
 /** Waits for a click in this context. By voice, recruiter mode is the exception (Rithvik's call, Dec 3): RAG asks out
  *  loud first, and the visitor's spoken yes is the go-ahead, so the page switches over without a button. */
-const needsButton = (name: string, ctx: ToolCtx) => ALWAYS_A_BUTTON.has(name) && !(name === "open_recruiter_mode" && ctx.live);
+const needsButton = (name: string, ctx: ToolCtx) => ALWAYS_A_BUTTON.has(name) && !(RECRUITER_SWITCH.has(name) && ctx.live);
+/** Moving into or out of recruiter mode: a button in typed chat, at once by voice (the visitor asked out loud). */
+const RECRUITER_SWITCH = new Set(["open_recruiter_mode", "exit_recruiter_mode"]);
 /** arrange_window opening or closing a window is a side effect (a button outside voice/cursor mode, counted against the
  *  per-step cap); moving, resizing or raising one is layout and applies at once. */
 const isWindowToggle = (v: { name: string; args: Record<string, string> }) => v.name === "arrange_window" && (v.args.action === "open" || v.args.action === "close");
@@ -55,6 +57,7 @@ export type Allowed = {
   looks: { id: string; name: string }[]; // design ids + palette slugs
   places: { key: string; city: string; tz: string }[];
   repos?: RepoEntry[]; // his public GitHub repos (read_code, show_code), each featured on the site or GitHub-only
+  reposPartial?: boolean; // GitHub couldn't list his repos this turn: `repos` holds only the featured ones
   songs?: number; // records in the Play deck's crate (operate records track)
   subjects?: string[]; // what the whiteboard may sketch (draw_diagram): project-<slug>, experience-<slug>, repo-<name>, site, rag
 };
@@ -75,9 +78,15 @@ const fn = (name: string, description: string, properties: Record<string, unknow
 });
 const enumOf = (values: string[], description: string) => ({ type: "string", enum: values, description });
 /** The repo argument of read_code and show_code: the allowed names, or a plain string when there are none. */
-const repoArg = (a: Allowed) => a.repos?.length
+const repoArg = (a: Allowed) => a.repos?.length && !a.reposPartial
   ? enumOf(a.repos.map((r) => r.name), "One of his public GitHub repos; your instructions say which are featured on the site and which are only on GitHub")
   : { type: "string", description: "Repository" };
+
+/** A repo argument as a repo name: its listed spelling. When GitHub couldn't list his repos this turn, any well-formed
+ *  name goes through rather than refusing every GitHub-only repo; readFile and readCode still only read a repo whose
+ *  own metadata says it is public and his (github.ts publicMeta). */
+const repoName = (a: Allowed, named: string): string | undefined =>
+  findRepo(a.repos, named)?.name ?? (a.reposPartial && okRepoName(named) ? named : undefined);
 
 /** Function definitions for this turn. Enums carry the valid names so the model rarely guesses. `live` (voice mode's
  *  backend only, never /api/chat) adds the voice-only tools in LIVE_ONLY. */
@@ -144,6 +153,9 @@ export function toolDefs(a: Allowed, opts: { live?: boolean } = {}): ToolDef[] {
     fn("open_recruiter_mode", `Switch to recruiter mode: a minimal, content-first page with the resume, experience, projects and an email form all open. Offer it when the visitor says they are a recruiter, hiring manager or hiring, or asks for just the essentials. ${opts.live
       ? "Ask out loud first and call it only after the visitor says yes: by voice the page switches over at once and the conversation carries on there."
       : "It never opens by itself: the visitor gets an \"Open recruiter mode\" button."}`, {}),
+    fn("exit_recruiter_mode", `Leave recruiter mode and go back to the full site (the designs, the toys, the case sheets), when the visitor is in recruiter mode (Page context says so) and asks to exit it, leave it or go back to the normal or full site. ${opts.live
+      ? "By voice the page switches back at once and the conversation carries on there."
+      : "The visitor gets a \"Back to the full site\" button."}`, {}),
     fn("arrange_window", "Open, close, move, resize or bring forward one of the site's floating windows: chat (this conversation, floated as a window), email (the composer), resume, play (the games), project (the open project; open one with open_project). Use it when the visitor asks to open, close, move, resize, tile or arrange windows, e.g. resume on the left and chat on the right. Moving, resizing and bringing forward apply at once; opening or closing follows the same rule as the other actions.", {
       window: enumOf([...WINDOWS], "Which window"),
       action: enumOf([...WINDOW_ACTIONS], "open (also places it), close, move (and/or resize), or front"),
@@ -266,15 +278,15 @@ export function validateToolCall(call: ToolCall, a: Allowed, now = new Date()): 
     case "read_code": {
       const named = typeof raw.repo === "string" ? raw.repo.trim() : "";
       const path = typeof raw.path === "string" ? raw.path.trim().replace(/^\/+/, "") : "";
-      // only his allowed repos, by their own spelling (GitHub names are case-insensitive per owner)
-      const repo = named ? findRepo(a.repos, named)?.name : "";
+      // his repos by their own spelling (GitHub names are case-insensitive per owner); see repoName for a partial list
+      const repo = named ? repoName(a, named) : "";
       if (repo === undefined) return null;
       if (path && (!repo || !okPath(path))) return null;
       const start = path && Number.isInteger(raw.start) && (raw.start as number) > 1 ? Math.min(raw.start as number, 1_000_000) : 0; // 0 = from the top
       return { id, name: call.name, args: { ...(repo ? { repo } : {}), ...(path ? { path } : {}), ...(start ? { start: String(start) } : {}) } };
     }
     case "show_code": {
-      const repo = typeof raw.repo === "string" ? findRepo(a.repos, raw.repo.trim())?.name : undefined;
+      const repo = typeof raw.repo === "string" ? repoName(a, raw.repo.trim()) : undefined;
       const path = typeof raw.path === "string" ? raw.path.trim().replace(/^\/+/, "") : "";
       const steps = cleanSteps(raw.steps, plain);
       if (!repo || !okPath(path) || !steps) return null;
@@ -296,6 +308,7 @@ export function validateToolCall(call: ToolCall, a: Allowed, now = new Date()): 
     }
     case "open_resume":
     case "open_recruiter_mode":
+    case "exit_recruiter_mode":
     case "forget_me":
     case "show_xray":
       return { id, name: call.name, args: {} };
@@ -408,6 +421,8 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
       const bad = c.name === "render_artifact" ? artifactError(c.arguments) : "";
       const op = c.name === "operate" ? controlError(c.arguments, a) : "";
       const sketch = c.name === "draw_diagram" ? diagramError(c.arguments, a) : "";
+      // a misheard repo name ("Lunatic" for Luhnatic) is worth one more try, not a give-up
+      if (c.name === "read_code" || c.name === "show_code") { replies.push({ id: c.id, content: "Rejected: no public repo of his by that exact name, or a path that can't be read. Call read_code with no repo to list his repos, then try again with the exact name (and a path from its file list)." }); continue; }
       replies.push({ id: c.id, content: why ? `Rejected: ${why} Ask the visitor to fix it, then call request_meeting again.` : bad ? `Rejected: ${bad} Fix the data and call render_artifact once more, or answer in text.` : op ? `Rejected: ${op} Fix it and call operate again, or answer in text.` : sketch ? `Rejected: ${sketch} Fix it and call draw_diagram once more, or explain in words.` : "Rejected: unknown tool or argument. Do not retry it; answer in text." });
       continue;
     }
@@ -498,10 +513,12 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
     // except by voice
     const acted = (v.name === "arrange_window" && !toggle) || (ctx.immediate && !needsButton(v.name, ctx) && !(v.name === "operate" && needsClick(v.args)));
     if (v.name === "open_recruiter_mode" && acted) { replies.push({ id: c.id, content: "Switching to recruiter mode now. Say one short line like \"Switching you over now\"; the conversation carries on there." }); continue; }
+    if (v.name === "exit_recruiter_mode" && acted) { replies.push({ id: c.id, content: "Going back to the full site now. Say one short line like \"Taking you back now\"; the conversation carries on there." }); continue; }
     if (v.name === "start_tour" && acted) { replies.push({ id: c.id, content: TOUR_STARTED }); continue; }
     if (v.name === "tour_control") { replies.push({ id: c.id, content: "Sent to the tour on the visitor's screen; say so in a few words." }); continue; }
     const button = v.name === "open_recruiter_mode"
       ? "Offered as an \"Open recruiter mode\" button in the chat; it has not opened. Tell the visitor they can tap it."
+      : v.name === "exit_recruiter_mode" ? "Offered as a \"Back to the full site\" button in the chat; the page hasn't changed. Tell the visitor they can tap it."
       : "Offered as a button the visitor may click. Do not claim it already happened.";
     replies.push({ id: c.id, content: v.result ?? (acted ? "Done: it happened on the visitor's screen just now. Say what you did; never mention a button." : button) });
   }

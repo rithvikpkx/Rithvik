@@ -45,7 +45,7 @@ export type LiveHandlers = {
   ended?: (message: string) => void;
 };
 /** `history` defaults to h.history(), read just before the request; `swap` marks a reconnect for a new voice. */
-export type LivePrefs = { voice: string; style: string; rate: number; history?: string; swap?: boolean };
+export type LivePrefs = { voice: string; style: string; rate: number; history?: string; swap?: boolean; wake?: boolean };
 /** sessionStorage flag: voice mode was on when the page navigated (recruiter mode), so the next page resumes it. */
 export const RESUME_KEY = "rithvik-live-resume";
 
@@ -70,6 +70,13 @@ const APPEND_BUDGET: Record<AppendKind, number> = { thinking: 60, commentary: 6,
 const THINK_QUIET_MS = 1500; // a topic's newest text goes out after this much quiet...
 const THINK_EVERY_MS = 4000; // ...and at most once per topic in this long
 const SWAP_WAIT_MS = 8000; // say() waits this long at most for a voice swap's new session
+/** The server parks a session after idle_timeout_s with no transcript either way, and only speech wakes it, so a tool
+ *  or backend step longer than that would leave its answer waiting until the visitor talks. While work is pending, a
+ *  short holding line goes out this long before the cutoff (its transcript restarts the server's clock)... */
+const HOLD_LEAD_MS = 6000;
+const MAX_HOLDS = 3; // ...at most this many per request
+const HOLDS = ["One sec, still on it.", "Still working on that.", "Almost there."];
+const IDLE_S_DEFAULT = 15; // lib/voice-standby IDLE_S, until the server says otherwise
 const subs = new Set<() => void>();
 let snap: LiveSnap = OFF;
 /** What outlives a voice swap: the mic, the player and its analysers, and when the session budget runs out. */
@@ -87,6 +94,10 @@ type Session = {
   thinking: boolean; h: LiveHandlers; tune: LiveTune;
   /** Standby per session: a swapped-in session starts over, since the new GPT-Live session also rests until speech. */
   sb: Standby;
+  /** Pending work, so a slow request never strands its answer in standby: when the last transcript arrived (the
+   *  server's idle clock), tool calls running here, a tool result sent and not yet spoken about, the delegated backend
+   *  mid-response, holding lines said for this request, and the visitor's latest words (for a reconnect's pick-up). */
+  work: { txAt: number; tools: number; owed: string | null; backend: boolean; holds: number; ask: string; heard: boolean; rewoke: boolean; holdMs: number };
 };
 let s: Session | null = null;
 let spare: Media | null = null; // a swapped-out session's media, waiting for its replacement
@@ -171,6 +182,7 @@ export function liveHold(): (on: boolean) => void {
  *  goes with it (never over the time cap's), and a stretch that runs out ends voice mode. */
 function idleCheck() {
   if (!s) return;
+  holdCheck(s, performance.now());
   const { quietSince, verdict } = idleTick(s.quietAt, performance.now(), narrating > 0 || liveLevels().out > SPEAKING);
   s.quietAt = quietSince;
   if (verdict === "end") { stopLive(ENDED.idle); return; }
@@ -218,15 +230,54 @@ async function onCall(h: LiveHandlers, it: Item) {
   if (!it.call_id || !it.name || answered.has(it.call_id)) return;
   answered.add(it.call_id);
   const mine = s;
-  if (mine) mine.thinking = true;
+  if (mine) { mine.thinking = true; mine.work.tools++; }
   let output: string;
   const t0 = performance.now();
   try { output = await h.tool(it.name, it.arguments ?? "{}"); } catch { output = "Rejected: the action failed."; }
   feedMeter({ t: "tool", ms: performance.now() - t0 });
+  if (mine) mine.work.tools--;
+  const done = `${it.name} returned: ${output.slice(0, 300)}`;
   const dc = s === mine ? s?.dc : undefined; // a voice swap since: the call belonged to the old session
-  if (!dc || dc.readyState !== "open") return;
+  if (!mine || !dc || dc.readyState !== "open") return;
+  // parked while the tool ran: a result sent now would wait for the visitor's next words, so pick it up in a fresh session
+  if (mine.sb.rest === "resting" && !mine.work.rewoke && snap.phase !== "switching") { void rewake(done); return; }
+  mine.work.owed = done;
   dc.send(JSON.stringify({ type: "response.item.create", item: { type: "function_call_output", call_id: it.call_id, output } }));
   dc.send(JSON.stringify({ type: "response.create" }));
+}
+
+/** True while the visitor is owed an answer: a tool running, a result not yet spoken about, or the backend working. */
+const pending = (x: Session) => x.work.tools > 0 || x.work.owed !== null || x.work.backend;
+
+/** The pending-work side of the idle tick: close to the server's standby cutoff with work still pending, RAG says a
+ *  short holding line (an output transcript restarts that clock), at most MAX_HOLDS per request. */
+function holdCheck(x: Session, now: number) {
+  const w = x.work;
+  if (!pending(x) || x.sb.rest === "resting" || w.holds >= MAX_HOLDS || now - w.txAt < w.holdMs || liveLevels().out > SPEAKING) return;
+  if (append("instructions", `<say>${HOLDS[w.holds % HOLDS.length]}</say>`, "hold")) w.holds++;
+  w.txAt = now; // one try per window, sent or not
+}
+
+/** The session was parked (or a tool finished while it was) with an answer still owed, and only speech wakes a parked
+ *  session: reconnect at once (a voice swap's path, keeping the voice, the mic and the budget, with no wake-on-speech
+ *  so it starts listening and talking straight away) and have RAG pick the request back up. Once per request. */
+async function rewake(done?: string) {
+  const x = s;
+  if (!x || x.work.rewoke || snap.phase === "switching") return;
+  x.work.rewoke = true;
+  const ask = x.work.ask.trim(), note = done ?? x.work.owed;
+  set({ phase: "switching", message: "", standby: undefined, warning: undefined });
+  close(true);
+  x.h.turnEnd();
+  await startLive(x.h, { voice: x.tune.voice, style: x.tune.style, rate: x.tune.rate, swap: true, wake: true });
+  const cur = s;
+  if (!cur || cur.m !== x.m) return; // the reconnect failed or voice mode ended meanwhile
+  cur.work.rewoke = true; // never chain reconnects for the same request
+  cur.work.ask = x.work.ask;
+  // the answer is in, but the data channel may still be opening: an append before then would be dropped
+  if (cur.dc.readyState !== "open") await new Promise<void>((r) => { cur.dc.addEventListener("open", () => r(), { once: true }); setTimeout(r, 5000); });
+  if (s !== cur) return;
+  append("instructions", `The connection paused while you were working on the visitor's last request${ask ? ` ("${sayContent(ask).slice(0, 300)}")` : ""}${note ? `; ${sayContent(note)}` : ""}. Don't greet them or mention reconnecting: carry on now, without waiting for them to speak, and give them the answer (look it up again if you need to).`, "rewake");
 }
 
 /** One event from the data channel. Payload fields are read defensively. */
@@ -239,6 +290,11 @@ function onEvent(h: LiveHandlers, raw: string) {
     case "session.started": set({ phase: "ready", message: "" }); touch(); break;
     case "session.input_transcript.delta":
       if (s) s.thinking = true; // the deltas carry no turn boundaries; the agent's transcript groups them (lib/voice-turns)
+      if (s && text) {
+        const w = s.work;
+        if (!w.heard) { w.ask = ""; w.holds = 0; w.rewoke = false; } // a new request: its own holds and pick-up
+        w.heard = true; w.ask = (w.ask + text).slice(-300); w.txAt = performance.now();
+      }
       if (text) h.transcript("user", text);
       if (text) onStandby("input");
       touch();
@@ -246,6 +302,7 @@ function onEvent(h: LiveHandlers, raw: string) {
       break;
     case "session.output_transcript.delta":
       if (s) s.thinking = false;
+      if (s && text) { s.work.heard = false; s.work.txAt = performance.now(); } // a holding line too: the work stays pending
       if (text) h.transcript("agent", text);
       if (text) said = (said + text).slice(-SAID_MAX);
       if (text) onStandby("output");
@@ -256,12 +313,20 @@ function onEvent(h: LiveHandlers, raw: string) {
       if (s) s.thinking = true;
       feedMeter({ t: "backend", at: Date.now() });
       const inner = e.event ?? e.response_event ?? e.data;
+      if (s && inner?.type) { // the backend's lifecycle: a sent tool result is taken up once it starts a response
+        s.work.backend = !/^response\.(completed|done|failed|incomplete|cancelled)$/.test(inner.type);
+        if (inner.type === "response.created") s.work.owed = null;
+      }
       if (inner?.type === "response.output_item.done" && inner.item?.type === "function_call") void onCall(h, inner.item);
       break;
     }
     case "response.output_item.done": if (e.item?.type === "function_call") void onCall(h, e.item); break;
     // standby (no payload beyond `type` is documented): the idle timeout paused inference / speech resumed it
-    case "session.paused": onStandby("paused"); emit({ t: "paused" }); break;
+    case "session.paused":
+      onStandby("paused"); emit({ t: "paused" });
+      // parked with an answer owed: a running tool's result picks it up itself (onCall), anything else does here
+      if (s && pending(s) && s.work.tools === 0) void rewake();
+      break;
     case "session.resumed": onStandby("resumed"); emit({ t: "resumed" }); flushHeld(); break;
     // delivered, not played: the session has the append, whenever it gets to it
     case "session.thinking.appended": emit({ t: "appended", kind: "thinking", id: e.event_id }); break;
@@ -351,7 +416,7 @@ export async function startLive(h: LiveHandlers, prefs: LivePrefs) {
     const page = h.context?.();
     const context = page ? { ...page, selection: undefined, windows: openWindows() } : undefined; // the server allow-lists it again
     const res = await fetch("/api/voice/live", { method: "POST", headers: { "Content-Type": "application/json", ...adminHeaders() }, body: JSON.stringify({ sdp: pc.localDescription?.sdp, ...prefs, history, context, lid: md.lid }) });
-    const data = (await res.json().catch(() => ({}))) as { sdp?: string; error?: string; lid?: unknown };
+    const data = (await res.json().catch(() => ({}))) as { sdp?: string; error?: string; lid?: unknown; idleS?: unknown };
     if (!res.ok || !data.sdp) throw new Error(data.error ?? "Voice mode could not start.");
     if (mine !== gen) throw new Error("");
     if (typeof data.lid === "string") md.lid = data.lid;
@@ -361,7 +426,8 @@ export async function startLive(h: LiveHandlers, prefs: LivePrefs) {
       setTimeout(() => stopLive(ENDED.time), Math.max(0, md.until - Date.now())),
       // a minute out: the stage says so, and the voice is told so it can wrap up rather than be cut off mid-answer
       setTimeout(() => { set({ warning: "time" }); think("session", "About one minute is left in this voice conversation. Mention it briefly once, and that they can start voice mode again afterwards."); }, Math.max(0, md.until - Date.now() - WARN_TIME_MS)),
-    ], quietAt: performance.now(), idle: setInterval(idleCheck, IDLE_TICK_MS), thinking: false, h, tune: tuneOf(prefs), sb: standby() };
+    ], quietAt: performance.now(), idle: setInterval(idleCheck, IDLE_TICK_MS), thinking: false, h, tune: tuneOf(prefs), sb: standby(),
+      work: { txAt: performance.now(), tools: 0, owed: null, backend: false, holds: 0, ask: "", heard: false, rewoke: false, holdMs: Math.max(2500, (typeof data.idleS === "number" ? data.idleS : IDLE_S_DEFAULT) * 1000 - HOLD_LEAD_MS) } };
     s = cur;
     dc.onmessage = (e) => onEvent(h, String(e.data));
     const conn = pc;
