@@ -5,7 +5,7 @@ import { renderProfile, scrubPrivate } from "./profile.ts";
 import { cleanTimeZone, contextPrompt, nearestLandmark, pageUpdate, sanitizeContext } from "./context.ts";
 import { cleanRewrite, rewriteMessages } from "./rewrite.ts";
 import { anchorFor, citedNumbers } from "./highlight.ts";
-import { screenCalls, toolDefs, validateToolCall, type Allowed } from "./tools.ts";
+import { LIVE_ONLY, screenCalls, toolDefs, validateToolCall, type Allowed } from "./tools.ts";
 
 const A: Allowed = {
   projects: [{ slug: "boilerframe", title: "BoilerFrame" }, { slug: "qrify", title: "QRIfy" }],
@@ -113,6 +113,13 @@ test("tools: definitions carry enums from content", () => {
   const op = defs.find((d) => d.function.name === "open_project")!;
   assert.deepEqual((op.function.parameters as { properties: { slug: { enum: string[] } } }).properties.slug.enum, ["boilerframe", "qrify"]);
   assert.equal(defs.length, 15); // + render_artifact, arrange_window, open_recruiter_mode, remember_visitor, read_code
+});
+
+test("tools: { live: true } adds exactly the LIVE_ONLY tools; typed chat never sees them", () => {
+  const typed = new Set(toolDefs(A).map((d) => d.function.name));
+  const extra = toolDefs(A, { live: true }).map((d) => d.function.name).filter((n) => !typed.has(n));
+  assert.deepEqual(new Set(extra), new Set(LIVE_ONLY));
+  for (const n of LIVE_ONLY) assert.ok(!typed.has(n), `${n} leaked into typed chat`);
 });
 
 test("profile: renders every project and role with slugs, no graduation date", () => {

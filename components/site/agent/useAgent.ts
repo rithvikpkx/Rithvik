@@ -46,6 +46,8 @@ export type Host = {
 };
 
 type Cooldown = { until: number; status: 429 | 503 };
+/** A validated tool call as runTool takes it: the stream's tool frame, plus voice mode's structured payload. */
+type ToolEvent = Extract<AgentEvent, { t: "tool" }> & { payload?: unknown };
 type Run = { ctl: AbortController; answered: boolean };
 /** A proposed action waiting to become a button: nothing runs until the visitor clicks it. A `go` that resolves to
  *  false failed (the meeting send), and its button becomes clickable again. */
@@ -254,8 +256,10 @@ export function useAgent(host: Host) {
   /** Handles a model tool call the server already validated; the client re-checks names against content.
    *  Typed chat: side effects only become buttons, so nothing happens until the visitor clicks. Voice mode (`now`):
    *  the visitor asked out loud, so they happen at once with a tool row, except a meeting request and recruiter mode
-   *  (it leaves the page), which still wait for a click. */
-  const runTool = useCallback((e: Extract<AgentEvent, { t: "tool" }>, now = false) => {
+   *  (it leaves the page), which still wait for a click. `e.payload` is the server-built structure of a tool that has
+   *  one (ValidCall.payload; rebuild it with the feature's parser). A case may return the result text for the voice
+   *  model (or a promise of it), e.g. a toy's own state line; liveTool then sends that instead of the server's reply. */
+  const runTool = useCallback((e: ToolEvent, now = false): void | string | Promise<string> => {
     const a = e.args ?? {};
     const tool = { name: pascal(e.name), args: Object.values(a).map((v) => clip(String(v), 40)).join(", ") };
     // cursor mode is the visitor's go-ahead too: the RAG cursor acts the action out on the page, then it runs
@@ -689,7 +693,7 @@ export function useAgent(host: Host) {
   /** Voice mode: one tool call from the live model. The server validates it (the same gate as typed chat); then it
    *  runs here at once and the result text goes back to the model. */
   const liveTool = useCallback(async (name: string, args: string): Promise<string> => {
-    let j: { call?: { id: string; name: string; args: Record<string, string>; result?: string; artifact?: unknown } | null; reply?: string } = {};
+    let j: { call?: { id: string; name: string; args: Record<string, string>; result?: string; artifact?: unknown; payload?: unknown } | null; reply?: string } = {};
     try {
       const res = await fetch("/api/voice/tool", {
         method: "POST", headers: { "Content-Type": "application/json", ...adminHeaders() },
@@ -698,16 +702,18 @@ export function useAgent(host: Host) {
       j = await res.json();
     } catch { return "Rejected: the action could not run."; }
     const c = j.call;
-    liveTools.current.push({ name, result: j.reply ?? "" });
+    let own: void | string | Promise<string> = undefined; // the page's own result, when the tool has one (a toy's new state)
     if (c) {
       // each voice action gets its own button row: the last typed turn's row (and its cap) belongs to that turn
       offers.current = [];
       shown.current = { row: null, keys: [] };
       if (c.artifact) { const p = parseArtifact(c.artifact); if (p.ok) add({ kind: "artifact", spec: p.spec }); }
-      else runTool({ t: "tool", id: c.id, name: c.name, args: c.args, result: c.result }, true);
+      else own = runTool({ t: "tool", id: c.id, name: c.name, args: c.args, result: c.result, ...(c.payload !== undefined ? { payload: c.payload } : {}) }, true);
       flushOffers();
     }
-    return j.reply ?? "Rejected.";
+    const reply = typeof own === "string" || own instanceof Promise ? await Promise.resolve(own).catch(() => "Rejected: the action failed.") : j.reply ?? "Rejected.";
+    liveTools.current.push({ name, result: reply });
+    return reply;
   }, [add, runTool, flushOffers]);
 
   /** What the visitor is looking at (design, open case sheet, section in view), without a selection: voice mode's start

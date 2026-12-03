@@ -56,7 +56,7 @@ export async function POST(req: Request) {
 
   const visitorId = isOwner(req) ? null : visitorIdFromCookie(req.headers.get("cookie"));
   const { kept, replies } = await screenCalls([call], allowed, new Date(), cleanTimeZone(body.timeZone),
-    { immediate: true, ...codeReader(content), ...(visitorId ? { remember: (f: Record<string, string>) => rememberVisitor(visitorId, f) } : {}) });
+    { immediate: true, live: true, ...codeReader(content), ...(visitorId ? { remember: (f: Record<string, string>) => rememberVisitor(visitorId, f) } : {}) });
   // in voice mode the visitor asked out loud, so screen actions happen at once (a meeting request still waits for a click)
   return Response.json({ call: kept[0] ?? null, reply: replies[0]?.content ?? "Rejected." }, { headers: { "Cache-Control": "no-store" } });
 }

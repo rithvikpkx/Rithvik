@@ -88,7 +88,7 @@ export async function POST(req: Request) {
     projects: allowed.projects.map((p) => p.slug),
   });
   const shown = contextPrompt(page), onScreen = shown ? `\n\n${shown}` : "";
-  const tools = toolDefs(allowed).map((t) => ({ type: "function", name: t.function.name, description: t.function.description, parameters: t.function.parameters, strict: false }));
+  const tools = toolDefs(allowed, { live: true }).map((t) => ({ type: "function", name: t.function.name, description: t.function.description, parameters: t.function.parameters, strict: false }));
   let res: Response;
   try {
     res = await fetch("https://api.openai.com/v1/live/sessions", {
