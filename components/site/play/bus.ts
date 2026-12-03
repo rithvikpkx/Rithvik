@@ -1,5 +1,5 @@
 import { PLAY } from "@/lib/play/games";
-import { rateGate } from "@/lib/agent/controls";
+import { rateGate } from "@/lib/agent/operate";
 
 /** The toy bus: how the agent operates the site's interactive parts. A toy (Darkroom, the record player, a game, the
  *  artboard) or the open project window registers named handlers while it is mounted; operate() runs one and returns
@@ -16,6 +16,8 @@ export type BusHost = { openPlay: (id?: string) => void; setLite: (on: boolean) 
 
 /** How long a toy that is opening has to register before the action gives up. */
 const OPEN_WAIT_MS = 4000;
+/** How long one handler may take (a record's first decode included) before the action is reported as failed. */
+const ACT_WAIT_MS = 10_000;
 const TOYS = new Set(PLAY.map((p) => p.id));
 const handlers = new Map<string, Map<string, Handler>>();
 const waiters = new Set<() => void>();
@@ -55,7 +57,8 @@ function whenRegistered(target: string, action: string, ms: number): Promise<boo
 }
 
 /** Runs one action: performance mode through the host; a toy is brought up in the Play window (opened and waited for
- *  when it isn't mounted); the project window must already be open. Never throws: failures come back as "Rejected: …". */
+ *  when it isn't mounted); the project window must already be open. Failures come back as "Rejected: …"; a handler or
+ *  host that throws is turned into one by operate(). */
 async function run(target: string, action: string, args: Record<string, string>, host: BusHost): Promise<string> {
   if (target === "site") {
     if (action !== "performance") return `Rejected: the page has no action "${action}".`;
@@ -75,18 +78,26 @@ async function run(target: string, action: string, args: Record<string, string>,
   } else if (!registered(target, action)) {
     return target === "case" ? "Rejected: no project window is open. Open one with open_project first." : `Rejected: ${target} can't ${action} right now.`;
   }
+  // the toy may have unmounted while it opened; a handler that never settles must not hold the target's lock forever
+  const h = handlers.get(target)?.get(action);
+  if (!h) return "Rejected: the toy closed before it could act.";
+  let timer = 0;
+  const late = new Promise<string>((done) => { timer = window.setTimeout(() => done("Rejected: the toy didn't answer in time."), ACT_WAIT_MS); });
   try {
-    return await handlers.get(target)!.get(action)!(args);
-  } catch (err) {
-    console.warn("[bus]", target, action, err);
-    return "Rejected: that action failed on the page.";
+    return await Promise.race([Promise.resolve(h(args)), late]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
-/** Operates `target`: actions on one target run one after another (each waits for the last), different targets in parallel. */
+/** Operates `target`: actions on one target run one after another (each waits for the last), different targets in parallel.
+ *  Never rejects: anything that throws (a handler, the host) comes back as "Rejected: …". */
 export function operate(target: string, action: string, args: Record<string, string>, host: BusHost): Promise<string> {
   const prev = locks.get(target) ?? Promise.resolve();
-  const next = prev.catch(() => {}).then(() => run(target, action, args, host));
+  const next = prev.then(() => run(target, action, args, host)).catch((err: unknown) => {
+    console.warn("[bus]", target, action, err);
+    return "Rejected: that action failed on the page.";
+  });
   locks.set(target, next);
   void next.finally(() => { if (locks.get(target) === next) locks.delete(target); });
   return next;
