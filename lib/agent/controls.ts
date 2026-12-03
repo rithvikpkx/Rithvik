@@ -7,14 +7,14 @@ import { BY_ID, fill } from "../darkroom/registry.ts";
 import type { Step } from "../darkroom/types.ts";
 import { VIBES, VIBE_BY_NAME } from "../darkroom/vibes.ts";
 import { GAMES } from "../play/games.ts";
+import { KNOBS, LAYERS } from "./operate.ts";
 
 /** Darkroom's stack holds at most this many effects (matches the toy's own cap). */
 export const MAX_STACK = 6;
 /** The validated stack travels as JSON in args.steps, at most this long. */
 export const MAX_STEPS_JSON = 1500;
-export const KNOBS = ["sound", "speed", "delay", "volume"] as const;
-export const LAYERS = ["orig", "lofi", "rev"] as const;
-export const LAYER_NAMES: Record<string, string> = { orig: "Original", lofi: "Lo-fi", rev: "Reverse" };
+// the light half (labels, click rules, the look throttle) lives in operate.ts so browser chunks needn't load the registry
+export { KNOBS, LAYERS, LAYER_NAMES, OPERATE_BUTTON, needsClick, operateLabel, rateGate } from "./operate.ts";
 
 /** How one argument is checked: a clamped number, a record number in the crate, a fixed word, a yes/no, a Darkroom
  *  effect id, one of its parameter keys, a parameter object, a whole stack, or a preset name. */
@@ -69,12 +69,6 @@ export const CONTROLS: Record<string, TargetSpec> = {
   },
   site: { what: "the whole page", actions: { performance: { args: { on: { t: "bool" } }, need: ["on"], doc: "performance mode: a lighter, calmer page" } } },
 };
-
-/** target.action pairs that always wait for the visitor's click, even in voice or cursor mode (they destroy work or
- *  download a file); any action named export counts too. */
-export const OPERATE_BUTTON: ReadonlySet<string> = new Set(["artboard.clear", "darkroom.export"]);
-/** Whether a validated operate call must stay a button. */
-export const needsClick = (a: Record<string, string>) => OPERATE_BUTTON.has(`${a.target}.${a.action}`) || a.action === "export";
 
 type Ok<T> = { ok: true; value: T } | { ok: false; error: string };
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -259,53 +253,4 @@ export function stackLine(steps: Step[], own: boolean): string {
     return `${e.name}${s.intensity < 1 ? ` at ${Math.round(s.intensity * 100)}%` : ""}${ps.length ? ` (${ps.join(", ")})` : ""}`;
   };
   return `Stack: ${steps.map(one).join(" → ")} ${on}.`;
-}
-
-const fxName = (id?: string) => (id && BY_ID.get(id)?.name) || "the last effect";
-const KNOB_NAMES: Record<string, string> = { sound: "Sound", speed: "Speed", delay: "Delay", volume: "Volume" };
-const pct = (v?: string) => `${Math.round(Number(v ?? 0) * 100)}%`;
-
-/** The button / tool-row label for a validated operate call ("Apply VHS-90s in Darkroom"); "" for an unknown pair. */
-export function operateLabel(a: Record<string, string>): string {
-  const game = GAMES.find((g) => g.id === a.target);
-  if (game) return a.action === "restart" ? `Restart ${game.name}` : "";
-  switch (`${a.target}.${a.action}`) {
-    case "darkroom.preset": return `Apply ${VIBE_BY_NAME.get(a.name)?.title ?? a.name} in Darkroom`;
-    case "darkroom.set_stack": return `Apply ${(readSteps(a.steps) ?? []).map((s) => fxName(s.id)).join(" + ") || "a stack"} in Darkroom`;
-    case "darkroom.add": return `Add ${fxName(a.id)} in Darkroom`;
-    case "darkroom.nudge": return `${Number(a.by) < 0 ? "Less" : "More"} ${fxName(a.id)}${a.param && a.param !== "intensity" ? ` ${a.param}` : ""} in Darkroom`;
-    case "darkroom.remove": return `Remove ${fxName(a.id)} in Darkroom`;
-    case "darkroom.clear": return "Clear the Darkroom stack";
-    case "darkroom.randomize": return "Randomize Darkroom";
-    case "darkroom.use_portrait": return "Use the portrait in Darkroom";
-    case "darkroom.state": return "Read Darkroom";
-    case "darkroom.export": return "Export the Darkroom PNG";
-    case "records.play": return "Play the record";
-    case "records.pause": return "Pause the record";
-    case "records.track": return `Play record ${a.n}`;
-    case "records.set": return `Set ${KNOB_NAMES[a.knob] ?? a.knob} to ${pct(a.value)}`;
-    case "records.layer": return `Turn ${a.on === "true" ? "on" : "off"} ${LAYER_NAMES[a.layer] ?? a.layer}`;
-    case "records.seek": return `Seek to ${pct(a.at)}`;
-    case "records.state": return "Read the deck";
-    case "artboard.clear": return "Clear the artboard";
-    case "case.next": return "Next project";
-    case "case.max": return "Maximise the project";
-    case "case.restore": return "Restore the project window";
-    case "case.top": return "Back to the project's top";
-    case "case.close": return "Close the project";
-    case "site.performance": return `Turn ${a.on === "true" ? "on" : "off"} performance mode`;
-  }
-  return "";
-}
-
-/** A rate gate for look and performance-mode changes the agent makes: at most one every `gapMs` and `max` per
- *  `windowMs`, so a chatty model can't flash the page. Returns a check that records the change when it allows it. */
-export function rateGate(gapMs = 3000, max = 3, windowMs = 10_000): (now: number) => boolean {
-  const hits: number[] = [];
-  return (now) => {
-    while (hits.length && now - hits[0] >= windowMs) hits.shift();
-    if ((hits.length && now - hits[hits.length - 1] < gapMs) || hits.length >= max) return false;
-    hits.push(now);
-    return true;
-  };
 }

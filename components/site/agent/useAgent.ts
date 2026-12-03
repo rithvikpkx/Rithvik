@@ -4,7 +4,7 @@ import { cursorOn, perform } from "./cursor";
 import { RESUME_KEY, comment, liveActive, liveId, liveQuiet } from "./live";
 import { play } from "./sfx";
 import { LOOK_WAIT, lookAllowed, operate } from "../play/bus";
-import { needsClick, operateLabel } from "@/lib/agent/controls";
+import { needsClick, operateLabel } from "@/lib/agent/operate";
 import { adminHeaders } from "@/lib/admin-tab";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { historyMessages, loadHistory, pushHistory, saveHistory, stepHistory } from "@/lib/agent/history";

@@ -6,7 +6,7 @@ import { createScope, type Scope } from "./scope";
 import Knob from "./Knob";
 import { Icon as Ic } from "../Glyph";
 import { DUCK, clamp01, fmtTime, semitones, speedRate, toneFilter, toneLabel } from "@/lib/play/deckmap";
-import { KNOBS } from "@/lib/agent/controls";
+import { KNOBS } from "@/lib/agent/operate";
 import { liveActive, liveLevels } from "../agent/live";
 import { register } from "./bus";
 import "./records.css";

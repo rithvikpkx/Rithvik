@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { BY_ID } from "../darkroom/registry.ts";
 import { screenCalls } from "./tools.ts";
-import { MAX_STACK, needsClick, nudgeStep, operateError, operateLabel, rateGate, readSteps, stackLine, validateOperate, vibeSteps } from "./controls.ts";
+import { CONTROLS, MAX_STACK, needsClick, nudgeStep, operateError, operateLabel, rateGate, readSteps, stackLine, validateOperate, vibeSteps } from "./controls.ts";
 
 const A = { songs: 3 };
 const op = (target: string, action: string, args?: Record<string, unknown>) => ({ target, action, ...(args ? { args } : {}) });
@@ -106,6 +106,12 @@ test("controls: artboard clear and exports always need a click; labels read well
   assert.equal(operateLabel(validateOperate(op("angle", "restart"), A)!), "Restart Angle Approximator");
   assert.equal(operateLabel(validateOperate(op("site", "performance", { on: true }), A)!), "Turn on performance mode");
   assert.equal(operateLabel({ target: "darkroom", action: "blur" }), "");
+});
+
+test("controls: every target and action in the table has a label (the page drops a call it can't label)", () => {
+  for (const [target, t] of Object.entries(CONTROLS)) for (const action of Object.keys(t.actions)) {
+    assert.notEqual(operateLabel({ target, action, on: "true", by: "1", n: "1", knob: "speed", value: ".5", layer: "lofi", at: ".5", name: "vhs-90s", id: "vhs", steps: '[{"id":"vhs"}]' }), "", `${target}.${action}`);
+  }
 });
 
 test("controls: nudge moves a share of the range, snaps to the step, and clamps", () => {
