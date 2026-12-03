@@ -1,5 +1,6 @@
 import React from "react";
 import { safeUrl } from "@/lib/chat-actions";
+import { inlineTokens } from "@/lib/agent/markdown";
 
 /* Minimal markdown renderer for chat messages.
    Handles: headings (#/##/###), bold (**), italic (*), inline code (`),
@@ -90,64 +91,24 @@ function parseBlocks(text: string): Block[] {
   return blocks;
 }
 
-// Inline parser: walk a string and emit React nodes for bold/italic/code/link.
-// Order matters — code first (so we don't format inside backticks), then links,
-// then bold, then italic.
+// Inline formatting (code, links, bold, italic): tokenised by lib/agent/markdown.ts (tested), rendered here.
 function renderInline(text: string, keyBase: string): React.ReactNode[] {
-  const nodes: React.ReactNode[] = [];
-  let remaining = text;
-  let key = 0;
-
-  // Single regex with alternation: code | link | bold | italic.
-  // Each alternative is captured so we can identify which one matched.
-  const pattern = /(`[^`]+`)|(\[[^\]]+\]\([^)]+\))|(\*\*[^*]+\*\*)|(\*[^*\n]+\*)|(_[^_\n]+_)/;
-
-  while (remaining.length > 0) {
-    const match = pattern.exec(remaining);
-    if (!match) {
-      nodes.push(remaining);
-      break;
-    }
-
-    const matchIdx = match.index;
-    if (matchIdx > 0) nodes.push(remaining.slice(0, matchIdx));
-
-    const token = match[0];
-    if (match[1]) {
-      // inline code
-      nodes.push(<code key={`${keyBase}-${key++}`}>{token.slice(1, -1)}</code>);
-    } else if (match[2]) {
-      // link [text](url)
-      const linkMatch = /\[([^\]]+)\]\(([^)]+)\)/.exec(token);
-      if (linkMatch) {
+  return inlineTokens(text).map((tok, i) => {
+    const key = `${keyBase}-${i}`;
+    switch (tok.t) {
+      case "text": return tok.v;
+      case "code": return <code key={key}>{tok.v}</code>;
+      case "strong": return <strong key={key}>{tok.v}</strong>;
+      case "em": return <em key={key}>{tok.v}</em>;
+      case "link": {
         // Model output is untrusted: only http(s)/mailto become links, anything else (javascript:, data:, relative) is plain text.
-        const url = safeUrl(linkMatch[2], ["http:", "https:", "mailto:"]);
-        nodes.push(
-          url ? (
-            <a
-              key={`${keyBase}-${key++}`}
-              href={url}
-              {...(url.startsWith("mailto:") ? {} : { target: "_blank", rel: "noopener noreferrer" })}
-            >
-              {linkMatch[1]}
-            </a>
-          ) : (
-            linkMatch[1]
-          )
-        );
+        const url = safeUrl(tok.href, ["http:", "https:", "mailto:"]);
+        return url ? (
+          <a key={key} href={url} {...(url.startsWith("mailto:") ? {} : { target: "_blank", rel: "noopener noreferrer" })}>{tok.v}</a>
+        ) : tok.v;
       }
-    } else if (match[3]) {
-      // **bold**
-      nodes.push(<strong key={`${keyBase}-${key++}`}>{token.slice(2, -2)}</strong>);
-    } else if (match[4] || match[5]) {
-      // *italic* or _italic_
-      nodes.push(<em key={`${keyBase}-${key++}`}>{token.slice(1, -1)}</em>);
     }
-
-    remaining = remaining.slice(matchIdx + token.length);
-  }
-
-  return nodes;
+  });
 }
 
 // Convert a paragraph's line array into rendered children, treating a single

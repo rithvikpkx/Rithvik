@@ -2,9 +2,9 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { adminClient } from "@/lib/supabase-server";
 import { revalidateTag, unstable_cache } from "next/cache";
-import { cleanResumeHtml, pdfProblem, redactResume, staleVersions, MAX_PDF_BYTES } from "./pure";
+import { cleanResumeHtml, isDocExport, pdfProblem, redactResume, sameResumeText, staleVersions, MAX_PDF_BYTES, RESUME_BUCKET } from "./pure";
 
-export const RESUME_BUCKET = "resume";
+export { RESUME_BUCKET };
 const FETCH_TIMEOUT_MS = 15_000;
 export const RESUME_TAG = "resume-text";
 
@@ -40,8 +40,12 @@ async function pull(format: "pdf" | "txt" | "html") {
 }
 
 /** Pulls the Google Doc and stores it if it changed. A pinned (uploaded) resume is left alone unless
- *  `force`. Throws if the export is unreachable or fails validation, so a bad fetch never replaces a good PDF. */
-export async function syncResume({ force = false } = {}): Promise<SyncResult> {
+ *  `force`. Throws if the export is unreachable or fails validation, so a bad fetch never replaces a good PDF.
+ *  `sameTextIsUnchanged` (the daily cron) treats an export whose text matches the current synced version as
+ *  unchanged: the PDF export's bytes differ on every pull (embedded timestamps), so comparing bytes stored a "new"
+ *  version, pruned history and moved the answer-cache hash every day. Manual syncs still compare bytes, so a
+ *  formatting-only edit can be pushed with "Sync now". */
+export async function syncResume({ force = false, sameTextIsUnchanged = false } = {}): Promise<SyncResult> {
   const current = await currentVersion();
   if (current?.pinned && !force) return { status: "skipped", reason: "an uploaded resume is pinned" };
 
@@ -50,7 +54,9 @@ export async function syncResume({ force = false } = {}): Promise<SyncResult> {
   if (bad) throw new Error(`Google Doc PDF rejected: ${bad}`);
   // A private doc answers 200 with an HTML sign-in page, so the type is checked, not just the status.
   if (!txt.type?.startsWith("text/plain") || txt.bytes.length > MAX_PDF_BYTES) throw new Error("Google Doc text export rejected");
-  return storeResume({ pdf: Buffer.from(pdf.bytes), text: new TextDecoder().decode(txt.bytes), source: "gdoc", pinned: false });
+  const text = new TextDecoder().decode(txt.bytes);
+  if (sameTextIsUnchanged && current?.source === "gdoc" && !current.pinned && sameResumeText(current.text, text)) return { status: "unchanged" };
+  return storeResume({ pdf: Buffer.from(pdf.bytes), text, source: "gdoc", pinned: false });
 }
 
 /** Stores a validated PDF as the new current version: upload first, insert, then flip is_current in one
@@ -64,7 +70,10 @@ export async function storeResume(
 
   if (current?.sha256 === sha256) {
     // Same bytes: only the pin can differ (re-uploading the synced PDF, or un-pinning an identical upload).
-    if (current.pinned !== pinned) must(await db.from("resume_versions").update({ pinned }).eq("id", current.id), "unpin");
+    if (current.pinned !== pinned) {
+      must(await db.from("resume_versions").update({ pinned }).eq("id", current.id), "unpin");
+      revalidateTag(RESUME_TAG, { expire: 0 }); // /resume.html serves only while the synced Doc is current and unpinned
+    }
     return { status: "unchanged" };
   }
 
@@ -102,12 +111,18 @@ export const getResumeText = unstable_cache(async (): Promise<string> => {
 }, ["resume-text"], { revalidate: 300, tags: [RESUME_TAG] });
 
 /** The resume as clean HTML (the Google Doc's own export, see cleanResumeHtml), for the resume window: real page
- *  content that session replays can show, unlike a PDF viewer. Cached an hour and dropped by each sync; "" on failure
- *  (the window then falls back to the PDF). */
+ *  content that session replays can show, unlike a PDF viewer. Only while the current version is the synced Doc: with
+ *  an uploaded (pinned) PDF current, /resume.pdf and the agent use the upload, so the Doc's HTML would show a
+ *  different resume. Cached an hour and dropped by each sync or pin change; "" when the upload is current, on failure,
+ *  or when the export is not the Doc (a private doc answers 200 with Google's sign-in page), and the window then falls
+ *  back to the PDF. */
 export const getResumeHtml = unstable_cache(async (): Promise<string> => {
   try {
+    const current = await currentVersion();
+    if (current && (current.source !== "gdoc" || current.pinned)) return "";
     const { bytes, type } = await pull("html");
     if (!type?.startsWith("text/html")) return "";
-    return cleanResumeHtml(new TextDecoder().decode(bytes));
+    const raw = new TextDecoder().decode(bytes);
+    return isDocExport(raw) ? cleanResumeHtml(raw) : "";
   } catch { return ""; }
-}, ["resume-html-v2"], { revalidate: 3600, tags: [RESUME_TAG] });
+}, ["resume-html-v3"], { revalidate: 3600, tags: [RESUME_TAG] });

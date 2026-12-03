@@ -1,9 +1,9 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Excalidraw, MainMenu, exportToBlob, exportToClipboard, exportToSvg, serializeAsJSON } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI, ExcalidrawInitialDataState } from "@excalidraw/excalidraw/types";
 import "@excalidraw/excalidraw/index.css";
-import { useDesign } from "../DesignProvider";
+import { DesignContext } from "../DesignProvider";
 import { useSite } from "../SiteProvider";
 import { Icon as Ic } from "../Glyph";
 
@@ -27,6 +27,13 @@ function loadScene(): ExcalidrawInitialDataState | null {
   try { const s = localStorage.getItem(KEY); return s ? JSON.parse(s) : null; } catch { return null; }
 }
 
+/** Light or dark outside the design engine: /recruiter's `data-rt`, else the system preference. */
+function pageDark(): boolean {
+  if (typeof document === "undefined") return false;
+  const rt = document.documentElement.dataset.rt;
+  return rt ? rt === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
 /** Hands a blob to the browser as a download through a temporary object URL. */
 function download(blob: Blob, name: string) {
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name });
@@ -36,10 +43,11 @@ function download(blob: Blob, name: string) {
 
 /** The Artboard toy: the Excalidraw editor, themed to the active look, saved locally, with an Export menu and a New action. */
 export default function Artboard({ hidden = false }: { hidden?: boolean }) {
-  const { entries, current } = useDesign();
+  // Null-safe: /recruiter and the lab harnesses have no DesignProvider, so the page's own light/dark decides there.
+  const design = useContext(DesignContext);
   const { toast } = useSite();
-  const look = entries.find((e) => e.id === current);
-  const dark = !!(look && (look.kind === "design" ? look.meta.dark : look.dark));
+  const look = design?.entries.find((e) => e.id === design.current);
+  const dark = look ? !!(look.kind === "design" ? look.meta.dark : look.dark) : pageDark();
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const [initial] = useState(loadScene);
   const [panel, setPanel] = useState<"export" | "new" | null>(null);
@@ -88,7 +96,7 @@ export default function Artboard({ hidden = false }: { hidden?: boolean }) {
 
   /** Toggles a panel; the export panel starts from the look's light/dark. */
   const show = (p: "export" | "new") => { if (p === "export") setOpt({ ...opt, dark }); setPanel(panel === p ? null : p); };
-  const esc = (e: React.KeyboardEvent) => { if (e.key === "Escape") setPanel(null); };
+  const esc = (e: React.KeyboardEvent) => { if (e.key === "Escape" && panel) { e.preventDefault(); setPanel(null); } }; // consumed: the agent stays open
 
   return (
     <div

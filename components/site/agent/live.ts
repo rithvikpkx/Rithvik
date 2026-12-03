@@ -1,16 +1,19 @@
 import { useSyncExternalStore } from "react";
 import { adminHeaders } from "@/lib/admin-tab";
 import { QUIET_MAX_MS, QUIET_MS, liveChange, settleMs, tuneOf, type LiveTune } from "@/lib/voice-live";
+import { WAKING_MS, keepSample, standby, standbyStep, type Standby, type StandbyEvent, type WakeSample } from "@/lib/voice-standby";
 
 /** Voice mode: one live voice session over WebRTC (mic up, voice down, events on the "oai-events" data channel), as a
  *  module-level store like ./speech. /api/voice/live trades the browser's offer for OpenAI's answer, so the key never
  *  reaches the page. Transcripts go to the handler the agent registers; levels feed the orb. Sessions are billed by
  *  the minute, so one ends itself after MAX_MS, or IDLE_MS with nobody talking. Settings can change mid-session
  *  (tuneLive): style and speed as an appended instruction, the voice by a quick reconnect that keeps the mic, the
- *  player and the time budget (lib/voice-live decides which). */
+ *  player and the time budget (lib/voice-live decides which). Between turns the server parks a session in standby
+ *  (cheaper; /api/voice/live sets the idle timeout) and speech wakes it: `standby` in the snapshot says so. */
 
-export type Phase = "off" | "connecting" | "switching" | "ready" | "listening" | "thinking" | "speaking" | "error";
-export type LiveSnap = { phase: Phase; message: string; muted?: boolean };
+export type Phase = "off" | "connecting" | "switching" | "ready" | "listening" | "thinking" | "speaking" | "resting" | "error";
+/** `standby`: "resting" while GPT-Live is paused, "waking" for a moment after it resumes; unset otherwise. */
+export type LiveSnap = { phase: Phase; message: string; muted?: boolean; standby?: "resting" | "waking" };
 export type LiveHandlers = {
   /** One transcript delta. Full duplex, so the two speakers' deltas can interleave; there is no end-of-turn event. */
   transcript: (who: "user" | "agent", delta: string) => void;
@@ -30,6 +33,8 @@ export const RESUME_KEY = "rithvik-live-resume";
 
 const MAX_MS = 10 * 60_000;
 const IDLE_MS = 2 * 60_000;
+/** How long a "disconnected" connection gets to recover before the session ends. */
+const RECOVER_MS = 5000;
 const OFF: LiveSnap = { phase: "off", message: "" };
 const subs = new Set<() => void>();
 let snap: LiveSnap = OFF;
@@ -38,6 +43,8 @@ type Media = { mic: MediaStream; audio: HTMLAudioElement; ac: AudioContext; inA:
 type Session = {
   m: Media; pc: RTCPeerConnection; dc: RTCDataChannel; timers: ReturnType<typeof setTimeout>[]; idle?: ReturnType<typeof setTimeout>;
   thinking: boolean; h: LiveHandlers; tune: LiveTune;
+  /** Standby per session: a swapped-in session starts over, since the new GPT-Live session also rests until speech. */
+  sb: Standby;
 };
 let s: Session | null = null;
 let spare: Media | null = null; // a swapped-out session's media, waiting for its replacement
@@ -45,6 +52,7 @@ let gen = 0; // a stop() during connecting makes the late connect bail
 let want: LiveTune | null = null; // the visitor's latest picks while live
 let tuneT: ReturnType<typeof setTimeout> | undefined;
 let tuneGen = 0; // a newer change (or a stop) makes a pending one bail
+let wakes: WakeSample[] = []; // last few wake latencies, across sessions
 
 const set = (next: Partial<LiveSnap>) => { snap = { ...snap, ...next }; subs.forEach((f) => f()); };
 const buf = new Uint8Array(256);
@@ -61,12 +69,36 @@ export function liveLevels(): { mic: number; out: number } {
   return s ? { mic: rms(s.m.inA), out: rms(s.m.outA) } : { mic: 0, out: 0 };
 }
 
-/** Restarts the "nobody is talking" countdown. */
+/** Restarts the "nobody is talking" countdown. Only transcripts call it, never standby's pause/resume: speech-like
+ *  noise can wake the session without anyone saying a word, and a resume that kept the session alive would let a noisy
+ *  room hold it open (and billed) forever. So a quiet session still ends IDLE_MS after the last words, standby or not. */
 function touch() {
   if (!s) return;
   clearTimeout(s.idle);
   s.idle = setTimeout(() => stopLive("Voice mode ended after a quiet stretch."), IDLE_MS);
 }
+
+/** Feeds one standby event to the session's reducer: mirrors resting/waking into the snapshot and logs a wake's
+ *  latency once its first reply arrives. */
+function onStandby(e: StandbyEvent) {
+  if (!s) return;
+  const prev = s.sb.rest;
+  const { s: next, sample } = standbyStep(s.sb, e, performance.now());
+  s.sb = next;
+  if (sample) {
+    wakes = keepSample(wakes, sample);
+    console.debug(`[live] wake latency ${Math.round(sample.ms)} ms`, { replyAfterLastWordsMs: sample.gapMs === null ? null : Math.round(sample.gapMs), firstWake: sample.first });
+  }
+  if (next.rest === prev) return;
+  if (next.rest === "resting") s.thinking = false; // nothing is pending once the server parks the session
+  if (next.rest === "waking") s.timers.push(setTimeout(() => onStandby("settled"), WAKING_MS));
+  const shown = next.rest === "resting" || next.rest === "waking" ? next.rest : undefined;
+  if (shown !== snap.standby) set({ standby: shown }); // starting -> awake changes nothing on screen: no re-render
+}
+
+/** The last few wake latencies (newest last), for a later dashboard. `ms` runs from the wake to RAG's first output, so
+ *  it includes the visitor's own words; `gapMs` runs from their last transcribed words to that output. */
+export const wakeLatencies = (): readonly WakeSample[] => wakes;
 
 type Item = { type?: string; call_id?: string; name?: string; arguments?: string };
 type Inner = { type?: string; item?: Item };
@@ -96,11 +128,13 @@ function onEvent(h: LiveHandlers, raw: string) {
     case "session.input_transcript.delta":
       if (s) s.thinking = true; // the deltas carry no turn boundaries; the agent's transcript groups them (lib/voice-turns)
       if (text) h.transcript("user", text);
+      if (text) onStandby("input");
       touch();
       break;
     case "session.output_transcript.delta":
       if (s) s.thinking = false;
       if (text) h.transcript("agent", text);
+      if (text) onStandby("output");
       touch();
       break;
     case "response.event": { // the backend at work; a finished function call is ours to run
@@ -110,29 +144,44 @@ function onEvent(h: LiveHandlers, raw: string) {
       break;
     }
     case "response.output_item.done": if (e.item?.type === "function_call") void onCall(h, e.item); break;
+    // standby (no payload beyond `type` is documented): the idle timeout paused inference / speech resumed it
+    case "session.paused": onStandby("paused"); break;
+    case "session.resumed": onStandby("resumed"); break;
     case "session.closed": stopLive(); break;
     case "error": case "session.error": console.warn("[live]", e.error?.message ?? raw.slice(0, 200)); break;
   }
 }
 
-/** The phase right now, from levels and events: talking wins, then the voice, then a pending answer. */
+/** The phase right now, from levels and events: talking wins, then the voice, then a pending answer; while parked in
+ *  standby it is "resting" (never "thinking" or "ready"). Connecting and switching win over all of it, so a voice swap
+ *  never flashes "resting". The first audible output after a wake ends that wake's latency clock here, since audio can
+ *  start before its transcript does. */
 export function livePhase(): Phase {
   if (!s || snap.phase === "connecting" || snap.phase === "switching" || snap.phase === "off" || snap.phase === "error") return snap.phase;
   const { mic, out } = liveLevels();
-  return out > 0.04 ? "speaking" : mic > 0.12 ? "listening" : s.thinking ? "thinking" : "ready";
+  if (out > 0.04 && s.sb.wokeAt !== null) onStandby("output");
+  return out > 0.04 ? "speaking" : mic > 0.12 ? "listening" : s.sb.rest === "resting" ? "resting" : s.thinking ? "thinking" : "ready";
 }
 
-/** Opens the mic and the player (with analysers for the orb); `until` starts the session's time budget. */
+/** Opens the mic and the player (with analysers for the orb); `until` starts the session's time budget. If any step
+ *  after the mic fails, it stops the mic and closes the AudioContext it made before rethrowing, so nothing leaks. */
 async function openMedia(): Promise<Media> {
   const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-  const audio = new Audio();
-  audio.autoplay = true;
-  const ac = new AudioContext();
-  void ac.resume();
-  const inA = ac.createAnalyser(), outA = ac.createAnalyser();
-  inA.fftSize = outA.fftSize = 256;
-  ac.createMediaStreamSource(mic).connect(inA);
-  return { mic, audio, ac, inA, outA, until: Date.now() + MAX_MS };
+  let ac: AudioContext | undefined;
+  try {
+    const audio = new Audio();
+    audio.autoplay = true;
+    ac = new AudioContext();
+    void ac.resume();
+    const inA = ac.createAnalyser(), outA = ac.createAnalyser();
+    inA.fftSize = outA.fftSize = 256;
+    ac.createMediaStreamSource(mic).connect(inA);
+    return { mic, audio, ac, inA, outA, until: Date.now() + MAX_MS };
+  } catch (err) {
+    mic.getTracks().forEach((t) => t.stop());
+    void ac?.close().catch(() => {});
+    throw err;
+  }
 }
 
 /** Releases the mic and the player. */
@@ -179,14 +228,25 @@ export async function startLive(h: LiveHandlers, prefs: LivePrefs) {
     if (mine !== gen) throw new Error("");
     await pc.setRemoteDescription({ type: "answer", sdp: data.sdp });
     // the budget carries over a swap, so switching voices never buys extra minutes
-    const cur: Session = { m: md, pc, dc, timers: [setTimeout(() => stopLive("Voice mode ended after 10 minutes."), Math.max(0, md.until - Date.now()))], thinking: false, h, tune: tuneOf(prefs) };
+    const cur: Session = { m: md, pc, dc, timers: [setTimeout(() => stopLive("Voice mode ended after 10 minutes."), Math.max(0, md.until - Date.now()))], thinking: false, h, tune: tuneOf(prefs), sb: standby() };
     s = cur;
     dc.onmessage = (e) => onEvent(h, String(e.data));
-    pc.onconnectionstatechange = () => { if (s === cur && (cur.pc.connectionState === "failed" || cur.pc.connectionState === "disconnected")) stopLive("Voice mode disconnected."); };
-    set({ phase: "ready", message: "" });
+    const conn = pc;
+    let drop: ReturnType<typeof setTimeout> | undefined;
+    conn.onconnectionstatechange = () => {
+      const st = conn.connectionState;
+      clearTimeout(drop);
+      if (s !== cur) return; // already stopped or swapped out (close() closes the connection itself)
+      if (st === "failed" || st === "closed") stopLive("Voice mode disconnected.");
+      // "disconnected" is often a blip WebRTC recovers from on its own: end only if it lasts
+      else if (st === "disconnected") drop = setTimeout(() => { if (s === cur && conn.connectionState !== "connected") stopLive("Voice mode disconnected."); }, RECOVER_MS);
+    };
+    set({ phase: "ready", message: "", standby: undefined });
     touch();
     schedule(); // picks made while this session was connecting
   } catch (err) {
+    // a fresh start's media (openMedia cleans up after itself if it fails partway) or a swap's spare: either way the
+    // mic stops and the AudioContext closes, so a failed or refused start never leaks one
     if (m) release(m);
     pc?.close();
     if (mine !== gen) return;
@@ -220,7 +280,7 @@ export function stopLive(message = "") {
   want = null;
   const x = close(false);
   if (spare) { release(spare); spare = null; } // stopped mid-swap
-  set({ phase: "off", message, muted: false });
+  set({ phase: "off", message, muted: false, standby: undefined });
   x?.h.turnEnd();
   if (message) setTimeout(() => { if (snap.phase === "off") set({ message: "" }); }, 5000);
 }
@@ -255,7 +315,7 @@ async function applyTune() {
     s.tune = next;
   } else if (c.t === "swap") {
     // the voice is fixed at startup: close this session without ending voice mode, then start one with the new voice
-    set({ phase: "switching", message: "" });
+    set({ phase: "switching", message: "", standby: undefined }); // the old session's rest state goes with it
     const x = close(true)!;
     x.h.turnEnd(); // the open turn goes into the history the new session is seeded with
     await startLive(x.h, { voice: next.voice, style: next.style, rate: next.rate, swap: true });

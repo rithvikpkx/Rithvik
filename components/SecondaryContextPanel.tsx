@@ -4,12 +4,14 @@ import { useEffect, useState, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
   listSecondaryDocuments,
-  uploadSecondaryDocument,
+  secondaryUploadUrl,
+  processSecondaryUpload,
   deleteSecondaryDocument,
   backfillPrimaryEmbeddings,
   reembedSecondaryDocuments,
   type SecondaryDocRow,
 } from "@/app/admin/rag-actions";
+import { uploadToSigned } from "@/lib/storage-upload";
 import { getRagTemperature, updateRagTemperature } from "@/app/admin/actions";
 import { useEditMode } from "./EditModeProvider";
 
@@ -93,9 +95,11 @@ export default function SecondaryContextPanel() {
     for (const file of list) {
       setBusy(`Uploading ${file.name}…`);
       try {
-        const fd = new FormData();
-        fd.set("file", file);
-        await uploadSecondaryDocument(fd);
+        // straight to Storage through a signed URL, then indexed by path: a FormData body over 1 MB never reached the action
+        const mime = file.type || "application/octet-stream";
+        const { path, token } = await secondaryUploadUrl({ filename: file.name, size: file.size });
+        await uploadToSigned("secondary", path, token, file, mime);
+        await processSecondaryUpload({ path, filename: file.name, mime });
       } catch (e) {
         // Collect rather than overwrite — a multi-file drop used to surface
         // only whichever file happened to fail last.

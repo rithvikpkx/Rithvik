@@ -16,6 +16,24 @@ const A: Allowed = {
 };
 const call = (name: string, args: unknown, id = "c1") => ({ id, name, arguments: typeof args === "string" ? args : JSON.stringify(args) });
 
+test("tools: arrange_window open/close are capped side effects and buttons; moves apply at once", async () => {
+  const w = (action: string, id: string) => call("arrange_window", { window: "resume", action }, id);
+  const typed = await screenCalls([w("open", "a"), w("move", "b"), w("close", "c"), w("front", "d"), call("open_resume", {}, "e")], A);
+  // open + close + open_resume = 3 side effects: the third is trimmed; moving and raising never count
+  assert.deepEqual(typed.kept.map((k) => k.id), ["a", "b", "c", "d"]);
+  assert.match(typed.replies.find((r) => r.id === "a")!.content, /Offered as a button/);
+  assert.match(typed.replies.find((r) => r.id === "b")!.content, /Done/);
+  const voice = await screenCalls([w("open", "a")], A, new Date(), undefined, { immediate: true });
+  assert.match(voice.replies[0].content, /Done/);
+});
+
+test("tools: recruiter mode is a button even in voice/cursor mode", async () => {
+  for (const ctx of [{}, { immediate: true }]) {
+    const r = await screenCalls([call("open_recruiter_mode", {}, "r")], A, new Date(), undefined, ctx);
+    assert.match(r.replies[0].content, /Open recruiter mode" button.*has not opened/);
+  }
+});
+
 test("tools: valid names pass, normalised to the canonical value", () => {
   assert.deepEqual(validateToolCall(call("open_project", { slug: "BoilerFrame" }), A)?.args, { slug: "boilerframe" });
   assert.deepEqual(validateToolCall(call("show_section", { id: "project-qrify" }), A)?.args, { id: "project-qrify" });
@@ -138,7 +156,7 @@ test("highlight: anchors come from retrieval metadata, validated against content
   assert.equal(anchorFor("projects", { slug: "boilerframe" }, ok), "project-boilerframe");
   assert.equal(anchorFor("projects", { slug: "draft" }, ok), undefined);
   assert.equal(anchorFor("experience", { slug: "tinyml-research" }, ok), "experience-tinyml-research");
-  assert.equal(anchorFor("education", { school: "Purdue" }, ok), "about");
+  assert.equal(anchorFor("education", { school: "Purdue" }, ok), "education"); // #education sits inside Experience
   assert.equal(anchorFor("site_content", { key: "contact.sub" }, ok), "contact");
   assert.equal(anchorFor("site_content", { key: "v7.faq" }, ok), "questions");
   assert.equal(anchorFor("site_content", { key: "rag.temperature" }, ok), undefined);

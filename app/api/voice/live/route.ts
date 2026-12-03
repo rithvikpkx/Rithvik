@@ -14,6 +14,7 @@ import { isOwner } from "@/lib/track/owner";
 import { knownVisitor } from "@/lib/track/store";
 import { visitorIdFromCookie } from "@/lib/track/schema";
 import { STYLES, clampRate, paceOf, pickStyle, pickVoice } from "@/lib/voice";
+import { standbySession } from "@/lib/voice-standby";
 
 const PER_KEY = LIVE_PER_KEY; // voice sessions per IP (IPv6: per /64) per hour: each is billed by the minute
 const GLOBAL = 30;      // all visitors per hour: worst case ~$15/hr at the 10-minute cap
@@ -27,6 +28,8 @@ const SWAP_PER_KEY = 6;
 const SWAP_GLOBAL = 30;
 const SWAP_WINDOW_S = 11 * 60; // the 10-minute session budget plus slack: a swap only follows a start this recent
 const BACKEND = process.env.VOICE_LIVE_BACKEND_MODEL || CHAT_MODEL;
+// standby after VOICE_IDLE_S quiet seconds (billed at the lower standby rate); speech above VOICE_WAKE_VAD wakes it
+const STANDBY = standbySession(process.env.VOICE_IDLE_S, process.env.VOICE_WAKE_VAD);
 
 /** Rate-limits one start: a swap that follows a counted start from the same key draws on the swap bucket, anything
  *  else (including a "swap" with no recent start) on the hourly conversation quota. */
@@ -74,6 +77,7 @@ export async function POST(req: Request) {
           model: "gpt-live-1.1",
           instructions: liveInstructions(STYLES[pickStyle(style)], paceOf(clampRate(rate))) + swapped + (known ? `\n${known}` : "") + carry,
           audio: { output: { voice: pickVoice(voice) } },
+          ...STANDBY,
           delegation: { type: "responses", responses: { model: BACKEND, instructions: liveBackendInstructions(profile, calendar, looksPrompt(allowed.looks)) + (known ? `\n\nVisitor:\n${known}` : "") + carry, tools, tool_choice: "auto" } },
         },
         transport: { type: "webrtc", sdp },

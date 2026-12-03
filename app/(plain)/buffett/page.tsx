@@ -4,12 +4,16 @@
    <img> is the point of the page. File-level so editor reformatting can't detach a directive. */
 import { getContent } from "@/lib/content";
 import type { Content } from "@/lib/content";
+import { isHttpUrl } from "@/lib/content/validate";
 
 // Same cadence as the homepage content cache.
 export const revalidate = 60;
 
 const BH = "https://www.berkshirehathaway.com";
 const center = { textAlign: "center" } as const;
+/** A DB link value for an href, or undefined unless it is http(s): the same scheme gate the v7 case sheet applies (a
+ *  `javascript:` value saved by mistake must not become a live link). */
+const safe = (u: string | undefined) => (u && isHttpUrl(u) ? u : undefined);
 
 /** A two-column table of plain link lists, the way the real home page lays out its index. */
 function Index({ items }: { items: [href: string, label: string, note?: string][] }) {
@@ -82,8 +86,8 @@ export default async function Buffett() {
 				{c.line}
 			</p>
 			<p style={center}>
-				<a href={`mailto:${email}`}>Email</a> | <a href={c.links.github}>GitHub</a> |{" "}
-				<a href={c.links.linkedin}>LinkedIn</a> | <a href="/resume.pdf">Resume</a>
+				<a href={`mailto:${email}`}>Email</a> | <a href={safe(c.links.github)}>GitHub</a> |{" "}
+				<a href={safe(c.links.linkedin)}>LinkedIn</a> | <a href="/resume.pdf">Resume</a>
 			</p>
 
 			<Index
@@ -119,9 +123,9 @@ export default async function Buffett() {
 						))}
 					</ul>
 					{p.tags.length ? <p>Technologies: {p.tags.join(", ")}</p> : null}
-					{Object.keys(p.links).length ? (
+					{Object.values(p.links).some(isHttpUrl) ? (
 						<p>
-							{Object.entries(p.links).map(([label, url], i) => (
+							{Object.entries(p.links).filter(([, url]) => isHttpUrl(url)).map(([label, url], i) => (
 								<span key={label}>
 									{i ? " | " : ""}
 									<a href={url}>{label}</a>

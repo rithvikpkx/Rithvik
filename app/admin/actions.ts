@@ -8,7 +8,7 @@ import {
 } from "@/lib/embeddings";
 import { requireAuth } from "./auth-helper";
 import type { GlobeMarker, GlobeMarkerKind, Project, Experience } from "@/lib/types";
-import { TEMPERATURE_KEY, TEMP_DEFAULT, clampTemperature } from "@/lib/rag-settings";
+import { TEMPERATURE_KEY, TEMP_DEFAULT, clampTemperature, skipEmbedding } from "@/lib/rag-settings";
 
 type PublishableRow = { id: string; published: boolean };
 
@@ -175,6 +175,7 @@ export async function upsertSiteContent(key: string, value: string) {
     .upsert({ key, value }, { onConflict: "key" });
   if (error) throw new Error(error.message);
   revalidate();
+  if (skipEmbedding(key)) return; // settings and legacy pre-v7 keys never enter retrieval
   await safeEmbed(`site_content ${key}`, async () =>
     embedPrimary("site_content", key, await buildSiteContentText(key, value), { key }));
 }

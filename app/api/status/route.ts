@@ -10,5 +10,10 @@ export async function GET(req: Request) {
 		const build = { commit: null, model: CHAT_MODEL, auxModel: AUX_MODEL };
 		return Response.json(fixtureStatus(Date.now(), build), { headers: { "Cache-Control": "no-store" } });
 	}
-	return Response.json(await getStatus(), { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" } });
+	try {
+		return Response.json(await getStatus(), { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" } });
+	} catch {
+		// getStatus throws when every metrics read failed (DB down): say so honestly rather than serve zeros, uncached
+		return Response.json({ error: "Status data is unavailable right now." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+	}
 }
