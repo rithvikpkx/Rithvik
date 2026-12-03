@@ -296,8 +296,8 @@ export function useAgent(host: Host) {
 
   /** Handles a model tool call the server already validated; the client re-checks names against content.
    *  Typed chat: side effects only become buttons, so nothing happens until the visitor clicks. Voice mode (`now`):
-   *  the visitor asked out loud, so they happen at once with a tool row, except a meeting request and recruiter mode
-   *  (it leaves the page), which still wait for a click. `e.payload` is the server-built structure of a tool that has
+   *  the visitor asked out loud, so they happen at once with a tool row (recruiter mode too: RAG asked first and the
+   *  visitor said yes), except a meeting request, which still waits for a click. `e.payload` is the server-built structure of a tool that has
    *  one (ValidCall.payload; rebuild it with the feature's parser). A case may return the result text for the voice
    *  model (or a promise of it), e.g. a toy's own state line; liveTool then sends that instead of the server's reply. */
   const runTool = useCallback((e: ToolEvent, now = false): void | string | Promise<string> => {
@@ -391,16 +391,22 @@ export function useAgent(host: Host) {
       }
       case "open_resume": act("resume", "Open resume", host.openResume); return;
       case "open_recruiter_mode": {
-        if (location.pathname === "/recruiter") return;
+        // already there: say so, or the voice would announce a switch that never comes
+        if (location.pathname === "/recruiter") return now ? "Rejected: the visitor is already in recruiter mode." : undefined;
         /** Leaves for recruiter mode; mid-conversation by voice it lets RAG finish the sentence and the next page resumes. */
         const go = () => {
           if (!liveActive()) { toRecruiter(); return; }
           try { sessionStorage.setItem(RESUME_KEY, "1"); } catch { /* voice won't resume */ }
-          void liveQuiet().then(toRecruiter);
+          void liveQuiet().then(() => {
+            // the visitor ended voice mode while RAG finished its sentence: the next page must not start it again
+            if (!liveActive()) try { sessionStorage.removeItem(RESUME_KEY); } catch { /* nothing stored */ }
+            toRecruiter();
+          });
         };
-        // by voice RAG asked out loud and the visitor said yes, so it switches over (no button); typed chat and cursor
-        // mode keep the button, since leaving the page there is the visitor's click
-        if (now && liveActive()) go(); else offer("recruiter", "Open recruiter mode", go);
+        // by voice RAG asked out loud and the visitor said yes, so it switches over (no button, a tool row like the
+        // other voice actions); typed chat and cursor mode keep the button, since leaving the page there is a click
+        if (now && liveActive()) { add({ kind: "tool", name: tool.name, args: tool.args, result: "Switching to recruiter mode" }); go(); }
+        else offer("recruiter", "Open recruiter mode", go);
         return;
       }
       case "operate": { // a toy, the open project or performance mode, through the toy bus (components/site/play/bus.ts)

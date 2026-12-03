@@ -136,7 +136,9 @@ export function toolDefs(a: Allowed, opts: { live?: boolean } = {}): ToolDef[] {
       job: { type: "string", description: "A job posting they shared: its link or its text" },
     }),
     fn("forget_me", "Forget this visitor: erase the conversation memory you keep between visits and the details they shared about themselves, and stop remembering them on this browser. Call it only when they clearly ask you to forget them or not to remember them.", {}),
-    fn("open_recruiter_mode", "Switch to recruiter mode: a minimal, content-first page with the resume, experience, projects and an email form all open. Offer it when the visitor says they are a recruiter, hiring manager or hiring, or asks for just the essentials. It never opens by itself: the visitor gets an \"Open recruiter mode\" button.", {}),
+    fn("open_recruiter_mode", `Switch to recruiter mode: a minimal, content-first page with the resume, experience, projects and an email form all open. Offer it when the visitor says they are a recruiter, hiring manager or hiring, or asks for just the essentials. ${opts.live
+      ? "Ask out loud first and call it only after the visitor says yes: by voice the page switches over at once and the conversation carries on there."
+      : "It never opens by itself: the visitor gets an \"Open recruiter mode\" button."}`, {}),
     fn("arrange_window", "Open, close, move, resize or bring forward one of the site's floating windows: chat (this conversation, floated as a window), email (the composer), resume, play (the games), project (the open project; open one with open_project). Use it when the visitor asks to open, close, move, resize, tile or arrange windows, e.g. resume on the left and chat on the right. Moving, resizing and bringing forward apply at once; opening or closing follows the same rule as the other actions.", {
       window: enumOf([...WINDOWS], "Which window"),
       action: enumOf([...WINDOW_ACTIONS], "open (also places it), close, move (and/or resize), or front"),

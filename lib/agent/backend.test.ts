@@ -37,6 +37,11 @@ test("tools: recruiter mode is a button in typed chat and cursor mode, and switc
   assert.match(v.replies[0].content, /Switching to recruiter mode now/);
   const m = await screenCalls([call("request_meeting", { name: "A", email: "a@b.co", times: "Mon 3pm" }, "m")], A, new Date(), undefined, { immediate: true, live: true });
   assert.doesNotMatch(m.replies[0]?.content ?? "", /Done: it happened/); // a meeting request still waits for a click
+  // each model reads the rule that holds for it: a button in typed chat, a spoken yes first by voice
+  const desc = (live: boolean) => toolDefs(A, { live }).find((d) => d.function.name === "open_recruiter_mode")!.function.description;
+  assert.match(desc(false), /"Open recruiter mode" button/);
+  assert.match(desc(true), /only after the visitor says yes/);
+  assert.doesNotMatch(desc(true), /button/);
 });
 
 test("tools: valid names pass, normalised to the canonical value", () => {
