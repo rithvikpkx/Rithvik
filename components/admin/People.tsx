@@ -13,6 +13,8 @@ import ChatReplica from "./ChatReplica";
 import Globe from "./Globe";
 import Trash from "./Trash";
 import VisitStory from "./VisitStory";
+import VisitorMemory from "./VisitorMemory";
+import type { MemoryRow } from "@/lib/track/memory";
 import { deleteVisitor } from "@/app/admin/chats-actions";
 import { KeyNav, Logo } from "./live";
 import { ago, Empty, Panel, seen, stamp, workDomain } from "./ui";
@@ -171,9 +173,11 @@ function Visit({ v, events, seqs, open, replay, i }: { v: VisitRow; events: Even
 }
 
 /** /admin/visitors/<id>: who they are, every visit as a track, their conversations as agent-window replicas. */
-export function VisitorInspector({ v, visits, chats, messages, base, now, replay }: {
+export function VisitorInspector({ v, visits, chats, messages, base, now, replay, memory }: {
   v: VisitorRow; visits: (VisitRow & { events: EventRow[]; replaySeqs: number[] })[]; chats: ChatLink[]; messages: Map<string, MessageRow[]>;
   base: string; now: number; replay?: unknown[];
+  /** Conversation memory; the panel shows only when given (the lab fixtures leave it out). */
+  memory?: MemoryRow | null;
 }) {
   const who = whoLabel(v);
   const groups: [string, [string, string | null | undefined][]][] = [
@@ -220,6 +224,12 @@ export function VisitorInspector({ v, visits, chats, messages, base, now, replay
           <dl>{raw.map(([k, x]) => <Fragment key={k}><dt>{k}</dt><dd>{x}</dd></Fragment>)}</dl>
         </details>
       </Panel>
+
+      {memory !== undefined && (
+        <Panel label="memory" aside="what RAG remembers between visits">
+          <VisitorMemory id={v.id} memory={memory} off={v.memory_off} />
+        </Panel>
+      )}
 
       {typeof v.lat === "number" && typeof v.lng === "number" && (
         <Panel label="where">

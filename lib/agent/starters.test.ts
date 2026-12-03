@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture } from "../content/fixture.ts";
-import { STARTER_QUESTIONS, starterAnswer } from "./starters.ts";
+import { STARTER_QUESTIONS, TOUR_CHIP, isTourChip, starterAnswer } from "./starters.ts";
 
 test("every starter answers from content and mentions real facts", () => {
   for (const q of STARTER_QUESTIONS) assert.ok(starterAnswer(fixture, q), q);
@@ -25,4 +25,9 @@ test("answers track content edits and never invent a graduation date", () => {
 test("non-starters return null", () => {
   assert.equal(starterAnswer(fixture, "Tell me a joke"), null);
   assert.equal(starterAnswer(fixture, ""), null);
+});
+
+test("the tour chip is recognised however it is typed, and has no answer text of its own", () => {
+  assert.ok(isTourChip(TOUR_CHIP) && isTourChip("60 second tour!") && !isTourChip("tour"));
+  assert.equal(starterAnswer(fixture, TOUR_CHIP), null);
 });

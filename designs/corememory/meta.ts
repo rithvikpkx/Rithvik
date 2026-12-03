@@ -119,11 +119,11 @@ vec3 scene(vec2 sp, float aa, vec2 S, vec2 fc){
     float hw = .0648;
     vec2 qs = f - vec2(.08, .11), es = .7071 * vec2(qs.x + s * qs.y, qs.y - s * qs.x);
     b = mix(b, vec3(.216, .137, .059), .42 * (1. - smoothstep(-.03, .12, abs(ell(es, ab)) - hw)));
-    // a magnetised core (a 1) glows in its hole
+    // a magnetised core (a 1) glows in its hole, a little brighter while RAG speaks
     vec2 e = .7071 * vec2(f.x + s * f.y, f.y - s * f.x);
     float rho = length(f) / .306;
     float glow = rho < .5 ? mix(.95, .38, rho * 2.) : mix(.38, 0., clamp(rho * 2. - 1., 0., 1.));
-    b = mix(b, vec3(.949, .502, .125), bit * glow * (1. - smoothstep(1. - w * 4., 1. + w * 4., length(e / vec2(.324, .27 * sy)))));
+    b = mix(b, vec3(.949, .502, .125), min(1., bit * glow * (1. + .15 * u_voice.x)) * (1. - smoothstep(1. - w * 4., 1. + w * 4., length(e / vec2(.324, .27 * sy)))));
     float d = ell(e, ab), t = clamp(d / hw, -1., 1.);
     vec2 ne = normalize(e / (ab * ab) + 1e-5), n2 = .7071 * vec2(ne.x - s * ne.y, s * ne.x + ne.y);
     vec3 n = normalize(vec3(n2 * t, sqrt(1. - t * t) + .15)), L = normalize(LAMP);

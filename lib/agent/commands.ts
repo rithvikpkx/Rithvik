@@ -15,9 +15,11 @@ export const COMMANDS: [name: string, help: string][] = [
   ["/theme", "Switch design: /theme <name|random|list>"],
   ["/palette", "Switch palette: /palette <slug>"],
   ["/lite", "Performance mode: /lite [on|off]"],
+  ["/sound", "Sound effects for RAG's actions: /sound [on|off]"],
   ["/status", "Open the live status page"],
   ["/buffett", "Open the plain-HTML Warren Buffett page"],
   ["/now", "Where Rithvik is right now"],
+  ["/tour", "A narrated tour of the site: /tour [quick|engineer|recruiter]"],
   ["/share", "Copy a link to this conversation"],
   ["/copy", "Copy the transcript as Markdown"],
   ["/export", "Copy the transcript as Markdown"],
@@ -25,6 +27,7 @@ export const COMMANDS: [name: string, help: string][] = [
   ["/voice", "How to talk to the agent"],
   ["/history", "Show recent prompts"],
   ["/usage", "Rate limit, tokens and timings"],
+  ["/forget", "Forget what RAG remembers about you"],
   ["/clear", "Clear the conversation"],
   ["/fullscreen", "Toggle full screen"],
   ["/quit", "Close the agent"],
@@ -45,7 +48,7 @@ export function isAdminCommand(cmd: { name: string; arg: string }): boolean {
 }
 
 /** Commands that take no argument, so the palette runs them on Enter instead of completing. */
-export const NO_ARG = new Set(["/help", "/home", "/about", "/work", "/resume", "/experience", "/contact", "/status", "/buffett", "/now", "/share", "/copy", "/download", "/voice", "/clear", "/export", "/history", "/usage", "/fullscreen", "/quit", "/embed", "/docs", "/resume sync"]);
+export const NO_ARG = new Set(["/help", "/home", "/about", "/work", "/resume", "/experience", "/contact", "/status", "/buffett", "/now", "/share", "/copy", "/download", "/voice", "/clear", "/export", "/history", "/usage", "/forget", "/fullscreen", "/quit", "/embed", "/docs", "/resume sync"]);
 
 /** Commands that do nothing without an argument: a /help chip fills the input instead of running them. */
 export const NEEDS_ARG = new Set(["/palette"]);

@@ -3,8 +3,14 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyEvent } from
 import { Icon } from "../Glyph";
 import { RATE_MAX, RATE_MIN, VOICES, VOICE_GROUPS, ttsVoice, type Voice as VoiceInfo } from "@/lib/voice";
 import { setSpeaker, setVoicePrefs, speak, stopSpeaking, useSpeaker } from "./speech";
-import { RESUME_KEY, liveLevels, livePhase, startLive, stopLive, tuneLive, unmuteLive, useLive, type LiveHandlers, type Phase } from "./live";
+import { RESUME_KEY, liveActive, liveLevels, livePhase, startLive, stopLive, tuneLive, unmuteLive, useLive, type LiveHandlers, type Phase } from "./live";
+import { play, setSfx, useSfx } from "./sfx";
 import { useVoice } from "./useVoice";
+import { startPageFeed } from "./pageFeed";
+import { tourRunning } from "./tour";
+import { setCopilot, startCopilot, useCopilot } from "./copilot";
+import { useSite } from "../SiteProvider";
+import { pulseEnd, pulseTick, pulseTool } from "./pulse";
 import Standby from "./Standby";
 import { escElsewhere } from "./keys";
 import { VOICE_START } from "./voiceHint";
@@ -57,6 +63,9 @@ function VoiceChips({ value }: { value: string }) {
 export default function Voice({ onTranscript, live }: { onTranscript: (text: string) => void; live: LiveHandlers }) {
   const { state, message, meterRef, start, stop } = useVoice(onTranscript);
   const sp = useSpeaker();
+  const sfx = useSfx();
+  const copilot = useCopilot();
+  const { content } = useSite();
   const lv = useLive();
   const on = lv.phase !== "off" && lv.phase !== "error";
   const [open, setOpen] = useState(false);
@@ -79,6 +88,7 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
     let raf = 0, mic = 0, out = 0, last: Phase | "" = "";
     const tick = () => {
       const l = liveLevels(), ph = livePhase();
+      pulseTick(l.out, ph); // the living site: the page breathes with RAG's voice (./pulse; this loop is its only clock)
       mic += (l.mic - mic) * 0.35; out += (l.out - out) * 0.35; // smoothed, so the orb breathes instead of flickering
       if (!still && bar) { bar.style.setProperty("--lvl", mic.toFixed(3)); bar.style.setProperty("--out", out.toFixed(3)); }
       if (ph !== last) {
@@ -89,8 +99,15 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
       raf = requestAnimationFrame(tick);
     };
     tick();
-    return () => { cancelAnimationFrame(raf); bar?.removeAttribute("data-live"); bar?.style.removeProperty("--lvl"); bar?.style.removeProperty("--out"); };
+    return () => { cancelAnimationFrame(raf); pulseEnd(); bar?.removeAttribute("data-live"); bar?.style.removeProperty("--lvl"); bar?.style.removeProperty("--out"); };
   }, [on]);
+
+  // While voice mode is on, the page feed keeps the session told what the visitor is looking at.
+  useEffect(() => (on ? startPageFeed(() => handlers.current.context?.()) : undefined), [on]);
+  // ...and the co-pilot may offer help, a few times at most (lib/agent/copilot has the rules)
+  const site = useRef(content);
+  useEffect(() => { site.current = content; });
+  useEffect(() => (on ? startCopilot(() => site.current) : undefined), [on]);
 
   // Picks made during a session apply to it: style and speed at once, a new voice after a quick reconnect (./live).
   useEffect(() => { if (on) tuneLive({ voice: sp.voice, style: sp.style, rate: sp.rate }); }, [on, sp.voice, sp.style, sp.rate]);
@@ -110,14 +127,18 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
   const begin = () => {
     stopSpeaking(); stop(true);
     void startLive(
-      { transcript: (w, d) => handlers.current.transcript(w, d), turnEnd: () => handlers.current.turnEnd(), tool: (n, a) => handlers.current.tool(n, a),
-        history: () => handlers.current.history?.() ?? "", refreshUsage: () => handlers.current.refreshUsage?.() }, // read per call: a voice swap needs the latest
+      { transcript: (w, d) => handlers.current.transcript(w, d), turnEnd: () => handlers.current.turnEnd(), tool: (n, a) => handlers.current.tool(n, a).then((r) => pulseTool(n, r)),
+        history: () => handlers.current.history?.() ?? "", refreshUsage: () => handlers.current.refreshUsage?.(),
+        context: () => handlers.current.context?.() ?? {} }, // read per call: a voice swap needs the latest
       { voice: sp.voice, style: sp.style, rate: sp.rate },
-    ).then(() => handlers.current.refreshUsage?.());
+    ).then(() => {
+      if (liveActive()) play("start"); // connected (a failed or cancelled start stays silent)
+      handlers.current.refreshUsage?.();
+    });
   };
   /** Starts or ends voice mode (this click is the gesture the mic and audio need). */
   const toggleLive = () => {
-    if (on) { stopLive(); return; } // stopLive closes the transcript rows too
+    if (on) { stopLive(); play("stop"); return; } // stopLive closes the transcript rows too
     begin();
   };
   // Voice mode was on when the page changed (e.g. into recruiter mode): pick the conversation back up.
@@ -135,9 +156,10 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       // (not while a window, the Artboard or a dialog has focus: those own their Esc)
-      if (e.key === "Escape" && (keys.current.busy || keys.current.speaking || keys.current.on) && !escElsewhere(e, pop.current?.closest(".agent") ?? null)) {
+      // (and not during a tour: its first Esc pauses it, the next stops it, and voice mode stays on)
+      if (e.key === "Escape" && !tourRunning() && (keys.current.busy || keys.current.speaking || keys.current.on) && !escElsewhere(e, pop.current?.closest(".agent") ?? null)) {
         e.stopPropagation(); stopSpeaking(); stop(true); setOpen(false);
-        if (keys.current.on) stopLive();
+        if (keys.current.on) { stopLive(); play("stop"); } // the same falling pair as the button
         return;
       }
       if (e.key !== " " || e.metaKey || e.ctrlKey || e.altKey || keys.current.on) return;
@@ -214,6 +236,12 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
           <span className="vo-pop" role="dialog" aria-label="Voice settings">
             {/* on phones the capsule keeps only voice mode and this popover, so read-aloud moves in here */}
             <label className="vo-k vo-aloud"><input type="checkbox" checked={sp.on} onChange={(e) => setSpeaker(e.target.checked)} /> Read replies aloud</label>
+            <label className="vo-k vo-sfx" title="Soft clicks and chimes when RAG acts on the page">
+              <input type="checkbox" checked={sfx} onChange={(e) => setSfx(e.target.checked)} /> <Icon name="volume-2" /> Sound effects
+            </label>
+            <label className="vo-k vo-sfx" title="In voice mode RAG may offer help now and then (three times at most), like explaining what you highlighted">
+              <input type="checkbox" checked={copilot} onChange={(e) => setCopilot(e.target.checked)} /> <Icon name="mouse-pointer-2" /> Co-pilot remarks
+            </label>
             <span className="vo-k">Voice</span>
             <VoiceChips value={sp.voice} />
             <span className="vo-note">{picked.note}</span>

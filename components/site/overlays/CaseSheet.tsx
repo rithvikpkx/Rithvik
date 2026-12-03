@@ -5,6 +5,7 @@ import { useSite } from "../SiteProvider";
 import ProjectArt from "../work/ProjectArt";
 import Window from "../windows/Window";
 import { place, windowEl } from "../windows/stack";
+import { register } from "../play/bus";
 import "../case/case.css";
 
 const isHttp = (u: string) => /^https?:\/\//i.test(u);
@@ -39,6 +40,19 @@ export default function CaseSheet({ slug }: { slug: string }) {
     prev.current = { l: w.style.left, t: w.style.top, w: w.style.width, h: w.style.height };
     place(w, "center", "full");
   };
+
+  // The agent's controls for the open project (target "case") while this window is mounted.
+  useEffect(() => {
+    if (!p) return;
+    const total = content.projects.length;
+    return register("case", {
+      next: () => { openCase(next.slug); return `Opened the next project: ${next.title}.`; },
+      max: () => { if (prev.current) return `${p.title} already fills the screen.`; toggleMax(); return `Maximised ${p.title}.`; },
+      restore: () => { if (!prev.current) return `${p.title} is already at its normal size.`; toggleMax(); return `Restored ${p.title} to its size.`; },
+      top: () => { bodyRef.current?.scrollTo({ top: 0, behavior: "smooth" }); return `Back at the top of ${p.title} (project ${i + 1} of ${total}).`; },
+      close: () => { closeLayer("case"); return `Closed ${p.title}.`; },
+    });
+  });
 
   if (!p) return null;
   const order = { video: 0, github: 1, site: 2 } as const;

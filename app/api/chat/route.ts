@@ -11,7 +11,8 @@ import { clientKey, rateHeaders } from "@/lib/rate-limit";
 import { readJsonObject } from "@/lib/json-body";
 import { getContent } from "@/lib/content";
 import { getPalettes } from "@/lib/designs/server";
-import { allowedFor, codeReader } from "@/lib/agent/allowed";
+import { allowedFor, codeReader, songCount } from "@/lib/agent/allowed";
+import { capabilityManifest } from "@/lib/agent/capabilities";
 import { looksPrompt } from "@/lib/designs/about";
 import { getResumeText } from "@/lib/resume/sync";
 import { SITE_ADVOCACY, SITE_FEATURES, SITE_PRIVACY } from "@/lib/agent/site-facts";
@@ -23,7 +24,8 @@ import { cacheable, normalizeQuestion, replayChunks, storableParts, stripNul } f
 import { currentHash, lookupCache, recordHit, storeCache } from "@/lib/agent/cache-db";
 import { isOwner } from "@/lib/track/owner";
 import { CHAT_PER_KEY, agentLimit } from "@/lib/agent-limit";
-import { knownVisitor, rememberVisitor } from "@/lib/track/store";
+import { forgetVisitor, knownVisitor, rememberVisitor } from "@/lib/track/store";
+import { catchUpRecap } from "@/lib/track/recap";
 import { visitorIdFromCookie } from "@/lib/track/schema";
 import type { TurnRow } from "@/lib/agent/obs";
 import { cleanRewrite, rewriteMessages } from "@/lib/agent/rewrite";
@@ -106,7 +108,7 @@ function modelFor(req: Request): string {
 	return isEval(req) && m && /^[a-z0-9.\-]+$/.test(m) ? m : CHAT_MODEL;
 }
 
-function systemPrompt(profile: string, records: string, page: string, calendar: string, visitorTz?: string, known = "", looks = "", cursor = false, resume = ""): string {
+function systemPrompt(profile: string, records: string, page: string, calendar: string, visitorTz?: string, known = "", looks = "", cursor = false, resume = "", controls = ""): string {
 	return `You are RAG — short for "Rithvik Augmented Generation" — the agent embedded in Rithvik Praveen Kumar's portfolio at rithvik.ai. You help visitors, recruiters and collaborators learn about Rithvik, and you can act on the page with tools.
 
 CRITICAL — GROUNDING RULES (read this before anything else)
@@ -136,10 +138,11 @@ TOOLS
 - CODE: for how a project works (architecture, stack, a function, how something is implemented), call read_code: the repo first (README + file list), then at most one or two relevant files. Explain from what you read and name the file; never invent code. If a project has no repo, say so.
 - LOOKS: the site has many designs (see Looks below). When you switch one, or the visitor asks about themes or wants a style ("something dark", "retro"), describe the look in a short vivid phrase from Looks and mention two or three others that fit their taste. Themes are a highlight of the site, so suggest one now and then when it fits naturally.
 - RECRUITERS: when the visitor says they recruit or are hiring, ask once whether they would like recruiter mode (a minimal page with everything open); call open_recruiter_mode only after they say yes. It adds an "Open recruiter mode" button for them to tap and never switches by itself, so say the button is there.
+- FORGET: when the visitor asks you to forget them or not to remember them, call forget_me (it runs at once), then say what its result tells you.
 - Tool names must come from the enums. Side-effect tools only add a button under your answer that the visitor may click or ignore, so say what you've offered ("there's a button to open …") rather than claiming it already happened.
 
 ${SITE_FEATURES}
-
+${controls ? `\n${controls}\n` : ""}
 ${SITE_PRIVACY}
 
 ${SITE_ADVOCACY}
@@ -203,7 +206,9 @@ export async function POST(req: Request) {
 	// what this visitor told the agent before (never for the owner or an eval), and where new facts get saved
 	const visitorId = isOwner(req) || isEval(req) ? null : visitorIdFromCookie(req.headers.get("cookie"));
 	const cursorMode = body.cursor === true; // the visitor turned on cursor mode: actions play out on the page at once
-	let toolCtx: ToolCtx = { immediate: cursorMode, ...(visitorId ? { remember: (f: Record<string, string>) => rememberVisitor(visitorId, f) } : {}) };
+	let toolCtx: ToolCtx = { immediate: cursorMode, ...(visitorId ? { remember: (f: Record<string, string>) => rememberVisitor(visitorId, f), forget: () => forgetVisitor(visitorId) } : {}) };
+	// a returning visitor's first turn folds their last quiet conversation into memory now, not at tomorrow's cron
+	if (visitorId && history.length === 0) after(() => catchUpRecap(req, visitorId));
 	const [content, palettes, calendar, sessionId, known, resume] = await Promise.all([
 		getContent(),
 		getPalettes(),
@@ -213,7 +218,7 @@ export async function POST(req: Request) {
 		knownVisitor(visitorId),
 		getResumeText().then(scrubPrivate),
 	]);
-	const allowed: Allowed = allowedFor(content, palettes);
+	const allowed: Allowed = allowedFor(content, palettes, await songCount());
 	toolCtx = { ...toolCtx, ...codeReader(content) };
 	const page = sanitizeContext(body.context, {
 		looks: allowed.looks.map((l) => l.id),
@@ -357,7 +362,7 @@ export async function POST(req: Request) {
 				const recordsText = records.map((r, i) => `[${i + 1}] (${labelOf(r)}) ${scrubPrivate(r.content)}`).join("\n\n");
 				const contextBlock = `${profile}\n\n${recordsText}`;
 				const messages: ChatMessage[] = [
-					{ role: "system", content: systemPrompt(profile, recordsText, contextPrompt(promptPage), calendar, visitorTz, known, looksPrompt(allowed.looks), cursorMode, resume) },
+					{ role: "system", content: systemPrompt(profile, recordsText, contextPrompt(promptPage), calendar, visitorTz, known, looksPrompt(allowed.looks), cursorMode, resume, capabilityManifest(allowed)) },
 					...history,
 					{ role: "user", content: message }, // the visitor's own words; the rewrite only steers retrieval
 				];

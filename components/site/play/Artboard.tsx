@@ -1,11 +1,14 @@
 "use client";
 import { useContext, useEffect, useRef, useState } from "react";
-import { Excalidraw, MainMenu, exportToBlob, exportToClipboard, exportToSvg, serializeAsJSON } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction, Excalidraw, MainMenu, exportToBlob, exportToClipboard, exportToSvg, serializeAsJSON } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI, ExcalidrawInitialDataState } from "@excalidraw/excalidraw/types";
+import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import "@excalidraw/excalidraw/index.css";
 import { DesignContext } from "../DesignProvider";
 import { useSite } from "../SiteProvider";
 import { Icon as Ic } from "../Glyph";
+import { register, registerSketcher, type SketchHooks } from "./bus";
+import { buildSketch, isRag, type BuiltSketch } from "./sketch";
 
 const KEY = "rithvik-artboard";
 
@@ -41,6 +44,16 @@ function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+/** Takes RAG's sketches off the board as one undo step, leaving every element of the visitor's own, and ends the current
+ *  sketch's narration. Returns how many elements went. */
+function dropSketch(api: ExcalidrawImperativeAPI, current: React.RefObject<{ hooks?: SketchHooks } | null>): number {
+  current.current?.hooks?.onGone?.();
+  current.current = null;
+  const scene = api.getSceneElementsIncludingDeleted(), keep = scene.filter((e) => !isRag(e));
+  if (keep.length !== scene.length) api.updateScene({ elements: keep, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+  return scene.length - keep.length;
+}
+
 /** The Artboard toy: the Excalidraw editor, themed to the active look, saved locally, with an Export menu and a New action. */
 export default function Artboard({ hidden = false }: { hidden?: boolean }) {
   // Null-safe: /recruiter and the lab harnesses have no DesignProvider, so the page's own light/dark decides there.
@@ -54,6 +67,9 @@ export default function Artboard({ hidden = false }: { hidden?: boolean }) {
   const [opt, setOpt] = useState({ scale: 2, bg: true, dark, embed: false });
   const save = useRef<(() => void) | null>(null);
   const timer = useRef(0);
+  // RAG's current whiteboard sketch: what it is, how many boxes show, and who narrates it
+  const sketch = useRef<{ built: BuiltSketch; shown: number; hooks?: SketchHooks } | null>(null);
+  const [hasSketch, setHasSketch] = useState(false);
 
   // Flushes a pending save when the window closes, and when the tab is hidden or unloaded.
   useEffect(() => {
@@ -64,6 +80,10 @@ export default function Artboard({ hidden = false }: { hidden?: boolean }) {
 
   /** Debounces a localStorage write of the scene; a quota error (big images) retries without the image files. */
   const onChange: React.ComponentProps<typeof Excalidraw>["onChange"] = (elements, appState, files) => {
+    const has = elements.some((e) => !e.isDeleted && isRag(e));
+    if (has !== hasSketch) setHasSketch(has);
+    // the visitor cleared the board (New) or deleted the sketch by hand: its narration stops
+    if (!has && sketch.current?.shown) { sketch.current.hooks?.onGone?.(); sketch.current = null; }
     save.current = () => {
       try { localStorage.setItem(KEY, serializeAsJSON(elements, appState, files, "local")); }
       catch { try { localStorage.setItem(KEY, serializeAsJSON(elements, appState, {}, "local")); } catch {} }
@@ -71,6 +91,54 @@ export default function Artboard({ hidden = false }: { hidden?: boolean }) {
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => { save.current?.(); save.current = null; }, 600);
   };
+
+  // The agent's one control: clear, which the chat always offers as a button the visitor clicks (never automatic).
+  useEffect(() => {
+    if (!api) return;
+    return register("artboard", { clear: () => { api.resetScene(); try { localStorage.removeItem(KEY); } catch {} return "Cleared the artboard: a blank board."; } });
+  }, [api]);
+
+  // RAG's whiteboard (the Whiteboard architect): sketches drawn beside the visitor's drawing, revealed box by box
+  useEffect(() => {
+    if (!api) return;
+    /** Shows the first `n` boxes of the current sketch. The visitor's elements stay as they are, and so does any change
+     *  they made to a box already shown; older sketches go. The last step is one undo entry for the whole sketch. */
+    const show = (n: number) => {
+      const cur = sketch.current;
+      if (!cur) return;
+      const { built } = cur, next = Math.min(n, built.steps);
+      if (next <= cur.shown) return; // nothing new to show (the narration's closing reveal after its last box)
+      cur.shown = next;
+      const visible = built.elements.filter((e) => built.stepOf(e) < cur.shown);
+      const ids = new Set(visible.map((e) => e.id)), all = new Set(built.elements.map((e) => e.id));
+      const scene = api.getSceneElementsIncludingDeleted();
+      const live = new Map(scene.filter((e) => e.customData?.rag === built.id).map((e) => [e.id, e]));
+      const mine = visible.map((e): ExcalidrawElement => {
+        const was = live.get(e.id);
+        // bindings only to what shows (an arrow still hidden can't be bound yet), plus any the visitor added
+        const bound = [...(e.boundElements ?? []).filter((b) => ids.has(b.id)), ...(was?.boundElements ?? []).filter((b) => !all.has(b.id))];
+        return { ...(was ?? e), boundElements: bound.length ? bound : null };
+      });
+      const done = cur.shown >= built.steps;
+      api.updateScene({ elements: [...scene.filter((e) => !isRag(e)), ...mine], captureUpdate: done ? CaptureUpdateAction.IMMEDIATELY : CaptureUpdateAction.EVENTUALLY });
+    };
+    const off = registerSketcher({
+      draw: (d, hooks) => {
+        sketch.current?.hooks?.onGone?.(); // a new sketch replaces the last: its narration ends
+        const built = buildSketch(d, api.getSceneElements());
+        sketch.current = { built, shown: 0, hooks };
+        const calm = document.documentElement.classList.contains("lite") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+        api.scrollToContent(built.elements, { fitToViewport: true, viewportZoomFactor: 0.85, animate: !calm });
+        return { reveal: (n) => { if (sketch.current?.built === built) show(n); } };
+      },
+      clearSketch: () => dropSketch(api, sketch),
+    });
+    // the Play window closed mid-sketch: its narration ends rather than describing boxes nobody can see
+    return () => { off(); sketch.current?.hooks?.onGone?.(); sketch.current = null; };
+  }, [api]);
+
+  /** The Remove button and menu item: only RAG's sketch goes. */
+  const removeSketch = () => { if (api) dropSketch(api, sketch); };
 
   /** Runs one export with the panel's options; reports an empty board or a failure as a toast. */
   const run = async (kind: "png" | "svg" | "copy" | "json") => {
@@ -114,6 +182,7 @@ export default function Artboard({ hidden = false }: { hidden?: boolean }) {
         // Phones reach these through the menu: in Excalidraw's mobile toolbar they push the tools off-screen.
         renderTopRightUI={(isMobile) => isMobile ? null : (
           <div className="art-top">
+            {hasSketch && <button type="button" className="art-btn" onClick={removeSketch}>Remove RAG&apos;s sketch</button>}
             <button type="button" className="art-btn" aria-expanded={panel === "new"} onClick={() => show("new")}><Ic name="plus" />New</button>
             <button type="button" className="art-btn art-primary" aria-expanded={panel === "export"} onClick={() => show("export")}><Ic name="download" />Export</button>
           </div>
@@ -122,6 +191,7 @@ export default function Artboard({ hidden = false }: { hidden?: boolean }) {
         <MainMenu>
           <MainMenu.Item icon={<Ic name="download" />} onSelect={() => show("export")}>Export…</MainMenu.Item>
           <MainMenu.Item icon={<Ic name="plus" />} onSelect={() => show("new")}>New drawing</MainMenu.Item>
+          {hasSketch && <MainMenu.Item onSelect={removeSketch}>Remove RAG&apos;s sketch</MainMenu.Item>}
           <MainMenu.DefaultItems.LoadScene />
           <MainMenu.DefaultItems.Help />
           <MainMenu.DefaultItems.ChangeCanvasBackground />

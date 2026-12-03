@@ -2,7 +2,9 @@ import { COMMANDS, isAdminCommand, parseCommand } from "@/lib/agent/commands";
 import { findEntry } from "@/lib/agent/targets";
 import { GAMES, PLAY } from "@/lib/play/games";
 import type { Content } from "@/lib/content/types";
+import { TOUR_KINDS, isTourKind, type TourKind } from "@/lib/agent/tour";
 import { adminMode, runAdmin } from "./adminCommands";
+import { setSfx, sfxOn } from "./sfx";
 import type { Design, NewItem, Turn } from "./types";
 
 /** Everything a slash command may touch; the hook supplies it so this file stays free of React. */
@@ -34,6 +36,10 @@ export type SlashCtx = {
   scroll: (ids: string[]) => void;
   /** Copies text; resolves to whether the clipboard took it. */
   copy: (text: string, msg: string) => Promise<boolean>;
+  /** Erases this browser's conversation memory and shared details (/api/agent/forget); logs its own row. */
+  forget: () => void;
+  /** Starts a narrated tour of the site at once; logs its own row. */
+  tour: (kind: TourKind) => void;
 };
 
 /** Local time in the owner's current city, e.g. "7:42 PM PST". */
@@ -108,6 +114,13 @@ export function runSlash(raw: string, c: SlashCtx): void {
       tool("Lite", a || "toggle", on ? "Performance mode on" : "Performance mode off", () => c.setLite(!on));
       break;
     }
+    case "/sound": {
+      const a = arg.toLowerCase();
+      const on = a === "on" ? true : a === "off" ? false : !sfxOn();
+      setSfx(on);
+      tool("Sound", a || "toggle", on ? "Sound effects on" : "Sound effects off", () => setSfx(!on));
+      break;
+    }
     case "/share":
       if (!c.canShare) tool("Share", "", "Ask something first, then there is a conversation to share");
       else c.share(); // its row says whether the link was copied, or shows it to copy by hand
@@ -131,6 +144,11 @@ export function runSlash(raw: string, c: SlashCtx): void {
       tool("SwitchDesign", pick.id, `Applied ${pick.name}`, () => d.setDesign(prev));
       break;
     }
+    case "/tour": {
+      const k = arg.trim().toLowerCase() || "quick";
+      if (isTourKind(k)) c.tour(k); else tool("Tour", arg, `Pick one: ${TOUR_KINDS.join(", ")}`);
+      break;
+    }
     case "/now": tool("LocalTime", c.content.now.city, `${localTime(c.content.now.tz)} · building ${c.content.now.building}`); break;
     case "/clear": c.clear(); break;
     case "/export": case "/copy": {
@@ -142,6 +160,7 @@ export function runSlash(raw: string, c: SlashCtx): void {
       break;
     }
     case "/usage": c.usage(); break;
+    case "/forget": c.forget(); break;
     case "/history": tool("History", "recent", c.history.slice(0, 6).join(" · ") || "No prompts yet"); break;
     case "/fullscreen": c.toggleFull(); break;
     case "/quit": c.close(); break;

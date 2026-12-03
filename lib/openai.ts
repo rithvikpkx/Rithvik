@@ -10,6 +10,9 @@
 export const CHAT_MODEL = process.env.CHAT_MODEL || "gpt-6-luna"; // picked by the eval (docs/plans/v4-overhaul.md): best tools + injection, cheapest
 /** Cheap helper model: rewrite, HyDE, suggestions. */
 export const AUX_MODEL = process.env.AUX_MODEL || "gpt-5-nano";
+/** Voice mode: the live speech model, and the backend model it delegates questions and tools to. X-ray names these. */
+export const LIVE_MODEL = "gpt-live-1.1";
+export const LIVE_BACKEND_MODEL = process.env.VOICE_LIVE_BACKEND_MODEL || CHAT_MODEL;
 
 export type Role = "system" | "user" | "assistant" | "tool";
 export type ToolCall = { id: string; name: string; arguments: string };

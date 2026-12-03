@@ -43,8 +43,9 @@ void main(){
   vec3 col = lin(u_c0) * (.75 + .45 * fc.y / u_res.y) + lin(u_c3) * exp(-dot(q, q) * .25) * .4 * on;
   // the stress tensor (xx, yy, xy) from the two jaws; the disc's uniform tension changes no fringe, so it is left out
   vec3 S = vec3(0.); float g = 0.;
-  flamant(q, u_ax, -u_ax, u_load, S, g);
-  flamant(q, -u_ax, u_ax, u_load, S, g);
+  float load = u_load * (1. + .1 * u_voice.x); // RAG's voice leans on the jaws: the fringes breathe
+  flamant(q, u_ax, -u_ax, load, S, g);
+  flamant(q, -u_ax, u_ax, load, S, g);
   float N = sqrt((S.x - S.y) * (S.x - S.y) + 4. * S.z * S.z) * 1.6;
   vec3 c = vec3(0.), n = vec3(0.);
   for (int i = 0; i < 12; i++) { float l = .4 + .025 * (float(i) + .5); float s = sin(PI * N * .55 / l); vec3 w = spec(l); c += s * s * w; n += w; }

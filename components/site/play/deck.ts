@@ -1,6 +1,6 @@
 /** The Play deck's audio engine: the picked record from the crate (/api/songs) through a small Web Audio graph (layers, tone filter, echo, volume, analyser)
  *  plus the disc's spin physics. DOM-free; the Records component supplies the paint hook. */
-import { clamp01, delayParams, speedRate, toneFilter, volumeGain } from "@/lib/play/deckmap";
+import { clamp01, delayParams, duckGain, speedRate, toneFilter, volumeGain } from "@/lib/play/deckmap";
 
 const BASE_DEG = 120; // disc degrees per second at 1x
 const ECHO_S = 0.34; // fixed echo time; the Delay knob sets how much returns
@@ -22,7 +22,7 @@ export type DeckHooks = {
 type AC = typeof AudioContext;
 type Graph = {
   gOrig: GainNode; gLofi: GainNode; gRev: GainNode; fwdIn: GainNode; revIn: GainNode;
-  lp: BiquadFilterNode; hp: BiquadFilterNode; wet: GainNode; fb: GainNode; vol: GainNode; analyser: AnalyserNode;
+  lp: BiquadFilterNode; hp: BiquadFilterNode; wet: GainNode; fb: GainNode; vol: GainNode; duck: GainNode; analyser: AnalyserNode;
 };
 
 export class Deck {
@@ -42,6 +42,7 @@ export class Deck {
   private raf = 0;
   private last = 0;
   private dead = false;
+  private ducked = { to: 1, live: false }; // the voice duck (see duck())
 
   constructor(private hooks: DeckHooks, private reduce: boolean) {}
 
@@ -71,11 +72,12 @@ export class Deck {
     comp.threshold.value = -14; comp.ratio.value = 5;
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 1024; analyser.smoothingTimeConstant = 0.78;
-    const vol = gain();
+    // start at the settled values: easing up from 1 would let the first moments of a voice-started record past the live cap
+    const vol = gain(volumeGain(this.params.volume)), duck = gain(duckGain(this.params.volume, this.ducked.to, this.ducked.live));
     mix.connect(comp);
     comp.connect(analyser);
-    comp.connect(vol).connect(ctx.destination);
-    return { gOrig, gLofi, gRev, fwdIn, revIn, lp, hp, wet, fb, vol, analyser };
+    comp.connect(vol).connect(duck).connect(ctx.destination);
+    return { gOrig, gLofi, gRev, fwdIn, revIn, lp, hp, wet, fb, vol, duck, analyser };
   }
 
   /** Pushes every stored param onto the graph (smoothed, so knobs never click). */
@@ -87,6 +89,7 @@ export class Deck {
     ease(g.lp.frequency, tone.lp); ease(g.hp.frequency, tone.hp);
     ease(g.wet.gain, echo.wet); ease(g.fb.gain, echo.feedback);
     ease(g.vol.gain, volumeGain(p.volume), 0.02);
+    ease(g.duck.gain, duckGain(p.volume, this.ducked.to, this.ducked.live), 0.15 / 3); // ~0.15 s to settle
     ease(g.gOrig.gain, p.layers.orig ? 0.8 : 0, 0.04); ease(g.gLofi.gain, p.layers.lofi ? 0.75 : 0, 0.04); ease(g.gRev.gain, p.layers.rev ? 0.55 : 0, 0.04);
     const r = speedRate(p.speed);
     if (this.on) for (const s of this.srcs) ease(s.playbackRate, r, 0.05);
@@ -95,6 +98,12 @@ export class Deck {
   /** Stores one knob/slider/layer value (0..1) and applies it when the graph exists; before the first play it just waits. */
   set(k: "sound" | "speed" | "delay" | "volume", v: number) { this.params[k] = clamp01(v); this.apply(); this.kick(); }
   setLayer(l: Layer, on: boolean) { this.params.layers[l] = on; this.apply(); }
+
+  /** Dips the music to `to` (1 = none) while RAG speaks; `live` (voice mode on) also caps the whole output at LIVE_CAP. */
+  duck(to: number, live: boolean) { this.ducked = { to, live }; this.apply(); }
+
+  /** Whether the audio is really running (a page can start it suspended when no click started it, as on Safari). */
+  audible() { return this.ctx?.state === "running"; }
 
   /** Creates the AudioContext once (only ever from a user gesture) and decodes the current track plus a reversed copy. */
   private load(): Promise<void> {
@@ -229,6 +238,7 @@ export class Deck {
     for (const s of this.srcs) { try { s.stop(); } catch { /* not started */ } }
     this.srcs = [];
     this.g?.vol.disconnect();
+    this.g?.duck.disconnect();
     this.ctx?.close().catch(() => {});
     this.ctx = null; this.g = null;
   }

@@ -6,6 +6,16 @@ import type { ToolCall, ToolDef } from "../openai.ts";
 import { calendarTools, runCalendarTool } from "../calendar/tools.ts";
 import { validateMeeting } from "./meeting.ts";
 import { ARTIFACT_TYPES, MAX_COLS, MAX_HTML, MAX_POINTS, MAX_ROWS, MAX_SERIES, MAX_TEXT, parseArtifact, type ArtifactSpec } from "./artifacts.ts";
+import { WINDOWS } from "./context.ts";
+import { CONTROLS, needsClick, operateError, validateOperate } from "./controls.ts";
+import { TOUR_CONTROLS, TOUR_KINDS, TOUR_STARTED, isTourKind } from "./tour.ts";
+import { EDGE_LABELS, MAX_ARROWS, MAX_BOXES, MAX_LABEL, MAX_SAY, MAX_TITLE, MIN_BOXES, NODE_KINDS, groundDiagram, groundingRefusal, parseDiagram, type Diagram } from "./diagram.ts";
+import { clampMeter, cleanNames, xrayReply, type XrayNames } from "./xray.ts";
+import type { Meter } from "./session-meter.ts";
+import { checkSteps, cleanSteps, langOf, okPath, viewEnd, viewWindow, MAX_SAY as MAX_CODE_SAY, MAX_WALK_STEPS, type CodeStep, type CodeWalk } from "./code.ts";
+
+// The window names live with page awareness (context.ts), so the browser's page feed can allow-list them too.
+export { WINDOWS };
 
 /** Whole-page sections every design carries (plus project-<slug> / experience-<slug>). */
 export const SECTION_IDS = ["top", "work", "experience", "about", "play", "questions", "contact"];
@@ -16,7 +26,6 @@ export const MAX_SIDE_EFFECTS = 2;
 /** Read-only calendar tools: the server runs them inside the step loop; the visitor is never asked. */
 const CALENDAR = new Set(["check_availability", "suggest_times"]);
 const CALENDAR_KEYS = new Set(["startISO", "fromISO", "days", "durationMin", "count", "visitorTz"]);
-export const WINDOWS = ["chat", "email", "resume", "play", "project"] as const;
 export const WINDOW_ACTIONS = ["open", "close", "move", "front"] as const;
 export const SPOTS = ["left", "right", "center", "top-left", "top-right", "bottom-left", "bottom-right"] as const;
 export const SIZES = ["small", "medium", "large", "full"] as const;
@@ -24,7 +33,7 @@ export const SIZES = ["small", "medium", "large", "full"] as const;
 const MAX_ARTIFACTS = 1;
 /** At most this many calendar lookups per step; extras are rejected. */
 const MAX_CALENDAR = 4;
-const SIDE_EFFECTS = new Set(["open_project", "show_section", "open_resume", "start_game", "switch_design", "draft_email", "request_meeting", "open_recruiter_mode"]);
+const SIDE_EFFECTS = new Set(["open_project", "show_section", "open_resume", "start_game", "switch_design", "draft_email", "request_meeting", "open_recruiter_mode", "operate", "start_tour"]);
 /** Never run without a click, even in voice or cursor mode: sending something, or leaving the page. */
 const ALWAYS_A_BUTTON = new Set(["request_meeting", "open_recruiter_mode"]);
 /** arrange_window opening or closing a window is a side effect (a button outside voice/cursor mode, counted against the
@@ -41,10 +50,19 @@ export type Allowed = {
   looks: { id: string; name: string }[]; // design ids + palette slugs
   places: { key: string; city: string; tz: string }[];
   repos?: string[]; // GitHub repos linked from project pages (read_code)
+  songs?: number; // records in the Play deck's crate (operate records track)
+  subjects?: string[]; // what the whiteboard may sketch (draw_diagram): project-<slug>, experience-<slug>, site, rag
 };
 
-/** `artifact` is set only for render_artifact: the rebuilt spec the route sends as an `artifact` frame (no tool row). */
-export type ValidCall = { id: string; name: string; args: Record<string, string>; result?: string; artifact?: ArtifactSpec };
+/** `artifact` is set only for render_artifact: the rebuilt spec the route sends as an `artifact` frame (no tool row).
+ *  `payload` is the same idea for other structured results (a code walk, a diagram, an x-ray): args stay flat strings
+ *  for the tool row, and the server-built structure rides here. It crosses the network as JSON, so the page rebuilds it
+ *  through the feature's own parser before use (as it does parseArtifact); voice mode hands it to runTool. */
+export type ValidCall = { id: string; name: string; args: Record<string, string>; result?: string; artifact?: ArtifactSpec; payload?: unknown };
+
+/** Voice-only tools: toolDefs adds their definitions only with { live: true } (the voice route), and screenCalls refuses
+ *  them unless ctx.live. A voice-only feature adds its name here and its definition in toolDefs' live list. */
+export const LIVE_ONLY: ReadonlySet<string> = new Set<string>(["set_copilot", "draw_diagram", "show_xray", "show_code"]);
 
 const fn = (name: string, description: string, properties: Record<string, unknown> = {}, required: string[] = []): ToolDef => ({
   type: "function",
@@ -52,9 +70,37 @@ const fn = (name: string, description: string, properties: Record<string, unknow
 });
 const enumOf = (values: string[], description: string) => ({ type: "string", enum: values, description });
 
-/** Function definitions for this turn. Enums carry the valid names so the model rarely guesses. */
-export function toolDefs(a: Allowed): ToolDef[] {
+/** Function definitions for this turn. Enums carry the valid names so the model rarely guesses. `live` (voice mode's
+ *  backend only, never /api/chat) adds the voice-only tools in LIVE_ONLY. */
+export function toolDefs(a: Allowed, opts: { live?: boolean } = {}): ToolDef[] {
   const sections = [...SECTION_IDS, ...a.projects.map((p) => `project-${p.slug}`), ...a.roles.map((r) => `experience-${r}`)];
+  const live: ToolDef[] = opts.live ? [
+    // voice-only definitions go here (each name also in LIVE_ONLY)
+    fn("set_copilot", "Turn your occasional unprompted remarks (co-pilot offers, like explaining what the visitor highlighted) off when the visitor says stop commenting or similar, or back on when they ask.", { state: enumOf(["on", "off"], "on or off") }, ["state"]),
+    fn("draw_diagram", "Sketch how one of Rithvik's projects or roles, this site (site) or you yourself (rag) fit together, on the Play window's whiteboard: boxes appear one by one as each box's say line is spoken. Only for those subjects, never anything else (another company's system, a flowchart for the visitor, a picture). Label boxes only with parts named in the Profile or in code you read with read_code; generic words like client, server, database or API are fine, but at least half the boxes must name something specific to the subject. You give a labelled graph only; the page lays it out and draws it.", {
+      subject: enumOf(a.subjects ?? [], "What to sketch"),
+      title: { type: "string", description: `Max ${MAX_TITLE} chars` },
+      nodes: { type: "array", minItems: MIN_BOXES, maxItems: MAX_BOXES, items: { type: "object", properties: {
+        id: { type: "string", description: "Short id: lowercase letters, digits, - or _" },
+        label: { type: "string", description: `Max ${MAX_LABEL} chars, 4 words` },
+        kind: enumOf([...NODE_KINDS], "What the box is; optional"),
+        say: { type: "string", description: `Spoken as the box appears, max ${MAX_SAY} chars, plain speech` },
+      }, required: ["id", "label"], additionalProperties: false } },
+      edges: { type: "array", maxItems: MAX_ARROWS, items: { type: "object", properties: {
+        from: { type: "string" }, to: { type: "string" }, label: enumOf([...EDGE_LABELS], "Optional"),
+      }, required: ["from", "to"], additionalProperties: false } },
+    }, ["subject", "title", "nodes", "edges"]),
+    fn("show_xray", "X-ray: show how you (RAG) work. Draws your own pipeline on the whiteboard (a card on phones) with this conversation's live numbers: time live, tool calls, typical reply gap, estimated cost, and the models' names. Use it for \"how do you work?\", \"what powers you?\" or \"what model are you?\". You supply nothing: the page measures, the server writes the result.", {}),
+    fn("show_code", "Open a code window on one file from Rithvik's GitHub and walk the visitor through it: each step's lines glow in turn while the page speaks that step's `say`. Use it when they ask how something works in the code or to see the code. Read the file with read_code first and take every line number from that reading. `say` is plain spoken words about what those lines do; never code, symbols or line numbers read aloud.", {
+      repo: a.repos?.length ? enumOf(a.repos, "Repository (from his project pages)") : { type: "string", description: "Repository" },
+      path: { type: "string", description: "File path inside the repo" },
+      steps: { type: "array", minItems: 1, maxItems: MAX_WALK_STEPS, description: "The ranges to walk through, in order", items: { type: "object", properties: {
+        from: { type: "integer", minimum: 1, description: "First line of the range" },
+        to: { type: "integer", minimum: 1, description: "Last line of the range (at most 60 lines)" },
+        say: { type: "string", description: `One or two spoken sentences, max ${MAX_CODE_SAY} chars` },
+      }, required: ["from", "to", "say"], additionalProperties: false } },
+    }, ["repo", "path", "steps"]),
+  ] : [];
   return [
     fn("open_project", "Open a project's case sheet on the page.", { slug: enumOf(a.projects.map((p) => p.slug), "Project slug") }, ["slug"]),
     fn("show_section", "Scroll the page to a section.", { id: enumOf(sections, "Section id") }, ["id"]),
@@ -68,6 +114,7 @@ export function toolDefs(a: Allowed): ToolDef[] {
     fn("read_code", `Read Rithvik's public GitHub code to answer how a project works: its architecture, stack, structure or a specific function. With a repo and no path you get its README and file list; with a path, that file. With no repo, a list of his public repos. Read the README first, then at most one or two files that matter. Cite what you read ("in BoilerFrame's app.py…"); never invent code.`, {
       ...(a.repos?.length ? { repo: enumOf(a.repos, "Repository (from his project pages)") } : {}),
       path: { type: "string", description: "A file path inside the repo, from its file list (optional)" },
+      start: { type: "integer", minimum: 1, description: "First line to read, for the next part of a long file (optional)" },
     }),
     fn("remember_visitor", "Save what the visitor has told you about themselves so Rithvik can follow up and you can greet them by name next time. Call it as soon as they share any of: their name, email, company, role, what kind of visitor they are, or a job posting (a link or its text). Only what they actually said; never guess.", {
       name: { type: "string", description: "Their name, as they gave it" },
@@ -77,6 +124,7 @@ export function toolDefs(a: Allowed): ToolDef[] {
       kind: enumOf(["recruiter", "engineer", "student", "founder", "other"], "What kind of visitor they said they are"),
       job: { type: "string", description: "A job posting they shared: its link or its text" },
     }),
+    fn("forget_me", "Forget this visitor: erase the conversation memory you keep between visits and the details they shared about themselves, and stop remembering them on this browser. Call it only when they clearly ask you to forget them or not to remember them.", {}),
     fn("open_recruiter_mode", "Switch to recruiter mode: a minimal, content-first page with the resume, experience, projects and an email form all open. Offer it when the visitor says they are a recruiter, hiring manager or hiring, or asks for just the essentials. It never opens by itself: the visitor gets an \"Open recruiter mode\" button.", {}),
     fn("arrange_window", "Open, close, move, resize or bring forward one of the site's floating windows: chat (this conversation, floated as a window), email (the composer), resume, play (the games), project (the open project; open one with open_project). Use it when the visitor asks to open, close, move, resize, tile or arrange windows, e.g. resume on the left and chat on the right. Moving, resizing and bringing forward apply at once; opening or closing follows the same rule as the other actions.", {
       window: enumOf([...WINDOWS], "Which window"),
@@ -84,6 +132,11 @@ export function toolDefs(a: Allowed): ToolDef[] {
       spot: enumOf([...SPOTS], "Where on screen; optional"),
       size: enumOf([...SIZES], "How big; optional"),
     }, ["window", "action"]),
+    fn("operate", "Operate an interactive part of the site: Darkroom (photo effects), the record player, the games, the artboard, the open project window, performance mode. Targets, actions and args are in SITE CONTROLS; use exactly those names. Clearing the artboard and exports are always a button the visitor clicks.", {
+      target: enumOf(Object.keys(CONTROLS), "What to operate"),
+      action: { type: "string", description: "One of that target's actions (SITE CONTROLS)" },
+      args: { type: "object", description: "That action's arguments (SITE CONTROLS); omit when it takes none" },
+    }, ["target", "action"]),
     fn("local_time", "Current local time in one of Rithvik's places.", { place: enumOf(a.places.map((p) => p.city), "City") }, ["place"]),
     fn("render_artifact", `Show the visitor a small chart or table of facts that are in the Profile or Records, drawn by the site from your data. Use only when a visual genuinely beats prose: a timeline of roles, a comparison of projects, skills by area, a few headline stats. Never invent numbers or dates; if the facts aren't there, answer in text. It renders at once and nothing needs confirming. Limits: up to ${MAX_POINTS} points, ${MAX_SERIES} series, ${MAX_ROWS} rows x ${MAX_COLS} columns, text up to ${MAX_TEXT} chars, finite numbers, no links or markup. data shape by type: bar|line|area {labels:[..], series:[{name, values:[numbers, one per label]}]}; donut {slices:[{label, value}]} (up to 8); timeline {items:[{label, start:"2024" or "2024-06", end?:"2025-01" or "present", note?}]}; table {columns:[..], rows:[[cells..]]}; stats {items:[{label, value, note?}]} (up to 8); graph {nodes:[{id,label,group?}], edges:[{from,to}]}; html {html:"<markup>", height: px 120-640} — your own custom visual (see html below).
 html: for "make a visual / infographic / summary card / something cool", design a polished, self-contained visual: HTML with one inline <style> block and inline SVG, ~600px wide and responsive (flex/grid, wraps). Theme colours are CSS variables: var(--fg) text, var(--muted) secondary, var(--accent) highlight, var(--line) hairlines, var(--bg) background; mix them with color-mix() and gradients. CSS animations and transitions are welcome (subtle: fade/slide in, growing bars, a glowing timeline). NOT allowed and stripped: scripts, event handlers, links, images, iframes, forms, external fonts or any URL. Every fact, number and date must come from the Profile or Records. Keep it under ${MAX_HTML} characters.`, {
@@ -101,6 +154,11 @@ html: for "make a visual / infographic / summary card / something cool", design 
       times: { type: "array", items: { type: "string" }, maxItems: 5, description: "1-5 proposed times, each with a date and time, ideally checked free" },
       notes: { type: "string", description: "Anything else the visitor wants Rithvik to know" },
     }, ["name", "email", "times"]),
+    fn("start_tour", "Start a narrated tour of the site when the visitor asks for a tour, a walkthrough or the highlights: the page scrolls and opens things while the site itself speaks (or captions) each stop. quick: the 60-second overview; engineer: projects in depth with their stacks; recruiter: roles, the resume and the numbers. Never narrate the stops yourself.", {
+      kind: enumOf([...TOUR_KINDS], "Which tour"), focus: enumOf(a.projects.map((p) => p.slug), "Optional project to centre an engineer tour on"),
+    }, ["kind"]),
+    fn("tour_control", "Pause, resume, skip forward or back, or stop the running tour when the visitor asks.", { action: enumOf([...TOUR_CONTROLS], "What to do") }, ["action"]),
+    ...live,
   ];
 }
 
@@ -138,9 +196,20 @@ function meetingError(args: string): string {
   }
 }
 
+/** Why an operate call was refused (controls.ts words it so the model can fix it); "" for malformed JSON. */
+function controlError(args: string, a: Allowed): string {
+  try { return operateError(JSON.parse(args || "{}"), a); } catch { return ""; }
+}
+
 /** Why a render_artifact call was refused, worded for the model to fix and retry; "" when it parses. */
 function artifactError(args: string): string {
   const p = parseArtifact(args.trim() ? args : "{}");
+  return p.ok ? "" : p.error;
+}
+
+/** Why a draw_diagram call was refused, worded for the model to fix; "" when it parses. */
+function diagramError(args: string, a: Allowed): string {
+  const p = parseDiagram(args.trim() ? args : "{}", a.subjects ?? []);
   return p.ok ? "" : p.error;
 }
 
@@ -180,8 +249,17 @@ export function validateToolCall(call: ToolCall, a: Allowed, now = new Date()): 
       const repo = typeof raw.repo === "string" ? raw.repo.trim() : "";
       const path = typeof raw.path === "string" ? raw.path.trim().replace(/^\/+/, "") : "";
       if (repo && !a.repos?.includes(repo)) return null;
-      if (path && (!repo || !/^[\w.\-/ ]{1,200}$/.test(path) || path.includes(".."))) return null;
-      return { id, name: call.name, args: { ...(repo ? { repo } : {}), ...(path ? { path } : {}) } };
+      if (path && (!repo || !okPath(path))) return null;
+      const start = path && Number.isInteger(raw.start) && (raw.start as number) > 1 ? Math.min(raw.start as number, 1_000_000) : 0; // 0 = from the top
+      return { id, name: call.name, args: { ...(repo ? { repo } : {}), ...(path ? { path } : {}), ...(start ? { start: String(start) } : {}) } };
+    }
+    case "show_code": {
+      const repo = typeof raw.repo === "string" ? raw.repo.trim() : "";
+      const path = typeof raw.path === "string" ? raw.path.trim().replace(/^\/+/, "") : "";
+      const steps = cleanSteps(raw.steps, plain);
+      if (!repo || !a.repos?.includes(repo) || !okPath(path) || !steps) return null;
+      // the ranges are checked in screenCalls, once the file is fetched; until then the steps ride as the payload
+      return { id, name: call.name, args: { repo, path }, payload: steps };
     }
     case "remember_visitor": {
       const f: Record<string, string> = {};
@@ -193,6 +271,8 @@ export function validateToolCall(call: ToolCall, a: Allowed, now = new Date()): 
     }
     case "open_resume":
     case "open_recruiter_mode":
+    case "forget_me":
+    case "show_xray":
       return { id, name: call.name, args: {} };
     case "arrange_window": {
       const w = s("window"), act = s("action"), spot = s("spot"), size = s("size");
@@ -230,6 +310,28 @@ export function validateToolCall(call: ToolCall, a: Allowed, now = new Date()): 
       const args = Object.fromEntries(Object.entries({ name: v.name, email: v.email, company: v.company, role: v.role, times: v.times.join("\n"), notes: v.notes }).filter(([, x]) => x));
       return { id, name: call.name, args: args as Record<string, string> };
     }
+    case "operate": {
+      const args = validateOperate(raw, a);
+      return args ? { id, name: call.name, args } : null;
+    }
+    case "start_tour": {
+      const kind = s("kind"), focus = s("focus");
+      if (!isTourKind(kind) || (focus && !a.projects.some((p) => p.slug === focus))) return null;
+      return { id, name: call.name, args: { kind, ...(focus ? { focus } : {}) } };
+    }
+    case "tour_control": {
+      const action = s("action");
+      return (TOUR_CONTROLS as readonly string[]).includes(action) ? { id, name: call.name, args: { action } } : null;
+    }
+    case "set_copilot": {
+      const state = s("state");
+      return state === "on" || state === "off" ? { id, name: call.name, args: { state } } : null;
+    }
+    case "draw_diagram": {
+      // the payload is the rebuilt spec; args stay flat for the tool row
+      const p = parseDiagram(raw, a.subjects ?? []);
+      return p.ok ? { id, name: call.name, args: { subject: p.spec.subject, title: p.spec.title }, payload: p.spec } : null;
+    }
     case "local_time": {
       const v = s("place");
       const p = a.places.find((x) => x.city.toLowerCase() === v || x.key === v) ?? a.places.find((x) => v && v.startsWith(x.city.toLowerCase()));
@@ -239,29 +341,73 @@ export function validateToolCall(call: ToolCall, a: Allowed, now = new Date()): 
   return null;
 }
 
-/** Validates a step's calls in order, caps side effects, and runs calendar lookups (`visitorTz` is the server-checked
- *  zone and overrides whatever the model passed). Returns the kept calls and, for every call (kept or not), the
- *  tool message the model sees next step. */
-/** Server-side effects a tool may need: saving what the visitor told the agent (absent for the owner and evals). */
+/** Server-side effects a tool may need: saving what the visitor told the agent (absent for the owner and evals). Every
+ *  member is optional, so this is the extension point for tools that must fetch or look something up before they can be
+ *  validated (validateToolCall stays sync and pure): add an optional member here, pass it from the routes that offer
+ *  the tool, and use it in that tool's screenCalls branch, like readCode for read_code. */
 export type ToolCtx = {
   /** Screen actions run at once (voice mode, cursor mode) rather than becoming buttons; the replies say so. */
   immediate?: boolean;
+  /** The voice session's tool route (/api/voice/tool): the only caller allowed the LIVE_ONLY tools. */
+  live?: boolean;
   remember?: (facts: Record<string, string>) => Promise<boolean>;
-  readCode?: (repo?: string, path?: string) => Promise<{ text: string; summary: string }>;
+  /** forget_me: erases this browser's memory and self-given details (absent for the owner and evals). */
+  forget?: () => Promise<boolean>;
+  readCode?: (repo?: string, path?: string, start?: number) => Promise<{ text: string; summary: string }>;
+  /** draw_diagram: a subject's display name and grounding vocabulary (lib/agent/diagram-vocab); null when unknown. */
+  vocab?: (subject: string) => Promise<{ name: string; words: ReadonlySet<string> } | null>;
+  /** show_xray: this conversation's meter (clamped by the route) and the model names (null when X-ray doesn't name them). */
+  meter?: Meter;
+  models?: XrayNames | null;
+  /** show_code: one file's text and its GitHub page (built from allow-listed names), or why it can't be read. */
+  readFile?: (repo: string, path: string) => Promise<{ ok: true; body: string; href: string } | { ok: false; error: string }>;
 };
 
+/** Validates a step's calls in order, caps side effects, and runs calendar lookups (`visitorTz` is the server-checked
+ *  zone and overrides whatever the model passed). Returns the kept calls and, for every call (kept or not), the
+ *  tool message the model sees next step. */
 export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(), visitorTz?: string, ctx: ToolCtx = {}): Promise<{ kept: ValidCall[]; replies: { id: string; content: string }[] }> {
   const kept: ValidCall[] = [];
   const replies: { id: string; content: string }[] = [];
   let effects = 0;
   let lookups = 0;
   let artifacts = 0;
+  let draws = 0;
   for (const c of calls) {
     const v = validateToolCall(c, a, now);
     if (!v) {
       const why = c.name === "request_meeting" ? meetingError(c.arguments) : "";
       const bad = c.name === "render_artifact" ? artifactError(c.arguments) : "";
-      replies.push({ id: c.id, content: why ? `Rejected: ${why} Ask the visitor to fix it, then call request_meeting again.` : bad ? `Rejected: ${bad} Fix the data and call render_artifact once more, or answer in text.` : "Rejected: unknown tool or argument. Do not retry it; answer in text." });
+      const op = c.name === "operate" ? controlError(c.arguments, a) : "";
+      const sketch = c.name === "draw_diagram" ? diagramError(c.arguments, a) : "";
+      replies.push({ id: c.id, content: why ? `Rejected: ${why} Ask the visitor to fix it, then call request_meeting again.` : bad ? `Rejected: ${bad} Fix the data and call render_artifact once more, or answer in text.` : op ? `Rejected: ${op} Fix it and call operate again, or answer in text.` : sketch ? `Rejected: ${sketch} Fix it and call draw_diagram once more, or explain in words.` : "Rejected: unknown tool or argument. Do not retry it; answer in text." });
+      continue;
+    }
+    if (LIVE_ONLY.has(v.name) && !ctx.live) { replies.push({ id: c.id, content: "Rejected: that only works in voice mode. Answer in text." }); continue; }
+    // reading a toy's state answers the model, and only voice mode sends the page's answer back to it
+    if (v.name === "operate" && v.args.action === "state" && !ctx.live) { replies.push({ id: c.id, content: "Rejected: a toy's state can only be read in voice mode. Answer from what the visitor told you." }); continue; }
+    if (v.name === "draw_diagram") {
+      // the scope lock's last server layer: every label must come from what is published about the subject
+      if (++draws > 1) { replies.push({ id: c.id, content: "Rejected: one sketch at a time." }); continue; }
+      const spec = v.payload as Diagram;
+      const vocab = ctx.vocab ? await ctx.vocab(spec.subject) : null;
+      if (!vocab) { replies.push({ id: c.id, content: "Rejected: the whiteboard is unavailable right now. Explain in words." }); continue; }
+      const g = groundDiagram(spec, vocab.words);
+      if (!g.ok) {
+        console.info(`[diagram] rejected subject=${spec.subject} unknown=[${g.unknown.join(",")}] specific=${g.specific}/${g.boxes}`);
+        replies.push({ id: c.id, content: groundingRefusal(vocab.name, g.bad) });
+        continue;
+      }
+      kept.push({ ...v, result: `${spec.nodes.length} boxes` });
+      replies.push({ id: c.id, content: "Drawing it on the whiteboard now. The page speaks each box's line as it appears: say one short intro sentence only, and don't describe the boxes yourself." });
+      continue;
+    }
+    if (v.name === "show_xray") {
+      // nothing model-written: the boxes are RAG_PIPELINE, the numbers the clamped meter, the names the server's
+      if (++draws > 1) { replies.push({ id: c.id, content: "Rejected: one sketch at a time." }); continue; }
+      const meter = clampMeter(ctx.meter), names = cleanNames(ctx.models);
+      kept.push({ ...v, result: "pipeline", payload: { meter, names } });
+      replies.push({ id: c.id, content: xrayReply(meter, names) });
       continue;
     }
     if (v.artifact) {
@@ -279,9 +425,20 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
     }
     if (v.name === "read_code") {
       if (++lookups > MAX_CALENDAR) { replies.push({ id: c.id, content: "Rejected: too many lookups this step." }); continue; }
-      const out = ctx.readCode ? await ctx.readCode(v.args.repo, v.args.path) : { text: "Code reading is unavailable here.", summary: "unavailable" };
+      const out = ctx.readCode ? await ctx.readCode(v.args.repo, v.args.path, Number(v.args.start) || undefined) : { text: "Code reading is unavailable here.", summary: "unavailable" };
       kept.push({ ...v, result: out.summary });
       replies.push({ id: c.id, content: out.text });
+      continue;
+    }
+    if (v.name === "show_code") {
+      const { repo, path } = v.args, steps = v.payload as CodeStep[]; // validateToolCall rebuilt them just above
+      const file = ctx.readFile ? await ctx.readFile(repo, path) : { ok: false as const, error: "Code reading is unavailable here." };
+      if (!file.ok) { replies.push({ id: c.id, content: `Rejected: ${file.error} Explain it in words instead.` }); continue; }
+      const view = viewWindow(file.body, Math.min(...steps.map((s) => s.from)));
+      if (!checkSteps(steps, view)) { replies.push({ id: c.id, content: `Rejected: lines must be between ${view.start} and ${viewEnd(view)} of ${path}; read it with read_code first.` }); continue; }
+      const walk: CodeWalk = { repo, path, lang: langOf(path), ...view, steps, href: file.href };
+      kept.push({ ...v, result: `${steps.length} step${steps.length === 1 ? "" : "s"}`, payload: walk });
+      replies.push({ id: c.id, content: "Shown. The page narrates each step; say one short intro sentence only." });
       continue;
     }
     if (v.name === "remember_visitor") {
@@ -290,12 +447,22 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
       replies.push({ id: c.id, content: ok ? "Saved. Thank them briefly (Rithvik will see it); don't repeat it back in full." : "Could not save; carry on without mentioning it." });
       continue;
     }
+    if (v.name === "forget_me") {
+      const ok = ctx.forget ? await ctx.forget() : false;
+      kept.push({ ...v, result: ok ? "Forgot this visitor" : "Nothing remembered" });
+      replies.push({ id: c.id, content: ok
+        ? "Forgotten. Tell them conversation logs are kept as the privacy page says, and they can email Rithvik to delete everything."
+        : "Nothing is remembered about this visitor between visits. Tell them so; conversation logs are kept as the privacy page says, and they can email Rithvik to delete everything." });
+      continue;
+    }
     const toggle = isWindowToggle(v);
     if ((SIDE_EFFECTS.has(v.name) || toggle) && ++effects > MAX_SIDE_EFFECTS) { replies.push({ id: c.id, content: "Rejected: too many actions this step." }); continue; }
     kept.push(v);
     // say what really happened: moving windows always applies at once; other screen actions (opening or closing a
     // window too) do in voice/cursor mode; a meeting request and recruiter mode always wait for the visitor's click
-    const acted = (v.name === "arrange_window" && !toggle) || (ctx.immediate && !ALWAYS_A_BUTTON.has(v.name));
+    const acted = (v.name === "arrange_window" && !toggle) || (ctx.immediate && !ALWAYS_A_BUTTON.has(v.name) && !(v.name === "operate" && needsClick(v.args)));
+    if (v.name === "start_tour" && acted) { replies.push({ id: c.id, content: TOUR_STARTED }); continue; }
+    if (v.name === "tour_control") { replies.push({ id: c.id, content: "Sent to the tour on the visitor's screen; say so in a few words." }); continue; }
     const button = v.name === "open_recruiter_mode"
       ? "Offered as an \"Open recruiter mode\" button in the chat; it has not opened. Tell the visitor they can tap it."
       : "Offered as a button the visitor may click. Do not claim it already happened.";
