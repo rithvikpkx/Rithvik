@@ -40,6 +40,14 @@ const fail = (error: string): ParsedDiagram => ({ ok: false, error });
 const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined =>
   typeof v === "string" && (list as readonly string[]).includes(v.trim().toLowerCase()) ? (v.trim().toLowerCase() as T) : undefined;
 
+/** Text the board draws (labels, the title): letters in any script, digits, spaces and a little punctuation. No emoji,
+ *  symbols, arrows or box-drawing characters, so nothing can be drawn with the characters themselves. */
+const DRAWN = /^[\p{L}\p{M}\p{N} .,:;!?'"’&+/()#_-]*$/u;
+
+/** clean() after folding compatibility forms (fullwidth letters, ligatures) and dropping invisible format characters
+ *  (zero-width spaces and joiners, bidi controls), so what is drawn is exactly what grounding reads. */
+const plainText = (v: unknown, max: number) => clean(typeof v === "string" ? v.normalize("NFKC").replace(/\p{Cf}/gu, "") : v, max);
+
 /** Cuts text to `max` characters at a word boundary (a spoken line or a title never ends mid-word). */
 function cutWords(s: string, max: number): string {
   if (s.length <= max) return s;
@@ -57,8 +65,9 @@ export function parseDiagram(input: unknown, subjects?: readonly string[]): Pars
   if (!isObj(raw)) return fail("Arguments must be an object with subject, title, nodes and edges.");
   const subject = typeof raw.subject === "string" ? raw.subject.trim().toLowerCase() : "";
   if (subjects ? !subjects.includes(subject) : !SUBJECT.test(subject)) return fail("subject must be one of the listed subjects: one of Rithvik's projects or roles, site, or rag.");
-  const title = cutWords(clean(raw.title, 200), MAX_TITLE);
+  const title = cutWords(plainText(raw.title, 200), MAX_TITLE);
   if (!title) return fail("title is required (a few words).");
+  if (!DRAWN.test(title)) return fail("The title may use only letters, digits and simple punctuation.");
   const rawNodes = Array.isArray(raw.nodes) ? raw.nodes : [];
   if (rawNodes.length < MIN_BOXES || rawNodes.length > MAX_BOXES) return fail(`Use ${MIN_BOXES} to ${MAX_BOXES} boxes.`);
   const nodes: DiagramNode[] = [];
@@ -67,8 +76,9 @@ export function parseDiagram(input: unknown, subjects?: readonly string[]): Pars
     const id = typeof n.id === "string" ? n.id.trim().toLowerCase() : "";
     if (!ID.test(id)) return fail(`Node ids must be 1-24 lowercase letters, digits, - or _ ("${clean(n.id, 30)}" isn't).`);
     if (nodes.some((x) => x.id === id)) return fail(`Node id "${id}" is used twice.`);
-    const label = clean(n.label, 200);
+    const label = plainText(n.label, 200);
     if (!label) return fail(`Node "${id}" needs a label.`);
+    if (!DRAWN.test(label)) return fail(`Label "${label.slice(0, 40)}" may use only letters, digits and simple punctuation.`);
     if (label.length > MAX_LABEL || label.split(" ").length > MAX_LABEL_WORDS) return fail(`Label "${label.slice(0, 40)}" is too long: at most ${MAX_LABEL} characters and ${MAX_LABEL_WORDS} words.`);
     const kind = oneOf(NODE_KINDS, n.kind);
     const say = cutWords(clean(n.say, 400), MAX_SAY);
@@ -115,14 +125,38 @@ export function stem(t: string): string {
   return w;
 }
 
-/** A text's tokens: camelCase split, lowercased, split on non-alphanumerics, stemmed. */
+/** Everyday English words. They may appear in a subject's vocabulary (its prose: descriptions, READMEs, the site's own
+ *  feature list), so they aren't unknown there, but they never make a box specific to its subject: otherwise "Round
+ *  head", "Left ear" and "Bottom tail" would ground a cat on the site, whose feature list says round, left and bottom. */
+export const COMMON_WORDS = ["about", "above", "across", "after", "again", "all", "almost", "along", "also", "always", "am", "another",
+  "any", "anyone", "anything", "appear", "around", "ask", "away", "back", "bad", "bar", "before", "behind", "below", "beside", "best",
+  "better", "between", "big", "both", "bottom", "built", "but", "button", "can", "center", "centre", "check", "close", "come", "could",
+  "count", "day", "did", "do", "does", "done", "door", "down", "each", "easy", "else", "end", "enough", "even", "ever", "every",
+  "everyone", "everything", "far", "few", "find", "first", "follow", "front", "full", "get", "give", "go", "good", "great", "half", "hand",
+  "hard", "has", "have", "he", "help", "her", "here", "high", "him", "hold", "home", "hour", "i", "if", "inside", "just", "keep", "kind",
+  "know", "land", "last", "left", "less", "let", "like", "listen", "little", "live", "long", "look", "lot", "low", "made", "make", "many",
+  "may", "me", "middle", "might", "minute", "more", "most", "move", "much", "must", "near", "need", "never", "new", "next", "nice", "no",
+  "not", "now", "off", "old", "once", "one", "only", "open", "other", "out", "outside", "over", "own", "part", "people", "person", "pick",
+  "place", "press", "public", "put", "question", "quick", "read", "real", "return", "right", "round", "run", "same", "say", "see", "she",
+  "short", "should", "show", "side", "simple", "small", "so", "some", "someone", "something", "soon", "speak", "start", "still", "stop",
+  "such", "sure", "take", "talk", "tell", "than", "then", "there", "these", "they", "thing", "think", "those", "though", "three",
+  "through", "time", "today", "together", "too", "top", "try", "turn", "two", "under", "until", "up", "us", "very", "want", "was",
+  "way", "we", "well", "were", "what", "when", "where", "which", "while", "who", "whole", "why", "will", "would", "year", "yes", "yet",
+  "you"];
+
+/** A text's tokens: compatibility forms folded and invisible format characters dropped (so a zero-width space can't
+ *  split a word), camelCase split, lowercased, split on anything but letters (any script) and digits, stemmed. */
 export function tokens(text: string): string[] {
-  return text.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(stem);
+  return text.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()
+    .split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean).map(stem);
 }
 
 /** The meaningful tokens of a label: stop words and bare numbers carry nothing either way. */
 const meaningful = (text: string) => tokens(text).filter((t) => !STOP.has(t) && !/^\d+$/.test(t));
 const GENERIC: ReadonlySet<string> = new Set(GENERIC_WORDS.flatMap(tokens));
+const COMMON: ReadonlySet<string> = new Set(COMMON_WORDS.flatMap(tokens));
+/** Whether a vocabulary token makes a box specific: not generic, not everyday, not a lone letter. */
+const distinctive = (t: string) => !GENERIC.has(t) && !COMMON.has(t) && t.length > 1;
 
 /** A vocabulary from texts: their meaningful tokens. */
 export function vocabWords(texts: Iterable<string>): Set<string> {
@@ -138,7 +172,9 @@ export type Grounding = { ok: boolean; unknown: string[]; bad: string[]; specifi
 /** Checks every label (and the title) against the subject's vocabulary plus the generic words. Passes only when no label
  *  has more than MAX_UNKNOWN_PER_LABEL unknown tokens, the whole diagram has at most MAX_UNKNOWN distinct ones, and at
  *  least MIN_SPECIFIC of the boxes carry a subject-specific word. "Draw Netflix's architecture" fails the first two; a
- *  generic client-server-database sketch fails the third. */
+ *  generic client-server-database sketch fails the third. A box must name something (a label of only numbers or stop
+ *  words is refused), and an unknown word outside a-z and 0-9 refuses its label outright: a run of CJK is one token
+ *  however much it says, and a Cyrillic look-alike is not the Latin word it imitates. */
 export function groundDiagram(spec: Diagram, vocab: ReadonlySet<string>): Grounding {
   const unknown = new Set<string>(), flagged: string[] = [], plain: string[] = [];
   let specific = 0, crowded = false;
@@ -147,9 +183,10 @@ export function groundDiagram(spec: Diagram, vocab: ReadonlySet<string>): Ground
     const toks = meaningful(text);
     const out = toks.filter((t) => !vocab.has(t) && !GENERIC.has(t));
     out.forEach((t) => unknown.add(t));
-    if (out.length) flagged.push(text);
-    if (out.length > MAX_UNKNOWN_PER_LABEL) crowded = true;
-    if (box) { if (toks.some((t) => vocab.has(t) && !GENERIC.has(t))) specific++; else plain.push(text); }
+    const empty = box && !toks.length; // "144", "(-.-)": nothing to check, so nothing it may say
+    if (out.length || empty) flagged.push(text);
+    if (out.length > MAX_UNKNOWN_PER_LABEL || out.some((t) => /[^a-z0-9]/.test(t)) || empty) crowded = true;
+    if (box) { if (toks.some((t) => vocab.has(t) && distinctive(t))) specific++; else plain.push(text); }
   }
   const foreign = crowded || unknown.size > MAX_UNKNOWN;
   const ok = !foreign && specific >= MIN_SPECIFIC * spec.nodes.length;
