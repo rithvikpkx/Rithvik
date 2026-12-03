@@ -19,6 +19,8 @@ import { meterNow } from "@/lib/agent/session-meter";
 import { sketchOnBoard } from "./whiteboard";
 import { parseWalk, type CodeWalk } from "@/lib/agent/code";
 import { startCodeWalk } from "./codeWalk";
+import { parseResumeWalk, RESUME_SHOWN } from "@/lib/agent/resume-walk";
+import { startResumeWalk } from "./resumeWalk";
 import { collectContext } from "@/lib/agent/context";
 import { citedNumbers } from "@/lib/agent/highlight";
 import { capOffers, MAX_OFFERS } from "@/lib/agent/offers";
@@ -311,6 +313,14 @@ export function useAgent(host: Host) {
         if (!walk || !open) return "Rejected: the code window could not open here. Explain the code in words instead.";
         act(`code:${walk.repo}/${walk.path}`, `Walk through ${walk.path}`, () => startCodeWalk(walk, open));
         return;
+      }
+      case "show_resume": {
+        const walk = parseResumeWalk(e.payload); // rebuilt and re-checked: the page trusts no frame
+        const no = "Rejected: the resume can't be highlighted on this page. Describe those parts of the resume in words instead.";
+        if (!walk) return no;
+        // the server already replied "Shown": the page answers instead, once it knows a resume window came up (recruiter
+        // mode shows the resume inline and has none), or RAG would introduce a walk nobody sees
+        return new Promise<string>((done) => act("resume-walk", "Walk through the resume", () => { void startResumeWalk(walk, host.openResume).then((ok) => done(ok ? RESUME_SHOWN : no)); }));
       }
       case "remember_visitor": // saved on the server; the row keeps it visible that the agent noted it
         add({ kind: "tool", name: "Noted", args: Object.keys(a).join(", "), result: e.result ?? "Noted for Rithvik" });
