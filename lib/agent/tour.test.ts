@@ -65,13 +65,31 @@ test("tour: never a GPA or a graduation date, whatever the content holds", () =>
   }
 });
 
+test("tour: the shorthand for a graduation year or a grade is private too", () => {
+  const sly: Content = {
+    ...fixture,
+    status: "CS + Math @ Purdue '28",
+    line: "Expected May 2028. Building intelligent software.",
+    numbers: [["3.85/4.0", "at Purdue"], ...fixture.numbers],
+    experience: fixture.experience.map((r, i) => (i === 0 ? { ...r, desc: ["Grad in 2028, Dean's list.", ...r.desc] } : r)),
+  };
+  for (const kind of TOUR_KINDS) {
+    const text = buildTour(sly, kind).map((s) => s.line).join(" ");
+    assert.doesNotMatch(text, /'28|2028|3\.85|\bgrad\b/i, kind);
+  }
+  assert.equal(tourLine("Building rithvik.ai", "Back in the '90s"), "Building rithvik.ai. Back in the '90s.");
+});
+
 test("tour: tourLine keeps whole parts within the cap, cuts a lone long one, makes symbols speakable", () => {
   const long = Array.from({ length: 40 }, (_, i) => `w${i}`).join(" ");
   assert.equal(tourLine(long).split(" ").length, MAX_LINE_WORDS);
   assert.equal(tourLine("Short one", long), "Short one.");
   assert.equal(tourLine("CS + Math @ Purdue"), "CS and Math at Purdue.");
-  assert.equal(tourLine("Hi <say>x</say>"), "Hi say x /say .");
+  assert.equal(tourLine("Hi <say>x</say>"), "Hi say x /say.");
   assert.equal(tourLine(undefined, "", "Done!"), "Done!");
+  // markup is cleaned before the words are counted, so it can't push a line past the cap
+  const tagged = Array.from({ length: 14 }, (_, i) => `<b>w${i}</b>`).join(" ");
+  assert.ok(tourLine(tagged).split(/\s+/).length <= MAX_LINE_WORDS);
 });
 
 test("tour: missing content drops its stops instead of pointing at nothing", () => {

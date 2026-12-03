@@ -118,9 +118,11 @@ export function perform(name: string, a: Record<string, string>, go: () => void,
 }
 
 /** perform(), resolving once this action has run. It never checks cursor mode (callers decide), so a tour animates
- *  with cursor mode off. */
-export function performAsync(name: string, a: Record<string, string>, go: () => void, draft?: { open: () => void; subject: string; body: string }): Promise<void> {
+ *  with cursor mode off. `alive` false (a tour stopped or skipped on mid-glide) drops the action: nothing runs and the
+ *  cursor goes. */
+export function performAsync(name: string, a: Record<string, string>, go: () => void, draft?: { open: () => void; subject: string; body: string }, alive: () => boolean = () => true): Promise<void> {
   queue = queue.then(async () => {
+    if (!alive()) return;
     const t = targetFor(name, a);
     if (calm() || !t) {
       if (draft) { draft.open(); await fill(draft); } else go();
@@ -129,6 +131,7 @@ export function performAsync(name: string, a: Record<string, string>, go: () => 
     }
     await moveTo(t);
     await click();
+    if (!alive()) { hide(0); return; } // stopped while it glided: no click lands, and the cursor doesn't linger
     if (draft) { draft.open(); await fill(draft); } else go();
     play("landed");
     hide();

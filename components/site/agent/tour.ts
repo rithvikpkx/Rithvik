@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { Content } from "@/lib/content/types";
-import { TOUR_CONTROLS, TOUR_STARTED, buildTour, type TourKind, type TourStep } from "@/lib/agent/tour";
+import { TOUR_CONTROLS, TOUR_STARTED, buildTour, type TourAction, type TourKind, type TourStep } from "@/lib/agent/tour";
 import { seqIndex, type SeqState } from "@/lib/agent/sequencer";
 import { narrate, type NarrateControl, type Narration } from "./narrate";
 import { calm, hideCursor, performAsync } from "./cursor";
@@ -41,7 +41,8 @@ export function markActing(ms = 1500) {
 
 const subs = new Set<() => void>();
 let snap: TourSnap | null = null;
-let cur: { nar: Narration; steps: TourStep[] } | null = null;
+type Run = { nar: Narration; steps: TourStep[]; host: TourHost };
+let cur: Run | null = null;
 
 /** Visitor words this soon after a voice tour starts are the tail of the request that started it, not an interruption. */
 const START_GRACE_MS = 2000;
@@ -65,29 +66,36 @@ function scrollTo(id: string) {
   document.getElementById(id)?.scrollIntoView({ behavior, block: "start" });
 }
 
-/** Acts out one stop: the cursor glides to what it opens or scrolls to and clicks it, then it happens. */
-async function act(host: TourHost, s: TourStep) {
+/** Acts out one stop: the cursor glides to what it opens or scrolls to and clicks it, then it happens. `alive` turns
+ *  false once the visitor stopped the tour or skipped past this stop, so a glide still under way opens nothing. */
+async function act(host: TourHost, s: TourStep, alive: () => boolean) {
   tick();
   markActing(ACT_MS);
   const t = s.target ?? "";
-  if (s.action === "section") await performAsync("show_section", { id: t || "top" }, () => scrollTo(t || "top"));
-  else if (s.action === "case") await performAsync("open_project", { slug: t }, () => host.openCase(t));
-  else if (s.action === "resume") await performAsync("open_resume", {}, host.openResume);
+  if (s.action === "section") await performAsync("show_section", { id: t || "top" }, () => scrollTo(t || "top"), undefined, alive);
+  else if (s.action === "case") await performAsync("open_project", { slug: t }, () => host.openCase(t), undefined, alive);
+  else if (s.action === "resume") await performAsync("open_resume", {}, host.openResume, undefined, alive);
   else host.closeLayer(s.action === "close-case" ? "case" : "resume");
   markActing(); // what it opened may still be mounting
 }
+
+/** True while the window a stop opened is on screen (the visitor may have closed it while the tour was paused). */
+const layerOpen = (action: TourAction) => !!document.querySelector(`[data-win="${action === "case" ? "project" : "resume"}"]`);
 
 /** Steers the running tour; a no-op when none runs. */
 const send = (c: NarrateControl) => cur?.nar.send(c);
 
 /** Pauses on the visitor's own moves: a press or wheel outside the HUD (wheeling the chat log to read captions is
- *  fine), or Esc, which stops a tour that is already paused. Returns the cleanup. */
+ *  fine), or Esc, which stops a tour that is already paused. An Esc that belongs elsewhere (a window the stop opened
+ *  has focus, the Artboard, a field) still does its own job there, closing that window, and pauses the tour too.
+ *  Returns the cleanup. */
 function listen(): () => void {
   const hud = (t: EventTarget | null, also = "") => t instanceof Element && !!t.closest(`.tour-hud${also}`);
   const onPress = (e: PointerEvent) => { if (!hud(e.target)) send("pause"); };
   const onWheel = (e: WheelEvent) => { if (!hud(e.target, ", .agent")) send("pause"); };
   const onKey = (e: KeyboardEvent) => {
-    if (e.key !== "Escape" || escElsewhere(e, document.querySelector(".tour-hud"))) return;
+    if (e.key !== "Escape") return;
+    if (escElsewhere(e, document.querySelector(".tour-hud"))) { send("pause"); return; } // left to its owner, not consumed
     e.preventDefault(); // the dock and voice mode leave a handled Esc alone
     send(snap?.paused ? "stop" : "pause");
   };
@@ -115,7 +123,7 @@ export function startTour(kind: TourKind, host: TourHost, o: { focus?: string; c
   const off = () => { offKeys(); offLive(); };
 
   // `run` exists before narrate() does: its first state change arrives synchronously, and a quick stop must find it
-  const run: { nar: Narration; steps: TourStep[] } = { nar: null as unknown as Narration, steps };
+  const run: Run = { nar: null as unknown as Narration, steps, host };
   /** Mirrors the sequencer into the HUD; tells the voice session about a pause; cleans up when done. */
   const onState = (s: SeqState) => {
     const i = seqIndex(s);
@@ -134,7 +142,7 @@ export function startTour(kind: TourKind, host: TourHost, o: { focus?: string; c
     notify();
   };
   cur = run;
-  run.nar = narrate({ steps, voice, rate: speechRate(), act: (s) => act(host, s), caption: voice ? undefined : o.caption, onState });
+  run.nar = narrate({ steps, voice, rate: speechRate(), act: (s, i) => act(host, s, () => cur === run && seqIndex(run.nar.state()) === i), caption: voice ? undefined : o.caption, onState });
   return { ok: true, reply: TOUR_STARTED };
 }
 
@@ -145,6 +153,12 @@ export function tourControl(action: string): string {
   if (!c) return "No tour is running.";
   if (!(TOUR_CONTROLS as readonly string[]).includes(action)) return "Unknown tour control.";
   const was = c.nar.state();
+  const at = seqIndex(was), step = at === null ? undefined : c.steps[at];
+  // resuming a stop whose window the visitor closed meanwhile: reopen it, since the line talks about what it shows
+  if (action === "resume" && was.k === "paused" && was.acted && step && (step.action === "case" || step.action === "resume") && !layerOpen(step.action)) {
+    markActing(ACT_MS);
+    if (step.action === "case") c.host.openCase(step.target ?? ""); else c.host.openResume();
+  }
   c.nar.send(action as NarrateControl);
   const i = seqIndex(c.nar.state());
   const where = i === null ? "" : `stop ${i + 1} of ${c.steps.length} (${c.steps[i].label})`;

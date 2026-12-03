@@ -1,6 +1,7 @@
-/* The tour HUD (TourHud.tsx): a pill just above the agent dock, over the case sheet a stop opens (.sheet is z 95).
-   It lives outside .agent, so it reads the shared --ui-* tokens directly. `bottom` is set from the dock's top edge. */
-.tour-hud { position: fixed; z-index: 96; left: 50%; bottom: 88px; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 6px;
+/* The tour HUD (TourHud.tsx): a pill just above the agent dock, over the windows a stop opens (raised windows count up
+   from z 94, windows/stack.ts) and under the toasts (120). It lives outside .agent, so it reads the shared --ui-*
+   tokens directly. `bottom` is set from the dock's top edge. */
+.tour-hud { position: fixed; z-index: 110; left: 50%; bottom: 88px; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 6px;
   width: max-content; max-width: calc(100vw - 32px); pointer-events: none; font: 500 12.5px/1.3 var(--ui-mono, "Geist Mono", ui-monospace, Menlo, monospace); color: var(--ui-fg, #f4f4f5); }
 .tour-hud > * { pointer-events: auto; }
 .th-pill, .th-line { background: var(--ui-bg, #0f0f12); border: var(--bw, 1px) solid var(--ui-line, rgba(255, 255, 255, .14)); box-shadow: var(--ui-shadow, 0 1px 2px rgba(0, 0, 0, .3), 0 18px 48px rgba(0, 0, 0, .35)); }
