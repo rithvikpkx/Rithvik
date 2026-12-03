@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyEvent } from
 import { Icon } from "../Glyph";
 import { RATE_MAX, RATE_MIN, VOICES, VOICE_GROUPS, ttsVoice, type Voice as VoiceInfo } from "@/lib/voice";
 import { setSpeaker, setVoicePrefs, speak, stopSpeaking, useSpeaker } from "./speech";
-import { RESUME_KEY, liveActive, liveLevels, livePhase, startLive, stopLive, tuneLive, unmuteLive, useLive, type LiveHandlers, type Phase } from "./live";
+import { RESUME_KEY, keepLive, liveActive, liveLevels, livePhase, startLive, stopLive, tuneLive, unmuteLive, useLive, type LiveHandlers, type Phase } from "./live";
 import { play, setSfx, useSfx } from "./sfx";
 import { useVoice } from "./useVoice";
 import { startPageFeed } from "./pageFeed";
@@ -68,6 +68,8 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
   const hint = useCopilotHint(); // a co-pilot offer shown while the session rests
   const { content } = useSite();
   const lv = useLive();
+  // a soft tick when voice mode is about to end by itself, so a visitor looking elsewhere notices the warning
+  useEffect(() => { if (lv.warning) play("tick"); }, [lv.warning]);
   const on = lv.phase !== "off" && lv.phase !== "error";
   const [open, setOpen] = useState(false);
   const picked: VoiceInfo = VOICES.find((v) => v.id === sp.voice) ?? VOICES[0];
@@ -130,7 +132,7 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
     void startLive(
       { transcript: (w, d) => handlers.current.transcript(w, d), turnEnd: () => handlers.current.turnEnd(), tool: (n, a) => handlers.current.tool(n, a).then((r) => pulseTool(n, r)),
         history: () => handlers.current.history?.() ?? "", refreshUsage: () => handlers.current.refreshUsage?.(),
-        context: () => handlers.current.context?.() ?? {} }, // read per call: a voice swap needs the latest
+        context: () => handlers.current.context?.() ?? {}, ended: (m) => { play("stop"); handlers.current.ended?.(m); } }, // read per call: a voice swap needs the latest
       { voice: sp.voice, style: sp.style, rate: sp.rate },
     ).then(() => {
       if (liveActive()) play("start"); // connected (a failed or cancelled start stays silent)
@@ -190,9 +192,12 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
           <span className="vo-eq" aria-hidden="true">{[0, 1, 2, 3, 4].map((k) => <i key={k} style={{ ["--k" as string]: k }} />)}</span>
           {lv.muted
             ? <button type="button" className="vo-unmute" onClick={unmuteLive}>Tap to hear RAG</button>
-            : <><span className="vo-phase" ref={label} hidden={!!hint}>{PHASE_TEXT[lv.phase]}</span>
-              {/* the co-pilot's offer while the session rests: its own node, since the frame loop writes the label's text */}
-              {hint && <span className="vo-phase vo-hint">{hint}</span>}</>}
+            : <><span className="vo-phase" ref={label} hidden={!!(hint || lv.warning)}>{PHASE_TEXT[lv.phase]}</span>
+              {/* a warning before voice mode ends by itself wins over the co-pilot's offer: both are their own nodes,
+                  since the frame loop writes the label's text */}
+              {lv.warning === "idle" ? <span className="vo-phase vo-warn">Ending soon, it&apos;s quiet. <button type="button" className="vo-keep" onClick={keepLive}>Keep going</button></span>
+                : lv.warning === "time" ? <span className="vo-phase vo-warn">About a minute left</span>
+                : hint && <span className="vo-phase vo-hint">{hint}</span>}</>}
           <Standby />
         </span>
       ) : (

@@ -807,6 +807,8 @@ export function useAgent(host: Host) {
   }, [add, patch, liveCommit]);
   /** Ends voice mode's open rows and logs what is left (voice mode stopped). Safe to call more than once. */
   const liveTurnEnd = useCallback(() => liveApply(flushTurns(live.current)), [liveApply]);
+  /** Voice mode ended by itself: a lasting row says why and how to pick it back up. */
+  const liveEnded = useCallback((message: string) => add({ kind: "note", tone: "warn", text: message }), [add]);
   /** Appends one live transcript delta to its speaker's row. */
   const liveText = useCallback((who: Who, delta: string) => liveApply(feedDelta(live.current, who, delta, Date.now())), [liveApply]);
 
@@ -841,5 +843,5 @@ export function useAgent(host: Host) {
    *  context and its page feed. */
   const pageContext = useCallback(() => collectContext({ design: host.design?.current, caseSlug: host.caseSlug ?? undefined }), [host]);
 
-  return { refreshUsage, forgetMe, liveText, liveTurnEnd, liveTool, pageContext, items, turns, usage, canExport: items.some((i) => i.kind === "user"), copyChat, downloadChat, canShare: !!sessionId && turns.length > 0, share, history, busySince, cooldown, submit, interrupt, press, recall, resetRecall, undo, clear, copy };
+  return { refreshUsage, forgetMe, liveText, liveTurnEnd, liveEnded, liveTool, pageContext, items, turns, usage, canExport: items.some((i) => i.kind === "user"), copyChat, downloadChat, canShare: !!sessionId && turns.length > 0, share, history, busySince, cooldown, submit, interrupt, press, recall, resetRecall, undo, clear, copy };
 }
