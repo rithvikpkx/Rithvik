@@ -349,7 +349,8 @@ export function useAgent(host: Host) {
       case "switch_design": {
         const d = host.design;
         const entry = d?.entries.find((x) => x.id === a.id);
-        if (!d || !entry) return;
+        // no design engine on this page (recruiter mode) or a look it doesn't list: never let the server's "done" stand
+        if (!d || !entry) return now ? "Rejected: the look can't be changed on this page." : undefined;
         const name = entry.kind === "design" ? entry.meta.name : entry.name;
         // acting at once, the agent may not flash the page: one look change per 3 s, three per 10 s
         if ((now || cursor) && !lookAllowed()) { if (now) return LOOK_WAIT; host.toast("The look just changed. Ask again in a moment."); return; }

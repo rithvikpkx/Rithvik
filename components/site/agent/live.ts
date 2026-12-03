@@ -3,15 +3,16 @@ import { adminHeaders } from "@/lib/admin-tab";
 import { QUIET_MAX_MS, QUIET_MS, liveChange, settleMs, tuneOf, type LiveTune } from "@/lib/voice-live";
 import { WAKING_MS, keepSample, standby, standbyStep, type Standby, type StandbyEvent, type WakeSample } from "@/lib/voice-standby";
 import { MAX_APPEND, sayContent, spokenDone, type SaySample, type SpokenResult } from "@/lib/voice-say";
+import { IDLE_TICK_MS, idleTick } from "@/lib/voice-idle";
 import { openWindows, type PageContext } from "@/lib/agent/context";
 import { feedMeter } from "@/lib/agent/session-meter";
 
 /** Voice mode: one live voice session over WebRTC (mic up, voice down, events on the "oai-events" data channel), as a
  *  module-level store like ./speech. /api/voice/live trades the browser's offer for OpenAI's answer, so the key never
  *  reaches the page. Transcripts go to the handler the agent registers; levels feed the orb. Sessions are billed by
- *  the minute, so one ends itself after MAX_MS, or IDLE_MS with nobody talking. Settings can change mid-session
- *  (tuneLive): style and speed as an appended instruction, the voice by a quick reconnect that keeps the mic, the
- *  player and the time budget (lib/voice-live decides which). Between turns the server parks a session in standby
+ *  the minute, so one ends itself after MAX_MS, or after a quiet stretch on both sides (lib/voice-idle). Settings can
+ *  change mid-session (tuneLive): style and speed as an appended instruction, the voice by a quick reconnect that keeps
+ *  the mic, the player and the time budget (lib/voice-live decides which). Between turns the server parks a session in standby
  *  (cheaper; /api/voice/live sets the idle timeout) and speech wakes it: `standby` in the snapshot says so.
  *
  *  Mid-session events, the base the narrated features build on: think(topic, text) feeds the session background facts
@@ -49,13 +50,13 @@ export type LivePrefs = { voice: string; style: string; rate: number; history?: 
 export const RESUME_KEY = "rithvik-live-resume";
 
 const MAX_MS = 10 * 60_000;
-const IDLE_MS = 2 * 60_000;
-/** How long before an automatic end the stage warns: a quiet stretch can be kept going, the time cap can't. */
-const WARN_IDLE_MS = 20_000;
+/** How long before the time cap the stage warns (the quiet-stretch warning's timing is lib/voice-idle's). */
 const WARN_TIME_MS = 60_000;
+/** RAG's output level above which it counts as speaking (the orb's phase and the quiet-stretch clock agree on it). */
+const SPEAKING = 0.04;
 /** Why voice mode ended by itself, each with how to pick it back up (the next start carries the conversation over). */
 const ENDED = {
-  idle: "Voice mode ended because nobody spoke for 2 minutes. Tap the mic to pick up where you left off.",
+  idle: "Voice mode ended after 2 quiet minutes. Tap the mic to pick up where you left off.",
   time: "Voice mode reached its 10-minute limit. Tap the mic to start again; it picks up where you left off.",
   closed: "The voice service ended the conversation. Tap the mic to pick it back up.",
   dropped: "Voice mode lost its connection. Tap the mic to pick up where you left off.",
@@ -80,7 +81,9 @@ type Media = {
   lid?: string;
 };
 type Session = {
-  m: Media; pc: RTCPeerConnection; dc: RTCDataChannel; timers: ReturnType<typeof setTimeout>[]; idle?: ReturnType<typeof setTimeout>; idleWarn?: ReturnType<typeof setTimeout>;
+  m: Media; pc: RTCPeerConnection; dc: RTCDataChannel; timers: ReturnType<typeof setTimeout>[];
+  /** The quiet-stretch clock: when the current stretch began (performance.now()) and the sampler that checks it. */
+  quietAt: number; idle: ReturnType<typeof setInterval>;
   thinking: boolean; h: LiveHandlers; tune: LiveTune;
   /** Standby per session: a swapped-in session starts over, since the new GPT-Live session also rests until speech. */
   sb: Standby;
@@ -142,15 +145,37 @@ export function liveLevels(): { mic: number; out: number } {
   return s ? { mic: rms(s.m.inA), out: rms(s.m.outA) } : { mic: 0, out: 0 };
 }
 
-/** Restarts the "nobody is talking" countdown. Only transcripts call it, never standby's pause/resume: speech-like
- *  noise can wake the session without anyone saying a word, and a resume that kept the session alive would let a noisy
- *  room hold it open (and billed) forever. So a quiet session still ends IDLE_MS after the last words, standby or not. */
+/** Restarts the quiet-stretch clock. Transcripts call it (and a narration finishing), never standby's pause/resume or
+ *  the mic level: speech-like noise can wake the session without anyone saying a word, and letting that keep it alive
+ *  would let a noisy room hold it open (and billed) forever. RAG being audible holds the clock too (idleCheck). */
 function touch() {
   if (!s) return;
-  clearTimeout(s.idle); clearTimeout(s.idleWarn);
+  s.quietAt = performance.now();
   if (snap.warning === "idle") set({ warning: undefined });
-  s.idleWarn = setTimeout(() => set({ warning: "idle" }), IDLE_MS - WARN_IDLE_MS);
-  s.idle = setTimeout(() => stopLive(ENDED.idle), IDLE_MS);
+}
+
+let narrating = 0; // narrations acting or speaking a line right now (./narrate): their gaps aren't a quiet stretch
+/** A narration's hold on the quiet-stretch clock: call it with true while the narration acts or speaks, false once it
+ *  pauses or ends (which restarts the clock, as RAG falling silent does). One handle per narration; repeats are no-ops. */
+export function liveHold(): (on: boolean) => void {
+  let held = false;
+  return (on) => {
+    if (on === held) return;
+    held = on;
+    narrating += on ? 1 : -1;
+    if (!on) touch();
+  };
+}
+
+/** Samples the quiet-stretch clock (lib/voice-idle): RAG audible or a narration running holds it; the warning comes and
+ *  goes with it (never over the time cap's), and a stretch that runs out ends voice mode. */
+function idleCheck() {
+  if (!s) return;
+  const { quietSince, verdict } = idleTick(s.quietAt, performance.now(), narrating > 0 || liveLevels().out > SPEAKING);
+  s.quietAt = quietSince;
+  if (verdict === "end") { stopLive(ENDED.idle); return; }
+  const warning = verdict === "warn" ? "idle" : undefined;
+  if (snap.warning !== "time" && snap.warning !== warning) set({ warning });
 }
 /** The stage's "Keep going" on the quiet-stretch warning: restarts the countdown as if someone had spoken. Bounded by
  *  the 10-minute cap, so a tab left open can't keep a billed session alive for long. */
@@ -259,8 +284,8 @@ function onEvent(h: LiveHandlers, raw: string) {
 export function livePhase(): Phase {
   if (!s || snap.phase === "connecting" || snap.phase === "switching" || snap.phase === "off" || snap.phase === "error") return snap.phase;
   const { mic, out } = liveLevels();
-  if (out > 0.04 && s.sb.wokeAt !== null) onStandby("output");
-  return out > 0.04 ? "speaking" : mic > 0.12 ? "listening" : s.sb.rest === "resting" ? "resting" : s.thinking ? "thinking" : "ready";
+  if (out > SPEAKING && s.sb.wokeAt !== null) onStandby("output");
+  return out > SPEAKING ? "speaking" : mic > 0.12 ? "listening" : s.sb.rest === "resting" ? "resting" : s.thinking ? "thinking" : "ready";
 }
 
 /** Opens the mic and the player (with analysers for the orb); `until` starts the session's time budget. If any step
@@ -336,7 +361,7 @@ export async function startLive(h: LiveHandlers, prefs: LivePrefs) {
       setTimeout(() => stopLive(ENDED.time), Math.max(0, md.until - Date.now())),
       // a minute out: the stage says so, and the voice is told so it can wrap up rather than be cut off mid-answer
       setTimeout(() => { set({ warning: "time" }); think("session", "About one minute is left in this voice conversation. Mention it briefly once, and that they can start voice mode again afterwards."); }, Math.max(0, md.until - Date.now() - WARN_TIME_MS)),
-    ], thinking: false, h, tune: tuneOf(prefs), sb: standby() };
+    ], quietAt: performance.now(), idle: setInterval(idleCheck, IDLE_TICK_MS), thinking: false, h, tune: tuneOf(prefs), sb: standby() };
     s = cur;
     dc.onmessage = (e) => onEvent(h, String(e.data));
     const conn = pc;
@@ -378,7 +403,7 @@ function close(keep: boolean): Session | null {
   x.pc.onconnectionstatechange = null;
   x.pc.ontrack = null;
   try { if (x.dc.readyState === "open") x.dc.send(JSON.stringify({ type: "session.close" })); } catch { /* closing anyway */ }
-  x.timers.forEach(clearTimeout); clearTimeout(x.idle); clearTimeout(x.idleWarn);
+  x.timers.forEach(clearTimeout); clearInterval(x.idle);
   if (keep) spare = x.m; else release(x.m);
   setTimeout(() => x.pc.close(), 300); // give session.close a moment to leave
   return x;

@@ -25,10 +25,12 @@
 /* where the agent bar spans the width (min(720px, 100vw - 32px)), sit just above it */
 @media (max-width: 820px) { .sw { bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 68px); } }
 /* phones: an 8px gap above the bar; while the prompt is in use (it grows to six lines, the keyboard is up) the closed
-   pill steps aside instead of covering it; and focus or find-in-page scrolling keeps text clear of the two fixed layers */
+   pill steps aside instead of covering it (the prompt itself, not any focus in the dock: voice mode keeps focus on its
+   own buttons, and the pill must stay there to pick a look); and focus or find-in-page scrolling keeps text clear of
+   the two fixed layers */
 @media (max-width: 640px) {
   .sw { bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 76px); }
-  :root:has(.agent:focus-within) .sw:not([data-open]) { opacity: 0; visibility: hidden; transition: opacity 160ms ease, visibility 0s linear 160ms; }
+  :root:has(.agent .ab-input:focus) .sw:not([data-open]) { opacity: 0; visibility: hidden; transition: opacity 160ms ease, visibility 0s linear 160ms; }
   :root { scroll-padding-bottom: 150px; }
 }
 

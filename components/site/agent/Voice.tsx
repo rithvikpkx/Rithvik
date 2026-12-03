@@ -59,8 +59,10 @@ function VoiceChips({ value }: { value: string }) {
  *  - voice mode: a live, full-duplex conversation (./live) that can use the site's tools, transcripts flowing into the
  *    log through `live`, with a reactive orb (it swells with the visitor's voice and the agent's, swirls while thinking);
  *  - the mic: hold-to-talk dictation into the prompt (tap on touch; hold Space in the empty prompt);
- *  - the speaker: read typed answers aloud, with a picker for voice, style and speed. */
-export default function Voice({ onTranscript, live }: { onTranscript: (text: string) => void; live: LiveHandlers }) {
+ *  - the speaker: read typed answers aloud, with a picker for voice, style and speed.
+ *  `reveal`, passed only while the chat panel is closed, reopens it: in voice mode the stage takes the prompt's place,
+ *  so the prompt's own click-to-open is gone and the stage (and its "Show chat" button) offers it instead. */
+export default function Voice({ onTranscript, live, reveal }: { onTranscript: (text: string) => void; live: LiveHandlers; reveal?: () => void }) {
   const { state, message, meterRef, start, stop } = useVoice(onTranscript);
   const sp = useSpeaker();
   const sfx = useSfx();
@@ -76,6 +78,7 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
   const pop = useRef<HTMLSpanElement>(null);
   const orb = useRef<HTMLSpanElement>(null);
   const label = useRef<HTMLSpanElement>(null);
+  const liveBtn = useRef<HTMLButtonElement>(null);
   const handlers = useRef(live);
   useEffect(() => { handlers.current = live; });
   const busy = state === "listening" || state === "transcribing";
@@ -87,6 +90,8 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
   useEffect(() => {
     if (!on) return;
     const bar = orb.current?.closest<HTMLElement>(".agent-bar");
+    // the stage hides the prompt: focus left in it would swallow keys (T for the next look) into a field nobody sees
+    if (document.activeElement?.classList.contains("ab-input") && bar?.contains(document.activeElement)) liveBtn.current?.focus({ preventScroll: true });
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let raf = 0, mic = 0, out = 0, last: Phase | "" = "";
     const tick = () => {
@@ -187,7 +192,9 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
   return (
     <>
       {on ? (
-        <span className="vo-stage" aria-live="polite">
+        // with the panel closed, a press anywhere on the stage that isn't one of its own buttons brings the chat back
+        <span className="vo-stage" aria-live="polite" data-reveal={reveal ? "" : undefined}
+          onClick={reveal && ((e) => { if (!(e.target as Element).closest("button")) reveal(); })}>
           <span className="vo-orb" ref={orb} aria-hidden="true" onClick={unmuteLive}><i /><i /><i /></span>
           <span className="vo-eq" aria-hidden="true">{[0, 1, 2, 3, 4].map((k) => <i key={k} style={{ ["--k" as string]: k }} />)}</span>
           {lv.muted
@@ -199,12 +206,13 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
                 : lv.warning === "time" ? <span className="vo-phase vo-warn">About a minute left</span>
                 : hint && <span className="vo-phase vo-hint">{hint}</span>}</>}
           <Standby />
+          {reveal && <button type="button" className="vo-btn vo-reveal" aria-label="Show the conversation" title="Show chat" onClick={reveal}><Icon name="chevron-down" /></button>}
         </span>
       ) : (
         <span className="vo-status" role="status" aria-live="polite" data-state={lv.message ? "error" : state}>{lv.message || message}</span>
       )}
       <span className="vo-cap">
-      <button type="button" className="vo-btn vo-live" aria-pressed={on} onClick={toggleLive} disabled={lv.phase === "connecting"}
+      <button type="button" ref={liveBtn} className="vo-btn vo-live" aria-pressed={on} onClick={toggleLive} disabled={lv.phase === "connecting"}
         aria-label={on ? "End voice mode" : "Voice mode"} data-tip={on ? "End voice (Esc)" : "Talk with RAG"}>
         {on ? <Icon name="x" /> : <i className="vo-seed" aria-hidden="true" />}
       </button>
