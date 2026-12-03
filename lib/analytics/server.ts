@@ -161,9 +161,16 @@ export async function getPublicTraffic(kind: "24h" | "7d", now = Date.now()): Pr
   };
 }
 
+/** Both /status windows read now, stamped with when (so a stale cached copy can be told apart). */
+export async function getPublicTrafficBoth(): Promise<{ at: number; "24h": PublicTraffic | null; "7d": PublicTraffic | null }> {
+  const now = Date.now();
+  const [d, w] = await Promise.all([getPublicTraffic("24h", now), getPublicTraffic("7d", now)]);
+  return { at: now, "24h": d, "7d": w };
+}
+
 /** Both /status windows, cached 60s like the metrics payload (and shared by every visitor). */
 export const getPublicTrafficCached = unstable_cache(
-  async () => ({ "24h": await getPublicTraffic("24h"), "7d": await getPublicTraffic("7d") }),
+  getPublicTrafficBoth,
   ["public-traffic"],
   { revalidate: 60 },
 );
