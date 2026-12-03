@@ -6,6 +6,10 @@ import type { ToolCall, ToolDef } from "../openai.ts";
 import { calendarTools, runCalendarTool } from "../calendar/tools.ts";
 import { validateMeeting } from "./meeting.ts";
 import { ARTIFACT_TYPES, MAX_COLS, MAX_HTML, MAX_POINTS, MAX_ROWS, MAX_SERIES, MAX_TEXT, parseArtifact, type ArtifactSpec } from "./artifacts.ts";
+import { WINDOWS } from "./context.ts";
+
+// The window names live with page awareness (context.ts), so the browser's page feed can allow-list them too.
+export { WINDOWS };
 
 /** Whole-page sections every design carries (plus project-<slug> / experience-<slug>). */
 export const SECTION_IDS = ["top", "work", "experience", "about", "play", "questions", "contact"];
@@ -16,7 +20,6 @@ export const MAX_SIDE_EFFECTS = 2;
 /** Read-only calendar tools: the server runs them inside the step loop; the visitor is never asked. */
 const CALENDAR = new Set(["check_availability", "suggest_times"]);
 const CALENDAR_KEYS = new Set(["startISO", "fromISO", "days", "durationMin", "count", "visitorTz"]);
-export const WINDOWS = ["chat", "email", "resume", "play", "project"] as const;
 export const WINDOW_ACTIONS = ["open", "close", "move", "front"] as const;
 export const SPOTS = ["left", "right", "center", "top-left", "top-right", "bottom-left", "bottom-right"] as const;
 export const SIZES = ["small", "medium", "large", "full"] as const;

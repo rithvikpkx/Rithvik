@@ -5,7 +5,8 @@ import { renderProfile, scrubPrivate } from "@/lib/agent/profile";
 import { liveBackendInstructions, liveInstructions } from "@/lib/agent/live-prompt";
 import { allowedFor } from "@/lib/agent/allowed";
 import { looksPrompt } from "@/lib/designs/about";
-import { toolDefs } from "@/lib/agent/tools";
+import { SECTION_IDS, toolDefs } from "@/lib/agent/tools";
+import { contextPrompt, sanitizeContext } from "@/lib/agent/context";
 import { calendarPromptContext } from "@/lib/calendar/tools";
 import { getPalettes } from "@/lib/designs/server";
 import { CHAT_MODEL } from "@/lib/openai";
@@ -41,14 +42,14 @@ async function limitStart(req: Request, key: string, swap: boolean) {
   return agentLimit(req, "live", key, PER_KEY, GLOBAL);
 }
 
-/** POST { sdp, voice?, style?, rate?, history?, swap? } -> { sdp }: starts a voice-mode session for the browser's WebRTC offer and returns
+/** POST { sdp, voice?, style?, rate?, history?, swap?, context? } -> { sdp }: starts a voice-mode session for the browser's WebRTC offer and returns
  *  the answer. The API key stays here. The backend model gets the published profile, the grounding rules and the site's
  *  tools (the same definitions as /api/chat); the browser runs each call through /api/voice/tool. Voice and style are
  *  allow-listed ids; the speed slider becomes a spoken-pace instruction. */
 export async function POST(req: Request) {
   if (!process.env.OPENAI_API_KEY) return Response.json({ error: "Voice is not configured." }, { status: 503 });
-  let sdp: unknown, voice: unknown, style: unknown, rate: unknown, history: unknown, swap: unknown;
-  try { ({ sdp, voice, style, rate, history, swap } = (await req.json()) as { sdp?: unknown; voice?: unknown; style?: unknown; rate?: unknown; history?: unknown; swap?: unknown }); } catch { return Response.json({ error: "Invalid request." }, { status: 400 }); }
+  let sdp: unknown, voice: unknown, style: unknown, rate: unknown, history: unknown, swap: unknown, context: unknown;
+  try { ({ sdp, voice, style, rate, history, swap, context } = (await req.json()) as { sdp?: unknown; voice?: unknown; style?: unknown; rate?: unknown; history?: unknown; swap?: unknown; context?: unknown }); } catch { return Response.json({ error: "Invalid request." }, { status: 400 }); }
   if (typeof sdp !== "string" || !sdp.startsWith("v=0") || sdp.length > MAX_SDP) return Response.json({ error: "Invalid offer." }, { status: 400 });
 
   const limited = await limitStart(req, clientKey(req), swap === true);
@@ -66,6 +67,13 @@ export async function POST(req: Request) {
   const profile = scrubPrivate(renderProfile(content)) + (resume ? `\n\nResume (live, synced from Google Docs; the most current source):\n${scrubPrivate(resume)}` : "");
   // Responses-style function tools; strict off, since several parameters are optional
   const allowed = allowedFor(content, palettes);
+  // what the visitor is looking at as voice starts (the page feed updates it from then on), allow-listed like /api/chat's
+  const page = sanitizeContext(context, {
+    looks: allowed.looks.map((l) => l.id),
+    sections: [...SECTION_IDS, ...allowed.projects.map((p) => `project-${p.slug}`), ...allowed.roles.map((r) => `experience-${r}`)],
+    projects: allowed.projects.map((p) => p.slug),
+  });
+  const shown = contextPrompt(page), onScreen = shown ? `\n\n${shown}` : "";
   const tools = toolDefs(allowed).map((t) => ({ type: "function", name: t.function.name, description: t.function.description, parameters: t.function.parameters, strict: false }));
   let res: Response;
   try {
@@ -75,10 +83,10 @@ export async function POST(req: Request) {
       body: JSON.stringify({
         session: {
           model: "gpt-live-1.1",
-          instructions: liveInstructions(STYLES[pickStyle(style)], paceOf(clampRate(rate))) + swapped + (known ? `\n${known}` : "") + carry,
+          instructions: liveInstructions(STYLES[pickStyle(style)], paceOf(clampRate(rate))) + swapped + (known ? `\n${known}` : "") + carry + onScreen,
           audio: { output: { voice: pickVoice(voice) } },
           ...STANDBY,
-          delegation: { type: "responses", responses: { model: BACKEND, instructions: liveBackendInstructions(profile, calendar, looksPrompt(allowed.looks)) + (known ? `\n\nVisitor:\n${known}` : "") + carry, tools, tool_choice: "auto" } },
+          delegation: { type: "responses", responses: { model: BACKEND, instructions: liveBackendInstructions(profile, calendar, looksPrompt(allowed.looks)) + (known ? `\n\nVisitor:\n${known}` : "") + carry + onScreen, tools, tool_choice: "auto" } },
         },
         transport: { type: "webrtc", sdp },
       }),

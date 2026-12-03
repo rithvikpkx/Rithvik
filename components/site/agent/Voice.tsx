@@ -5,6 +5,7 @@ import { RATE_MAX, RATE_MIN, VOICES, VOICE_GROUPS, ttsVoice, type Voice as Voice
 import { setSpeaker, setVoicePrefs, speak, stopSpeaking, useSpeaker } from "./speech";
 import { RESUME_KEY, liveLevels, livePhase, startLive, stopLive, tuneLive, unmuteLive, useLive, type LiveHandlers, type Phase } from "./live";
 import { useVoice } from "./useVoice";
+import { startPageFeed } from "./pageFeed";
 import Standby from "./Standby";
 import { escElsewhere } from "./keys";
 import { VOICE_START } from "./voiceHint";
@@ -92,6 +93,9 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
     return () => { cancelAnimationFrame(raf); bar?.removeAttribute("data-live"); bar?.style.removeProperty("--lvl"); bar?.style.removeProperty("--out"); };
   }, [on]);
 
+  // While voice mode is on, the page feed keeps the session told what the visitor is looking at.
+  useEffect(() => (on ? startPageFeed(() => handlers.current.context?.()) : undefined), [on]);
+
   // Picks made during a session apply to it: style and speed at once, a new voice after a quick reconnect (./live).
   useEffect(() => { if (on) tuneLive({ voice: sp.voice, style: sp.style, rate: sp.rate }); }, [on, sp.voice, sp.style, sp.rate]);
 
@@ -111,7 +115,8 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
     stopSpeaking(); stop(true);
     void startLive(
       { transcript: (w, d) => handlers.current.transcript(w, d), turnEnd: () => handlers.current.turnEnd(), tool: (n, a) => handlers.current.tool(n, a),
-        history: () => handlers.current.history?.() ?? "", refreshUsage: () => handlers.current.refreshUsage?.() }, // read per call: a voice swap needs the latest
+        history: () => handlers.current.history?.() ?? "", refreshUsage: () => handlers.current.refreshUsage?.(),
+        context: () => handlers.current.context?.() ?? {} }, // read per call: a voice swap needs the latest
       { voice: sp.voice, style: sp.style, rate: sp.rate },
     ).then(() => handlers.current.refreshUsage?.());
   };

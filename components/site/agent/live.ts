@@ -3,6 +3,7 @@ import { adminHeaders } from "@/lib/admin-tab";
 import { QUIET_MAX_MS, QUIET_MS, liveChange, settleMs, tuneOf, type LiveTune } from "@/lib/voice-live";
 import { WAKING_MS, keepSample, standby, standbyStep, type Standby, type StandbyEvent, type WakeSample } from "@/lib/voice-standby";
 import { MAX_APPEND, sayContent, spokenDone, type SaySample, type SpokenResult } from "@/lib/voice-say";
+import { openWindows, type PageContext } from "@/lib/agent/context";
 
 /** Voice mode: one live voice session over WebRTC (mic up, voice down, events on the "oai-events" data channel), as a
  *  module-level store like ./speech. /api/voice/live trades the browser's offer for OpenAI's answer, so the key never
@@ -32,6 +33,9 @@ export type LiveHandlers = {
   history?: () => string;
   /** Called once a start attempt settles, so the status bar can show the voice window. */
   refreshUsage?: () => void;
+  /** What the visitor is looking at (no selection), read at each start so a voice swap's new session has it too; the
+   *  page feed keeps the session current after that. */
+  context?: () => PageContext;
 };
 /** `history` defaults to h.history(), read just before the request; `swap` marks a reconnect for a new voice. */
 export type LivePrefs = { voice: string; style: string; rate: number; history?: string; swap?: boolean };
@@ -271,7 +275,9 @@ export async function startLive(h: LiveHandlers, prefs: LivePrefs) {
       pc!.addEventListener("icegatheringstatechange", () => { if (pc!.iceGatheringState === "complete") { clearTimeout(t); done(); } });
     });
     const history = prefs.history ?? h.history?.(); // read late, so a swap's just-flushed turn is in it
-    const res = await fetch("/api/voice/live", { method: "POST", headers: { "Content-Type": "application/json", ...adminHeaders() }, body: JSON.stringify({ sdp: pc.localDescription?.sdp, ...prefs, history }) });
+    const page = h.context?.();
+    const context = page ? { ...page, selection: undefined, windows: openWindows() } : undefined; // the server allow-lists it again
+    const res = await fetch("/api/voice/live", { method: "POST", headers: { "Content-Type": "application/json", ...adminHeaders() }, body: JSON.stringify({ sdp: pc.localDescription?.sdp, ...prefs, history, context }) });
     const data = (await res.json().catch(() => ({}))) as { sdp?: string; error?: string };
     if (!res.ok || !data.sdp) throw new Error(data.error ?? "Voice mode could not start.");
     if (mine !== gen) throw new Error("");

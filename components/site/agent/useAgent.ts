@@ -710,5 +710,9 @@ export function useAgent(host: Host) {
     return j.reply ?? "Rejected.";
   }, [add, runTool, flushOffers]);
 
-  return { refreshUsage, liveText, liveTurnEnd, liveTool, items, turns, usage, canExport: items.some((i) => i.kind === "user"), copyChat, downloadChat, canShare: !!sessionId && turns.length > 0, share, history, busySince, cooldown, submit, interrupt, press, recall, resetRecall, undo, clear, copy };
+  /** What the visitor is looking at (design, open case sheet, section in view), without a selection: voice mode's start
+   *  context and its page feed. */
+  const pageContext = useCallback(() => collectContext({ design: host.design?.current, caseSlug: host.caseSlug ?? undefined }), [host]);
+
+  return { refreshUsage, liveText, liveTurnEnd, liveTool, pageContext, items, turns, usage, canExport: items.some((i) => i.kind === "user"), copyChat, downloadChat, canShare: !!sessionId && turns.length > 0, share, history, busySince, cooldown, submit, interrupt, press, recall, resetRecall, undo, clear, copy };
 }
