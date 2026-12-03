@@ -37,7 +37,9 @@ export function diagramVocab(content: Content): Pick<ToolCtx, "vocab"> {
       const hit = repoText.get(repo);
       if (hit && Date.now() - hit.at < REPO_TTL_MS) return hit.text;
       const { text, summary } = await readCode(user, repo);
-      if (summary.startsWith("README")) repoText.set(repo, { at: Date.now(), text }); // a failure isn't cached: the next sketch retries
+      // a failure ("GitHub returned 403; answer from the profile.") adds no words and isn't cached: the next sketch retries
+      if (!summary.startsWith("README")) return "";
+      repoText.set(repo, { at: Date.now(), text });
       return text;
     }));
     return texts.join("\n");

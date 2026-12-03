@@ -1,5 +1,5 @@
 import type { Diagram } from "@/lib/agent/diagram";
-import { openSketcher, type BusHost } from "../play/bus";
+import { openSketcher, type BusHost, type Sketch } from "../play/bus";
 import { narrate, type Narration } from "./narrate";
 
 /** The whiteboard driver (Whiteboard architect, X-ray): opens the Artboard in the Play window, draws a diagram the
@@ -17,10 +17,21 @@ export async function sketchOnBoard(d: Diagram, host: BusHost): Promise<boolean>
   const board = await openSketcher(host, OPEN_WAIT_MS);
   if (!board) return false;
   let narration: Narration | null = null;
-  const sketch = board.draw(d, { onGone: () => narration?.send("stop") });
   const calm = document.documentElement.classList.contains("lite") || matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (calm) sketch.reveal(d.nodes.length);
-  narration = current = narrate({ steps: d.nodes.map((n) => ({ line: n.say ?? "" })), act: (_, i) => { if (!calm) sketch.reveal(i + 1); } });
+  let sketch: Sketch;
+  try {
+    sketch = board.draw(d, { onGone: () => narration?.send("stop") });
+    if (calm) sketch.reveal(d.nodes.length);
+  } catch (err) { // Excalidraw refused the elements: the caller explains in words or shows the card, as for a board that never loaded
+    console.warn("[whiteboard] draw failed", err);
+    return false;
+  }
+  narration = current = narrate({
+    steps: d.nodes.map((n) => ({ line: n.say ?? "" })), act: (_, i) => { if (!calm) sketch.reveal(i + 1); },
+    // the visitor talked over a box: they have the floor, and no control resumes a sketch, so it ends (drawn in full)
+    // instead of waiting half-drawn for the rest of the conversation
+    onState: (st) => { if (st.k === "paused") queueMicrotask(() => narration?.send("stop")); },
+  });
   // however it ends (spoken through, stopped, voice mode over), the whole sketch stays; a removed one ignores this
   void narration.done.then(() => { sketch.reveal(d.nodes.length); if (current === narration) current = null; });
   return true;

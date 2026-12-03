@@ -20,6 +20,12 @@ test("meter: time live from the wall clock until the session reports billed seco
   assert.equal(run([{ t: "usage", seconds: Number.NaN, ratio: -1 }], billed).usageSeconds, 150.4, "junk usage is ignored");
 });
 
+test("meter: a voice swap's new session counts on from what the last one billed", () => {
+  const s = run([{ t: "start", at: 0 }, { t: "usage", seconds: 100 }, { t: "usage", seconds: 120 }, { t: "usage", seconds: 5 }, { t: "usage", seconds: 30 }]);
+  assert.equal(meterRead(s, 0).seconds, 150);
+  assert.equal(meterRead(run([{ t: "start", at: 0 }, { t: "usage", seconds: 8 }], s), 0).seconds, 8, "a new conversation starts over");
+});
+
 test("meter: the reply gap runs from the visitor's last words to RAG's first, on the session clock when it can", () => {
   const s = run([
     { t: "start", at: 0 },

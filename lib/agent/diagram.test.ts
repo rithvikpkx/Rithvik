@@ -107,6 +107,37 @@ test("groundDiagram: a role, the site and RAG each pass with their parts and fai
   assert.equal(await vocabFor("project-nope", fixture), null);
 });
 
+test("groundDiagram: everyday words in a subject's prose never make a box specific (a cat on the site)", async () => {
+  const site = (await vocabFor("site", fixture))!;
+  for (const w of ["round", "left", "bottom"]) assert.ok(site.words.has(w), `the site's feature list says "${w}"`);
+  const cat = groundDiagram(spec("site", "Round look", ["Round head", "Left ear", "Bottom tail"]), site.words);
+  assert.ok(!cat.ok);
+  assert.equal(cat.specific, 0);
+  assert.ok(groundDiagram(spec("site", "How the site works", ["Look picker", "Shader runtime", "Chat route", "Supabase", "Open project window"]), site.words).ok, "an honest sketch still passes");
+});
+
+test("groundDiagram and parseDiagram: other scripts, emoji, invisible characters and empty labels can't dodge the vocabulary", async () => {
+  const site = (await vocabFor("site", fixture))!;
+  const parsed = (labels: string[], title = "Supabase") => parseDiagram(spec("site", title, labels), SUBJECTS);
+  const grounded = (labels: string[]) => { const p = parsed(labels); assert.ok(p.ok, labels.join("|")); return groundDiagram(p.spec, site.words); };
+  // a run of CJK is one token however much it says; Cyrillic is not the Latin word it imitates
+  assert.ok(!grounded(["Supabase", "pgvector", "Toy bus", "猫の耳がかわいい"]).ok);
+  assert.ok(!grounded(["Supabase", "pgvector", "Нетфликс", "Toy bus"]).ok);
+  assert.ok(!grounded(["Supabase", "pgvector", "Toy bus", "Supabаse"]).ok, "a Cyrillic а inside a known word");
+  // boxes that name nothing: numbers, stop words, bare punctuation
+  assert.deepEqual(grounded(["Supabase", "pgvector", "144", "1728"]).bad, ["144", "1728"]);
+  assert.ok(!grounded(["Supabase", "pgvector", "Toy bus", "of the"]).ok);
+  assert.ok(!grounded(["Supabase", "pgvector", "Toy bus", "(-.-)"]).ok);
+  // drawn characters: no emoji, symbols or box drawing, in labels or the title
+  for (const bad of ["🐱", "/\\_/\\", "Supabase ★", "─┼─", "→ pgvector"]) assert.match((parsed(["Supabase", "pgvector", bad]) as { error: string }).error, /letters, digits/);
+  assert.match((parsed(["Supabase", "pgvector", "Toy bus"], "Supabase 🐱") as { error: string }).error, /title/);
+  // zero-width characters vanish and fullwidth letters fold, so what is drawn is what was checked
+  const p = parsed(["Ｓｕｐａｂａｓｅ", "pg​vector", "Toy‍ bus"]);
+  assert.ok(p.ok);
+  assert.deepEqual(p.spec.nodes.map((n) => n.label), ["Supabase", "pgvector", "Toy bus"]);
+  assert.deepEqual(tokens("Net​flix"), ["netflix"], "a zero-width space can't split a word into known pieces");
+});
+
 test("groundingRefusal names the subject and the labels", () => {
   assert.equal(groundingRefusal("BoilerFrame", ["Zuul gateway", "Cassandra"]),
     "Rejected: the whiteboard only draws Rithvik's projects, this site and his work. These labels are not in what is published about BoilerFrame: Zuul gateway, Cassandra. Redraw with parts named in the Profile or the code you read, or explain in words.");
