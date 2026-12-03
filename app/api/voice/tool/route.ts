@@ -1,8 +1,9 @@
 import { adminRequest, agentLimit } from "@/lib/agent-limit";
 import { clientKey, peekRateLimit, rateLimit } from "@/lib/rate-limit";
 import { getContent } from "@/lib/content";
-import { allowedFor, codeReader, songCount } from "@/lib/agent/allowed";
+import { allowedFor, codeReader, diagramVocab, songCount } from "@/lib/agent/allowed";
 import { screenCalls, validateToolCall } from "@/lib/agent/tools";
+import { WHITEBOARD_LIMIT } from "@/lib/agent/diagram";
 import { cleanTimeZone } from "@/lib/agent/context";
 import { BUDGET_REFUSAL, LID_BUCKET, SESSION_WINDOW_S, budgetChecks, budgetClass, isLiveId, type BudgetClass } from "@/lib/agent/voice-budget";
 import { getPalettes } from "@/lib/designs/server";
@@ -25,7 +26,8 @@ async function spend(req: Request, cls: BudgetClass, lid: string | null, ip: str
     const r = await rateLimit(c.bucket, c.keyBy === "session" && lid ? lid : ip, c.cap, c.global, c.windowS);
     if (r.ok) continue;
     console.info(`[voice] budget ${cls} refused (${c.bucket}, ${r.scope})`);
-    return r.status === 429 ? BUDGET_REFUSAL : "Rejected: that isn't available right now. Answer in words.";
+    if (r.status !== 429) return "Rejected: that isn't available right now. Answer in words.";
+    return cls === "draw" ? WHITEBOARD_LIMIT : BUDGET_REFUSAL;
   }
   return null;
 }
@@ -61,7 +63,7 @@ export async function POST(req: Request) {
 
   const visitorId = isOwner(req) ? null : visitorIdFromCookie(req.headers.get("cookie"));
   const { kept, replies } = await screenCalls([call], allowed, new Date(), cleanTimeZone(body.timeZone),
-    { immediate: true, live: true, ...codeReader(content), ...(visitorId ? { remember: (f: Record<string, string>) => rememberVisitor(visitorId, f), forget: () => forgetVisitor(visitorId) } : {}) });
+    { immediate: true, live: true, ...codeReader(content), ...diagramVocab(content), ...(visitorId ? { remember: (f: Record<string, string>) => rememberVisitor(visitorId, f), forget: () => forgetVisitor(visitorId) } : {}) });
   // in voice mode the visitor asked out loud, so screen actions happen at once (a meeting request still waits for a click)
   return Response.json({ call: kept[0] ?? null, reply: replies[0]?.content ?? "Rejected." }, { headers: { "Cache-Control": "no-store" } });
 }

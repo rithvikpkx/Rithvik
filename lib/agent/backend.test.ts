@@ -6,6 +6,7 @@ import { cleanTimeZone, contextPrompt, nearestLandmark, pageUpdate, sanitizeCont
 import { cleanRewrite, rewriteMessages } from "./rewrite.ts";
 import { anchorFor, citedNumbers } from "./highlight.ts";
 import { LIVE_ONLY, screenCalls, toolDefs, validateToolCall, type Allowed } from "./tools.ts";
+import { vocabWords } from "./diagram.ts";
 
 const A: Allowed = {
   projects: [{ slug: "boilerframe", title: "BoilerFrame" }, { slug: "qrify", title: "QRIfy" }],
@@ -120,6 +121,32 @@ test("tools: { live: true } adds exactly the LIVE_ONLY tools; typed chat never s
   const extra = toolDefs(A, { live: true }).map((d) => d.function.name).filter((n) => !typed.has(n));
   assert.deepEqual(new Set(extra), new Set(LIVE_ONLY));
   for (const n of LIVE_ONLY) assert.ok(!typed.has(n), `${n} leaked into typed chat`);
+});
+
+test("tools: draw_diagram is voice only, grounded in the subject, one per step, its payload the rebuilt spec", async () => {
+  const W: Allowed = { ...A, subjects: ["project-boilerframe", "site", "rag"] };
+  const words = vocabWords(["BoilerFrame: React, Express, MongoDB and AWS Rekognition"]);
+  const voice = { immediate: true, live: true, vocab: async (s: string) => (s === "project-boilerframe" ? { name: "BoilerFrame", words } : null) };
+  const sketch = (labels: string[], id = "d1", subject = "project-boilerframe") => call("draw_diagram", {
+    subject, title: "BoilerFrame", nodes: labels.map((label, i) => ({ id: `n${i}`, label, say: `Box ${i}` })), edges: [{ from: "n0", to: "n1", label: "calls" }],
+  }, id);
+  const ok = await screenCalls([sketch(["React", "Express", "MongoDB", "AWS Rekognition"])], W, new Date(), undefined, voice);
+  assert.equal(ok.kept.length, 1);
+  assert.deepEqual(ok.kept[0].args, { subject: "project-boilerframe", title: "BoilerFrame" });
+  assert.equal((ok.kept[0].payload as { nodes: unknown[] }).nodes.length, 4);
+  assert.match(ok.replies[0].content, /one short intro sentence/);
+
+  const typed = await screenCalls([sketch(["React", "Express", "MongoDB"])], W);
+  assert.match(typed.replies[0].content, /only works in voice mode/);
+  const netflix = await screenCalls([sketch(["Zuul gateway", "Cassandra", "Open Connect", "Eureka"])], W, new Date(), undefined, voice);
+  assert.equal(netflix.kept.length, 0);
+  assert.match(netflix.replies[0].content, /^Rejected: the whiteboard only draws Rithvik's projects.*published about BoilerFrame: .*Zuul gateway/);
+  const two = await screenCalls([sketch(["React", "Express", "MongoDB"], "a"), sketch(["React", "Express", "MongoDB"], "b")], W, new Date(), undefined, voice);
+  assert.deepEqual(two.kept.map((k) => k.id), ["a"]);
+  assert.match(two.replies[1].content, /one sketch at a time/);
+  const other = await screenCalls([sketch(["A", "B", "C"], "x", "project-netflix")], W, new Date(), undefined, voice);
+  assert.match(other.replies[0].content, /subject must be one of the listed subjects/);
+  assert.match((await screenCalls([sketch(["React", "Express", "MongoDB"], "s", "site")], W, new Date(), undefined, voice)).replies[0].content, /unavailable/);
 });
 
 test("profile: renders every project and role with slugs, no graduation date", () => {

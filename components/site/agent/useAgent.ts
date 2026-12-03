@@ -13,6 +13,8 @@ import { isTyping } from "./keys";
 import { panelCoversPage } from "./highlight";
 import { resolveTarget } from "@/lib/agent/targets";
 import { parseArtifact } from "@/lib/agent/artifacts";
+import { parseDiagram } from "@/lib/agent/diagram";
+import { sketchOnBoard } from "./whiteboard";
 import { collectContext } from "@/lib/agent/context";
 import { citedNumbers } from "@/lib/agent/highlight";
 import { capOffers, MAX_OFFERS } from "@/lib/agent/offers";
@@ -352,6 +354,14 @@ export function useAgent(host: Host) {
         if (!(now || cursor) || needsClick(a)) { offer(`op:${label}`, label, () => { void run().then(told); }); return; }
         // voice (and cursor mode): at once; the toy's state line goes back to the voice model, and is offered as an aside
         return new Promise<string>((done) => act(`op:${label}`, label, () => { void run().then((r) => { done(r); if (now && !r.startsWith("Rejected")) comment(r); }); }));
+      }
+      case "draw_diagram": { // voice only: the server grounded every label; the page lays it out and narrates it
+        const p = parseDiagram(e.payload);
+        if (!p.ok) return;
+        add({ kind: "tool", name: "Whiteboard", args: p.spec.title, result: `${p.spec.nodes.length} boxes` });
+        // the reply already went back (RAG talks while the board loads); a board that never comes is explained in words
+        void sketchOnBoard(p.spec, host).then((ok) => { if (!ok) { comment("the whiteboard did not load; explain in words"); host.toast("The whiteboard didn't load"); } });
+        return;
       }
       case "start_game": {
         const g = GAMES.find((x) => x.id === a.id);
