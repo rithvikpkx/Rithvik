@@ -7,6 +7,7 @@ import { calm, hideCursor, performAsync } from "./cursor";
 import { liveActive, onLive, think } from "./live";
 import { escElsewhere } from "./keys";
 import { panelCoversPage } from "./highlight";
+import { panelInTheWay, reveal } from "./visible";
 import { speechRate } from "./speech";
 import { tick } from "./sfx";
 
@@ -26,6 +27,8 @@ export type TourHost = {
   closeLayer: (kind: "case" | "resume") => void;
   /** Gets the agent panel out of the way where it covers the page (phones). */
   hidePanel: () => void;
+  /** Floats the open chat to the side, so the stops show beside it rather than behind it (desktop). */
+  asidePanel?: () => void;
 };
 
 /** The HUD's view of the running tour. `voice`: the line is spoken (no caption needed). */
@@ -48,6 +51,8 @@ let cur: Run | null = null;
 const START_GRACE_MS = 2000;
 /** A stop's action gets this long before the co-pilot may react to what it opened. */
 const ACT_MS = 4000;
+/** The chat floating aside re-renders and moves over a few frames before the first stop measures the page (ms). */
+const ASIDE_MS = 250;
 
 const notify = () => subs.forEach((f) => f());
 
@@ -59,11 +64,12 @@ export function useTour(): TourSnap | null {
   return useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => snap, () => null);
 }
 
-/** Scrolls a section into view: at once when calm (performance mode, reduced motion), else smoothly. */
+/** Scrolls a section to the top of the part of the page the visitor can see (./visible): at once when calm
+ *  (performance mode, reduced motion), else smoothly. */
 function scrollTo(id: string) {
-  const behavior = calm() ? "auto" : "smooth";
-  if (id === "top") { window.scrollTo({ top: 0, behavior }); return; }
-  document.getElementById(id)?.scrollIntoView({ behavior, block: "start" });
+  if (id === "top") { window.scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); return; }
+  const el = document.getElementById(id);
+  if (el) void reveal(el, "start");
 }
 
 /** Acts out one stop: the cursor glides to what it opens or scrolls to and clicks it, then it happens. `alive` turns
@@ -116,7 +122,11 @@ export function startTour(kind: TourKind, host: TourHost, o: { focus?: string; c
   const steps = buildTour(host.content, kind, o.focus);
   if (!steps.length) return { ok: false, reply: "There's nothing to tour right now." };
   const voice = liveActive(), n = steps.length, at = Date.now();
-  if (panelCoversPage()) host.hidePanel(); // on a phone the open chat would hide every stop
+  // on a phone the open chat would hide every stop; on a laptop the docked panel would hide most of each one, so it
+  // floats to the side, and the first stop waits a moment for it to get there
+  let ready = Promise.resolve();
+  if (panelCoversPage()) host.hidePanel();
+  else if (host.asidePanel && panelInTheWay()) { host.asidePanel(); ready = new Promise<void>((r) => setTimeout(r, ASIDE_MS)); }
   const offKeys = listen();
   // talking over the cursor's glide pauses too (narrate itself catches talking over a line)
   const offLive = voice ? onLive((e) => { if (e.t === "in" && e.text.trim() && Date.now() - at > START_GRACE_MS) send("pause"); }) : () => {};
@@ -142,7 +152,7 @@ export function startTour(kind: TourKind, host: TourHost, o: { focus?: string; c
     notify();
   };
   cur = run;
-  run.nar = narrate({ steps, voice, rate: speechRate(), act: (s, i) => act(host, s, () => cur === run && seqIndex(run.nar.state()) === i), caption: voice ? undefined : o.caption, onState });
+  run.nar = narrate({ steps, voice, rate: speechRate(), act: (s, i) => ready.then(() => act(host, s, () => cur === run && seqIndex(run.nar.state()) === i)), caption: voice ? undefined : o.caption, onState });
   return { ok: true, reply: TOUR_STARTED };
 }
 

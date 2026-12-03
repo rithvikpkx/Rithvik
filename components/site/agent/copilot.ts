@@ -3,6 +3,7 @@ import type { Content } from "@/lib/content/types";
 import { ACTIVE_MS, DWELL_MS, SELECTION_HOLD_MS, SELECTION_MIN, hintFor, nextRemark, selectionNote, type CopilotSignal } from "@/lib/agent/copilot";
 import { IGNORE_SELECTOR } from "@/lib/agent/ask";
 import { collectContext } from "@/lib/agent/context";
+import { lookPoint } from "./visible";
 import { comment, livePhase, onLive, think } from "./live";
 import { isTyping } from "./keys";
 import { acting, tourRunning } from "./tour";
@@ -99,12 +100,12 @@ export function startCopilot(content: () => Content): () => void {
   });
   const seen = () => { activeAt = Date.now(); };
 
-  // Dwell: one project or role at the viewport centre for DWELL_MS, in a visible tab the visitor is using, with no
+  // Dwell: one project or role at the centre of what the visitor can see (beside the chat) for DWELL_MS, in a visible tab the visitor is using, with no
   // window open over the page (the case sheet and the resume are windows: what is read then is the window, not the
   // landmark behind it).
   const iv = setInterval(() => {
     const now = Date.now();
-    const id = document.visibilityState === "visible" && !document.querySelector(".win, .sheet") ? collectContext({}).section ?? "" : "";
+    const id = document.visibilityState === "visible" && !document.querySelector(".win, .sheet") ? collectContext({}, lookPoint()).section ?? "" : "";
     if (!/^(project|experience)-/.test(id)) { dwell = { id: "", since: now }; return; }
     if (id !== dwell.id) { dwell = { id, since: now }; return; }
     if (now - dwell.since >= DWELL_MS && now - activeAt <= ACTIVE_MS) deliver({ t: "dwell", target: id });

@@ -1,8 +1,9 @@
 import { openWindows, pageUpdate, type PageContext } from "@/lib/agent/context";
 import { think } from "./live";
+import { chatCover } from "./visible";
 
 /** The page-context feed: while voice mode is live, keeps the session told what the visitor is looking at (section in
- *  view, open case sheet, design, open windows) so "what am I looking at?" and "tell me more about this" work by voice.
+ *  view, open case sheet, design, open windows, how much of the page the chat panel covers) so "what am I looking at?" and "tell me more about this" work by voice.
  *  It sends allow-listed ids only (lib/agent/context pageUpdate), never DOM text or the selection, through
  *  think("page", …), which coalesces, rate-limits and holds updates while the session rests. Triggers: scrolling
  *  (debounced), a design or palette switch, and pageFeed.poke() when an overlay opens or closes. */
@@ -17,7 +18,7 @@ export function startPageFeed(get: () => PageContext | undefined): () => void {
   let t: ReturnType<typeof setTimeout> | undefined;
   const send = () => {
     const c = get();
-    const text = c ? pageUpdate({ ...c, windows: openWindows() }) : "";
+    const text = c ? pageUpdate({ ...c, windows: openWindows(), chat: chatCover() }) : "";
     if (text) think("page", text);
   };
   const later = (ms: number) => { clearTimeout(t); t = setTimeout(send, ms); };

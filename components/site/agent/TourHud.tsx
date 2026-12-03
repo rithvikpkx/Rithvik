@@ -7,6 +7,8 @@ import "./tour.css";
 
 /** Gap between the HUD and the top of the agent dock (px). */
 const GAP = 8;
+/** Where the HUD sits above the bottom edge when the chat floats elsewhere (px, plus GAP). */
+const BOTTOM = 16;
 
 /** The running tour's pill, floating just above the agent dock: "Tour 3/6 · Work" with pause or resume, next and stop.
  *  Typed tours also show the current line, since on a phone the chat is out of the way. Portalled to <body> so it
@@ -16,11 +18,15 @@ export default function TourHud() {
   const box = useRef<HTMLDivElement>(null);
   const shown = t !== null;
 
-  // Sits on the dock's top edge, which moves as the panel opens, grows or goes full screen.
+  // Sits on the dock's top edge, which moves as the panel opens, grows, goes full screen or floats.
   useLayoutEffect(() => {
     const el = box.current, dock = document.querySelector<HTMLElement>(".agent");
     if (!el || !dock) return;
-    const place = () => { el.style.bottom = `${Math.min(innerHeight - 56, innerHeight - dock.getBoundingClientRect().top + GAP)}px`; };
+    // a chat floated aside (a tour moves it there on a laptop) has left the bottom edge: the HUD keeps to that edge
+    const place = () => {
+      const top = dock.dataset.detached === "true" ? innerHeight - BOTTOM : dock.getBoundingClientRect().top;
+      el.style.bottom = `${Math.min(innerHeight - 56, innerHeight - top + GAP)}px`;
+    };
     place();
     const ro = new ResizeObserver(place);
     ro.observe(dock);

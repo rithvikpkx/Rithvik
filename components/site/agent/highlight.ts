@@ -1,3 +1,5 @@
+import { reveal } from "./visible";
+
 /** Scrolls a cited element into view and gives it a soft, fading accent ring (`.agent-hl`, agent.css).
  *  Navigation only, so no confirmation: the visitor undoes it by scrolling. Ported from the old
  *  lib/scroll-highlight.ts. The decision of whether to auto-scroll lives in lib/agent/highlight.ts. */
@@ -16,8 +18,7 @@ export function scrollAndHighlight(id: string): boolean {
   const el = document.getElementById(id) ?? (FALLBACK[id] ? document.getElementById(FALLBACK[id]) : null);
   if (!el) return false;
   if (active) { clearTimeout(active.timer); active.el.classList.remove("agent-hl"); }
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+  void reveal(el, "center"); // centred in what the visitor can see, not behind the chat panel; instant when calm
   // Next frame so re-highlighting the same element restarts the fade.
   requestAnimationFrame(() => {
     el.classList.add("agent-hl");

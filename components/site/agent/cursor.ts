@@ -1,9 +1,12 @@
 import { useSyncExternalStore } from "react";
 import { play } from "./sfx";
+import { calm, reveal, spotOf } from "./visible";
 
 /** Cursor mode: the agent's actions are acted out by a visible "RAG" cursor that glides to the real element on the
  *  page, clicks it (a ripple) and only then runs the action; for an email it opens the composer and types into it.
  *  A module store like ./speech (one cursor per page). Reduced motion or performance mode: the action just runs.
+ *  Targets are first scrolled into the part of the page the visitor can see (./visible); one still hidden behind the
+ *  chat panel or a window is never pointed at: the action runs without the glide.
  *  Earcons (./sfx) follow it: a click on each press, a whoosh on a long glide, a chime when the action lands. */
 
 const KEY = "rithvik-rag-cursor";
@@ -14,8 +17,8 @@ let at = { x: -1, y: -1 };
 let queue: Promise<void> = Promise.resolve(); // one action at a time, in order
 let hideT: ReturnType<typeof setTimeout> | undefined;
 
-/** Reduced motion or performance mode: nothing glides, and scrolls jump. */
-export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("lite");
+/** Reduced motion or performance mode (./visible); tours and the code walk read it from here. */
+export { calm };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Whether cursor mode is on (persisted per browser). */
@@ -49,12 +52,12 @@ function hide(ms = 1400) {
   hideT = setTimeout(() => el?.classList.remove("on"), ms);
 }
 
-/** Glides the cursor to the middle of `target` (scrolling it into view first). */
-async function moveTo(target: Element) {
-  const r0 = target.getBoundingClientRect();
-  if (r0.top < 60 || r0.bottom > innerHeight - 60) { target.scrollIntoView({ block: "center", behavior: "smooth" }); await wait(550); }
-  const r = target.getBoundingClientRect();
-  const to = { x: r.left + Math.min(r.width / 2, 140), y: r.top + Math.min(r.height / 2, 60) };
+/** Glides the cursor to `target`, first scrolling it into the clear part of the page, and lands on a part of it the
+ *  visitor can see. Returns false, without moving, when it stays hidden (behind the chat panel or a window). */
+async function moveTo(target: Element): Promise<boolean> {
+  await reveal(target);
+  const to = spotOf(target);
+  if (!to) return false;
   const c = cursor();
   if (at.x < 0) at = { x: innerWidth / 2, y: innerHeight - 90 }; // first appearance: rises out of the agent dock
   c.classList.add("on");
@@ -65,6 +68,7 @@ async function moveTo(target: Element) {
     { duration: Math.min(900, 280 + d * 0.6), easing: "cubic-bezier(.3,.9,.3,1)", fill: "forwards" }).finished.catch(() => {});
   c.style.translate = `${to.x}px ${to.y}px`;
   at = to;
+  return true;
 }
 /** A click: the arrow dips and a ring spreads. */
 async function click() {
@@ -124,12 +128,13 @@ export function performAsync(name: string, a: Record<string, string>, go: () => 
   queue = queue.then(async () => {
     if (!alive()) return;
     const t = targetFor(name, a);
-    if (calm() || !t) {
+    // calm, untargetable, or hidden even after scrolling: the action runs at once, and the chime is the only sound
+    if (calm() || !t || !(await moveTo(t))) {
+      if (!alive()) { hide(0); return; } // stopped while it scrolled
       if (draft) { draft.open(); await fill(draft); } else go();
-      play("landed"); // calm: the action runs at once, and the chime is the only sound
+      play("landed");
       return;
     }
-    await moveTo(t);
     await click();
     if (!alive()) { hide(0); return; } // stopped while it glided: no click lands, and the cursor doesn't linger
     if (draft) { draft.open(); await fill(draft); } else go();
@@ -147,8 +152,8 @@ async function fill(d: { subject: string; body: string }) {
   const subj = (await appear("#cmp-subj")) as HTMLInputElement | null;
   const body = document.querySelector<HTMLTextAreaElement>("#cmp-body");
   if (!subj || !body) return;
-  if (!calm()) { await moveTo(subj); await click(); }
+  if (!calm() && (await moveTo(subj))) await click(); // a field it can't see is typed into without the pointing
   await type(subj, d.subject);
-  if (!calm()) { await moveTo(body); await click(); }
+  if (!calm() && (await moveTo(body))) await click();
   await type(body, d.body);
 }

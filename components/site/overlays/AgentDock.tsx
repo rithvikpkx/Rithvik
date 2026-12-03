@@ -112,7 +112,7 @@ export default function AgentDock() {
   const refreshUsage = agent.refreshUsage;
   useEffect(() => { if (open) void refreshUsage(); }, [open, refreshUsage]);
   // a window opened or closed (case sheet, resume, play, email, this panel): the voice page feed reports it
-  useEffect(() => { pageFeed.poke(); }, [site.layers, open]);
+  useEffect(() => { pageFeed.poke(); }, [site.layers, open, full, detached]); // full or floating changes what the chat covers
   const busy = busySince !== null;
 
   // Handlers read the latest agent/state through a ref, so the row callbacks (and memoised rows) stay stable.

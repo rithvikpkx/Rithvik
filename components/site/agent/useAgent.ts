@@ -11,6 +11,7 @@ import { historyMessages, loadHistory, pushHistory, saveHistory, stepHistory } f
 import { IGNORE_SELECTOR } from "@/lib/agent/ask";
 import { isTyping } from "./keys";
 import { panelCoversPage } from "./highlight";
+import { lookPoint, reveal } from "./visible";
 import { resolveTarget } from "@/lib/agent/targets";
 import { parseArtifact } from "@/lib/agent/artifacts";
 import { parseDiagram } from "@/lib/agent/diagram";
@@ -218,12 +219,12 @@ export function useAgent(host: Host) {
     if (r instanceof Promise) void r.then((ok) => { if (!ok) mark(false); });
   }, [patch]);
 
-  /** Scrolls the page to the first id that exists. On a phone the open panel covers the page, so it closes first. */
+  /** Scrolls the page to the first id that exists, its top at the top of what the visitor can see (beside or above the
+   *  chat, never behind it). On a phone the open panel covers the page, so it closes first. */
   const scroll = useCallback((ids: string[]) => {
     const el = ids.map((id) => document.getElementById(id)).find(Boolean);
     if (el && panelCoversPage()) host.close();
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    if (el) void reveal(el, "start");
   }, [host]);
 
   /** A scroll target's display name for its button. */
@@ -276,6 +277,7 @@ export function useAgent(host: Host) {
     content: hostRef.current.content, openCase: (s) => hostRef.current.openCase(s), openResume: () => hostRef.current.openResume(),
     closeLayer: (k) => { hostRef.current.arrange?.({ window: k === "case" ? "project" : "resume", action: "close" }); },
     hidePanel: () => hostRef.current.close(),
+    asidePanel: () => { hostRef.current.arrange?.({ window: "chat", spot: "right", size: "small" }); },
   }, { focus, caption: (text) => add({ kind: "answer", text, streaming: false }) }), [add]);
   /** A tour the visitor asked for directly (/tour, the starter chip): it starts at once, logged as a row. */
   const tourNow = useCallback((kind: TourKind) => {
@@ -582,7 +584,7 @@ export function useAgent(host: Host) {
     const at = Date.now();
     const sel = selection.current;
     const quote = sel.text && Date.now() - sel.at < SELECTION_TTL ? sel.text : undefined;
-    const context = collectContext({ design: host.design?.current, caseSlug: host.caseSlug ?? undefined, selection: quote });
+    const context = collectContext({ design: host.design?.current, caseSlug: host.caseSlug ?? undefined, selection: quote }, lookPoint());
     selection.current = { text: "", at: 0 }; // a quote applies to one question
     let sources: Source[] = [];
     let answer = "";
@@ -841,7 +843,7 @@ export function useAgent(host: Host) {
 
   /** What the visitor is looking at (design, open case sheet, section in view), without a selection: voice mode's start
    *  context and its page feed. */
-  const pageContext = useCallback(() => collectContext({ design: host.design?.current, caseSlug: host.caseSlug ?? undefined }), [host]);
+  const pageContext = useCallback(() => collectContext({ design: host.design?.current, caseSlug: host.caseSlug ?? undefined }, lookPoint()), [host]);
 
   return { refreshUsage, forgetMe, liveText, liveTurnEnd, liveEnded, liveTool, pageContext, items, turns, usage, canExport: items.some((i) => i.kind === "user"), copyChat, downloadChat, canShare: !!sessionId && turns.length > 0, share, history, busySince, cooldown, submit, interrupt, press, recall, resetRecall, undo, clear, copy };
 }
