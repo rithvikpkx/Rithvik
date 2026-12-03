@@ -27,9 +27,9 @@
 /* thinking: the orb tightens and spins fast; ready: a slow idle breath */
 .agent-bar[data-live="thinking"] .vo-orb i { animation-duration: 1.2s, 1.1s; }
 .agent-bar[data-live="thinking"] .vo-orb { scale: .9; }
-.agent-bar[data-live="ready"] .vo-orb, .agent-bar[data-live="connecting"] .vo-orb { animation: vo-idle 2.6s ease-in-out infinite; }
+.agent-bar[data-live="ready"] .vo-orb, .agent-bar[data-live="connecting"] .vo-orb, .agent-bar[data-live="switching"] .vo-orb { animation: vo-idle 2.6s ease-in-out infinite; }
 @keyframes vo-idle { 50% { scale: 1.12; } }
-.agent-bar[data-live="connecting"] .vo-orb { opacity: .5; }
+.agent-bar[data-live="connecting"] .vo-orb, .agent-bar[data-live="switching"] .vo-orb { opacity: .5; }
 /* the equaliser: five bars riding the louder voice, each with its own gain and phase */
 .vo-eq { display: flex; align-items: center; gap: 3px; height: 22px; }
 .vo-eq i { width: 3px; border-radius: 2px; background: var(--a-accent); height: calc(4px + var(--v, 0) * (10px + 8px * sin(var(--k) * 1.3rad + 1rad)));
@@ -49,10 +49,16 @@
 .vo-chips button[aria-checked="true"] { border-color: var(--a-accent); color: var(--a-accent); }
 .vo-chips button:focus-visible, .vo-try:focus-visible { outline: 2px solid var(--a-accent); outline-offset: 1px; }
 .vo-note { color: var(--a-muted); margin-top: -2px; }
+.vo-cap { text-transform: capitalize; }
+/* the voice list: grouped chips in a short scrolling box, so 22 voices don't push the card off a phone screen */
+.vo-voices { display: grid; gap: 8px; max-height: min(176px, 30vh); overflow-y: auto; overscroll-behavior: contain; padding: 3px; margin: -3px; /* room for the focus ring inside the scroll clip */ scrollbar-width: thin; }
+.vo-vgroup { display: grid; gap: 4px; }
+.vo-vk { color: var(--a-muted); font-size: 10px; letter-spacing: .04em; }
 .vo-rate { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
 .vo-rate b { color: var(--a-fg); font-weight: 500; }
 .vo-rate input { grid-column: 1 / -1; width: 100%; accent-color: var(--a-accent); }
 .vo-try { justify-self: start; }
+.vo-try:disabled { opacity: .55; cursor: default; } /* "Live now": the live voice is the preview */
 .vo-aloud { display: none; align-items: center; gap: 8px; cursor: pointer; }
 .vo-aloud input { accent-color: var(--a-accent); margin: 0; }
 /* phones: the capsule keeps voice mode and settings only (the keyboard has its own dictation; read-aloud moves into

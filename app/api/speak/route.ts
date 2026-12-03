@@ -1,6 +1,6 @@
 import { agentLimit } from "@/lib/agent-limit";
 import { clientKey } from "@/lib/rate-limit";
-import { MAX_SPEAK_CHARS, pickStyle, pickVoice, speakable } from "@/lib/voice";
+import { MAX_SPEAK_CHARS, pickStyle, speakable, ttsVoice } from "@/lib/voice";
 import { synthesize } from "@/lib/tts";
 
 const PER_KEY = 20;      // spoken replies per IP (IPv6: per /64) per hour
@@ -25,7 +25,7 @@ export async function POST(req: Request) {
 
   let res: Response;
   try {
-    res = await synthesize(input, pickVoice(voice), pickStyle(style));
+    res = await synthesize(input, ttsVoice(voice), pickStyle(style)); // a live-only pick reads in its group's TTS voice
   } catch {
     return Response.json({ error: "Speech timed out." }, { status: 504 });
   }
