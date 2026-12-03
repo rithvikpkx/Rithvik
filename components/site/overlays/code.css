@@ -1,0 +1,43 @@
+/* The code window (Code walk): one file with a sticky line gutter, the active range glowing, and the spoken line as a
+   caption. The shell is the shared .win (windows/windows.css); colours are the chrome tokens (--ui-*), so it follows
+   every look. */
+
+/* the "large" size the walk places it at (windows/stack.ts), so placing a fresh window moves it without resizing it */
+@media (min-width: 641px) { .code-win { width: max(300px, 62vw); height: max(240px, 82dvh); } }
+.code-win { --code-bg: color-mix(in srgb, var(--ui-fg, #f4f4f5) 4%, var(--ui-bg, #0f0f12)); --code-on: color-mix(in srgb, var(--ui-accent, #ff4d8d) 13%, transparent); --cl-h: 20px; }
+
+/* the scroller: both ways, so long lines never wrap and line numbers stay true */
+.code-body { position: relative; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; background: var(--code-bg); color: var(--ui-fg, #f4f4f5); font: 400 12.5px/var(--cl-h) var(--ui-mono, "Geist Mono", ui-monospace, Menlo, monospace); tab-size: 4; }
+.code-body:focus-visible { outline-offset: -2px; }
+/* as wide as the longest line, so a row's tint reaches the end of it when scrolled sideways */
+.code-lines { position: relative; width: max-content; min-width: 100%; padding: 8px 0; }
+.cl { display: flex; height: var(--cl-h); }
+.cl-n { position: sticky; left: 0; z-index: 1; flex: none; box-sizing: content-box; width: calc(var(--digits, 3) * 1ch); padding: 0 10px 0 14px; text-align: right; font-variant-numeric: tabular-nums; color: var(--ui-muted, #a1a1aa); background: var(--code-bg); border-right: 1px solid var(--ui-line, rgba(255, 255, 255, .14)); user-select: none; }
+.cl-t { flex: 1; padding: 0 24px 0 12px; white-space: pre; font: inherit; }
+
+/* tokens (lib/code/highlight.ts): comment, keyword, string, number */
+.tk-c { color: var(--ui-muted, #a1a1aa); font-style: italic; }
+.tk-k { color: var(--ui-accent, #ff4d8d); font-weight: 600; }
+.tk-s { color: color-mix(in srgb, var(--ui-accent, #ff4d8d) 55%, var(--ui-fg, #f4f4f5)); }
+.tk-n { color: color-mix(in srgb, var(--ui-accent, #ff4d8d) 30%, var(--ui-fg, #f4f4f5)); }
+
+/* the active range: a static tint on its rows (all that performance mode and reduced motion show)... */
+.cl[data-on] { background: var(--code-on); }
+.cl[data-on] .cl-n { color: var(--ui-fg, #f4f4f5); background: linear-gradient(var(--code-on), var(--code-on)), var(--code-bg); box-shadow: inset 2px 0 0 var(--ui-accent, #ff4d8d); }
+/* ...and a ring over it that slides to each new range and breathes while the walk is narrating (opacity only) */
+.code-glow { position: absolute; z-index: 2; left: 0; right: 0; top: calc(8px + var(--from, 0) * var(--cl-h)); height: calc(var(--count, 1) * var(--cl-h)); pointer-events: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-accent, #ff4d8d) 55%, transparent), inset 0 0 22px color-mix(in srgb, var(--ui-accent, #ff4d8d) 20%, transparent), 0 0 18px color-mix(in srgb, var(--ui-accent, #ff4d8d) 30%, transparent); transition: top 320ms var(--ease-out, cubic-bezier(.23, 1, .32, 1)), height 320ms var(--ease-out, cubic-bezier(.23, 1, .32, 1)); }
+.code-lines[data-mode="playing"] .code-glow { animation: code-glow 1.6s ease-in-out infinite alternate; }
+@keyframes code-glow { from { opacity: .45; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .code-glow { display: none; } }
+html.lite .code-glow { display: none; }
+
+/* caption strip: the line being spoken, then where the walk is and its controls */
+.code-cap { display: grid; gap: 8px; padding: 10px 14px 12px; border-top: 1px solid var(--ui-line, rgba(255, 255, 255, .14)); }
+.code-say { margin: 0; min-height: 2.9em; font: 400 15px/1.45 var(--ui-font, "Geist", -apple-system, "Segoe UI", system-ui, sans-serif); text-wrap: pretty; }
+.code-nav { display: flex; align-items: center; gap: 8px; }
+.code-at { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 500 12px/1.3 var(--ui-mono, "Geist Mono", ui-monospace, Menlo, monospace); color: var(--ui-muted, #a1a1aa); }
+.code-nav .ui-btn:disabled { opacity: .4; cursor: not-allowed; }
+.code-win .win-actions .ui-btn { white-space: nowrap; }
+
+/* phones: the shared bottom sheet (windows.css), tall enough to read code; sideways scroll and the gutter stay */
+@media (max-width: 640px) { .code-win { height: min(70dvh, calc(100dvh - 160px)); } .code-say { min-height: 0; font-size: 14px; } }
