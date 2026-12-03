@@ -1,7 +1,7 @@
 /* Photoelastic: the site under crossed polarisers. A black field, white type in a wide grotesque, brushed steel for
    anything mechanical, and one source of colour: the strip of fringe orders (--pe-ramp, computed in optics.ts from the
    shader's own optics), used as the nav underline, the section rules, the calibration scale and the art palette.
-   Tokens first, then the hero (polariscope, calibration strip), the sections (rule, title, the lenticular sheet), the
+   Tokens first, then the hero (polariscope, calibration strip), the sections (rule, title), the
    shared bodies, the chrome, and the calm still. */
 :root[data-design="photoelastic"] {
   --pe-bg: #08090B; --pe-s1: #0D0E12; --pe-s2: #13151A; --pe-fg: #F2F4F7; --pe-soft: #C9D0D9; --pe-mut: #9AA3AF;
@@ -89,22 +89,12 @@
 :root[data-design="photoelastic"] .ly-line { color: #B4BCC7; }
 :root[data-design="photoelastic"] .ly-recruit { border-radius: 3px; background: rgba(8, 9, 11, .7); }
 
-/* ───────── sections: the rule (the strip, ticked), the title, the lenticular sheet ───────── */
+/* ───────── sections: the rule (the strip, ticked), the title ───────── */
 :root[data-design="photoelastic"] .pe-sec { position: relative; }
 :root[data-design="photoelastic"] .pe-rule { max-width: 420px; margin-bottom: clamp(30px, 4vw, 52px); }
 :root[data-design="photoelastic"] .pe-ttl { display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap; margin-bottom: clamp(32px, 5vw, 64px); }
 :root[data-design="photoelastic"] .pe-ord { font: 500 12px/1 var(--pe-mono); letter-spacing: .1em; color: var(--pe-straw); font-variant-numeric: tabular-nums; }
 :root[data-design="photoelastic"] .pe-h2 { margin-bottom: 0; font: 640 clamp(2.6rem, 6vw, 5.6rem)/.94 var(--pe-display); font-stretch: 118%; letter-spacing: -.02em; }
-/* the lenticular sheet: off (display: none) unless lenticular.ts has this section moving; its knobs are set inline */
-:root[data-design="photoelastic"] .pe-lens { display: none; position: absolute; inset: 0; z-index: 3; pointer-events: none; }
-:root[data-design="photoelastic"] .pe-sec[data-pe-lens] > .pe-lens { display: block; }
-:root[data-design="photoelastic"] .pe-lens > i { position: absolute; inset: 0; opacity: var(--pe-rid, 0); }
-/* a ridge per lens: a highlight then a shadow, sliding inside the lens as the section comes in */
-:root[data-design="photoelastic"] .pe-ridges { mix-blend-mode: soft-light;
-  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0) 0, rgba(255, 255, 255, .6) calc(var(--pe-P) * .16), rgba(255, 255, 255, 0) calc(var(--pe-P) * .4), rgba(0, 0, 0, .4) calc(var(--pe-P) * .78), rgba(255, 255, 255, 0) var(--pe-P)) var(--pe-off) 0 / var(--pe-P) 100%; }
-/* glare across the sheet, tinted with the first orders (the lens plastic is a little birefringent too) */
-:root[data-design="photoelastic"] .pe-glare { mix-blend-mode: screen;
-  background: linear-gradient(105deg, transparent 34%, rgba(255, 255, 255, .14) 45%, rgba(241, 201, 77, .1) 48%, rgba(157, 81, 237, .09) 51%, rgba(109, 164, 255, .09) 54%, transparent 62%) var(--pe-gl) 0 / 260% 100% no-repeat; }
 
 /* work: the art disc as a specimen in the polariscope, a polished rim lit from the light box */
 :root[data-design="photoelastic"] .wk-disc { filter: drop-shadow(0 30px 60px rgba(0, 0, 0, .8)) drop-shadow(0 0 40px rgba(30, 36, 51, .9)); }
@@ -214,12 +204,11 @@
 }
 
 /* ───────── performance mode + reduced motion: one loaded still, no sheet, nothing easing ───────── */
-:root.lite[data-design="photoelastic"] .pe-lens { display: none; }
 :root.lite[data-design="photoelastic"] .ly-hero { cursor: auto; }
 :root.lite[data-design="photoelastic"] .pe-hint { display: none; }
 :root.lite[data-design="photoelastic"] .pe-cal .pe-strip b { transition: none; }
 @media (prefers-reduced-motion: reduce) {
-  :root[data-design="photoelastic"] .pe-lens, :root[data-design="photoelastic"] .pe-hint { display: none; }
+  :root[data-design="photoelastic"] .pe-hint { display: none; }
   :root[data-design="photoelastic"] .ly-hero { cursor: auto; }
   :root[data-design="photoelastic"] .ly-nav a::after, :root[data-design="photoelastic"] .pe-cal .pe-strip b { transition: none; }
 }

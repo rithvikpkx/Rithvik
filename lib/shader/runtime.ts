@@ -241,17 +241,6 @@ export function setUniform(name: string, value: UniformValue): boolean {
   return true;
 }
 
-/** Moves the shared canvas into another host without relinking (program and uniforms kept) and draws into it at once,
- *  so the new box never composites the old picture. For a look whose one shader serves two places on the page
- *  (Kintsugi: the hero's glaze and the Contact section's ink bath, swapped by its motion code as each scrolls into
- *  view). Returns false when nothing is mounted; unmount() still removes the canvas wherever it is. */
-export function rehost(host: HTMLElement): boolean {
-  if (!canvas || !current || !prog || lost) return false;
-  if (canvas.parentElement !== host) { host.appendChild(canvas); draw(performance.now()); }
-  kick(); // the observers follow the element, so visibility and size updates keep arriving from the new place
-  return true;
-}
-
 /** Updates u_dark without relinking. */
 export function setDark(dark: boolean) {
   if (current) { current.dark = dark; kick(); }

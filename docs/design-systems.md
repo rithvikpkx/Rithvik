@@ -80,8 +80,8 @@ A deep design fills every one of these. Skipping one leaves a generic island in 
 ## Rules
 
 - **One WebGL context** per page, via `lib/shader/`. No extra canvases for effects. A shader with no time term should
-  set `onDemand: true` so it draws only when a uniform changes; uniform arrays carry many values (seams, ink drops,
-  pin heights); `rehost()` moves the canvas when one look's shader serves two places. The single documented
+  set `onDemand: true` so it draws only when a uniform changes; uniform arrays carry many values (pin heights,
+  event slots). The single documented
   exception is the Ferrari look (**Corsa**, `designs/corsa/`), which lazy-loads three.js for its car model, only while
   that look is active and not calm, and tears it down completely on switch (see `designs/corsa/scene.ts`: it has no
   `meta.shader`, so the shared runtime never runs beside it, and `html.lite` shows a pre-rendered still instead).

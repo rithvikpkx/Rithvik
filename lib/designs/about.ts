@@ -17,7 +17,6 @@ export const DESIGN_ABOUT: Record<string, string> = {
   blueprint: "A drawing set inked live: cyanotype blue with technical drafting lines and annotations that draw in as you scroll.",
   corsa: "Rosso corsa in a night garage: a 3D race car under moody lights, deep reds and motorsport detailing.",
   flinque: "A watch dial: engine-turned guilloche metal under translucent petrol enamel, lit by your pointer like a lamp, with polished applied lettering and steel. Precise and jewel-like.",
-  kintsugi: "Celadon stoneware mended in gold: crackled pale-green glaze, a click breaks the piece and gold runs into the crack, and a floating-ink bath in Contact. Calm, light and crafted.",
   chladni: "A bowed bronze Chladni plate: sand jumps and settles onto the figure's still lines as you tune it with your pointer, and Contact is a raked sand garden. Warm, dark and acoustic.",
   cloudchamber: "A cloud chamber on black felt: particle tracks condense out of vapour, curl around your pointer like a magnet and fade, under a cold side lamp. Dark, scientific and quiet.",
   corememory: "A plane of magnetic-core memory under museum light: ferrite rings on copper wire that really store the name in ASCII, a brass loupe for a cursor, cream card and green laminate. Archival and precise.",
