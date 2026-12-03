@@ -12,7 +12,7 @@ import { SECTION_IDS, toolDefs } from "@/lib/agent/tools";
 import { contextPrompt, sanitizeContext } from "@/lib/agent/context";
 import { calendarPromptContext } from "@/lib/calendar/tools";
 import { getPalettes } from "@/lib/designs/server";
-import { CHAT_MODEL } from "@/lib/openai";
+import { LIVE_BACKEND_MODEL, LIVE_MODEL } from "@/lib/openai";
 import { getResumeText } from "@/lib/resume/sync";
 import { isOwner } from "@/lib/track/owner";
 import { knownVisitor } from "@/lib/track/store";
@@ -32,7 +32,7 @@ const MAX_SDP = 20_000; // a browser offer is ~3-6 KB
 const SWAP_PER_KEY = 6;
 const SWAP_GLOBAL = 30;
 const SWAP_WINDOW_S = 11 * 60; // the 10-minute session budget plus slack: a swap only follows a start this recent
-const BACKEND = process.env.VOICE_LIVE_BACKEND_MODEL || CHAT_MODEL;
+const BACKEND = LIVE_BACKEND_MODEL; // VOICE_LIVE_BACKEND_MODEL, else the chat model (lib/openai)
 // standby after VOICE_IDLE_S quiet seconds (billed at the lower standby rate); speech above VOICE_WAKE_VAD wakes it
 const STANDBY = standbySession(process.env.VOICE_IDLE_S, process.env.VOICE_WAKE_VAD);
 
@@ -103,7 +103,7 @@ export async function POST(req: Request) {
       headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         session: {
-          model: "gpt-live-1.1",
+          model: LIVE_MODEL,
           instructions: liveInstructions(STYLES[pickStyle(style)], paceOf(clampRate(rate))) + swapped + (known ? `\n${known}` : "") + carry + onScreen,
           audio: { output: { voice: pickVoice(voice) } },
           ...STANDBY,

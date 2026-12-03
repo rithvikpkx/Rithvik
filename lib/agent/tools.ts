@@ -9,6 +9,8 @@ import { ARTIFACT_TYPES, MAX_COLS, MAX_HTML, MAX_POINTS, MAX_ROWS, MAX_SERIES, M
 import { WINDOWS } from "./context.ts";
 import { CONTROLS, needsClick, operateError, validateOperate } from "./controls.ts";
 import { EDGE_LABELS, MAX_ARROWS, MAX_BOXES, MAX_LABEL, MAX_SAY, MAX_TITLE, MIN_BOXES, NODE_KINDS, groundDiagram, groundingRefusal, parseDiagram, type Diagram } from "./diagram.ts";
+import { clampMeter, cleanNames, xrayReply, type XrayNames } from "./xray.ts";
+import type { Meter } from "./session-meter.ts";
 
 // The window names live with page awareness (context.ts), so the browser's page feed can allow-list them too.
 export { WINDOWS };
@@ -58,7 +60,7 @@ export type ValidCall = { id: string; name: string; args: Record<string, string>
 
 /** Voice-only tools: toolDefs adds their definitions only with { live: true } (the voice route), and screenCalls refuses
  *  them unless ctx.live. A voice-only feature adds its name here and its definition in toolDefs' live list. */
-export const LIVE_ONLY: ReadonlySet<string> = new Set<string>(["draw_diagram"]);
+export const LIVE_ONLY: ReadonlySet<string> = new Set<string>(["draw_diagram", "show_xray"]);
 
 const fn = (name: string, description: string, properties: Record<string, unknown> = {}, required: string[] = []): ToolDef => ({
   type: "function",
@@ -85,6 +87,7 @@ export function toolDefs(a: Allowed, opts: { live?: boolean } = {}): ToolDef[] {
         from: { type: "string" }, to: { type: "string" }, label: enumOf([...EDGE_LABELS], "Optional"),
       }, required: ["from", "to"], additionalProperties: false } },
     }, ["subject", "title", "nodes", "edges"]),
+    fn("show_xray", "X-ray: show how you (RAG) work. Draws your own pipeline on the whiteboard (a card on phones) with this conversation's live numbers: time live, tool calls, typical reply gap, estimated cost, and the models' names. Use it for \"how do you work?\", \"what powers you?\" or \"what model are you?\". You supply nothing: the page measures, the server writes the result.", {}),
   ] : [];
   return [
     fn("open_project", "Open a project's case sheet on the page.", { slug: enumOf(a.projects.map((p) => p.slug), "Project slug") }, ["slug"]),
@@ -243,6 +246,7 @@ export function validateToolCall(call: ToolCall, a: Allowed, now = new Date()): 
     case "open_resume":
     case "open_recruiter_mode":
     case "forget_me":
+    case "show_xray":
       return { id, name: call.name, args: {} };
     case "arrange_window": {
       const w = s("window"), act = s("action"), spot = s("spot"), size = s("size");
@@ -313,6 +317,9 @@ export type ToolCtx = {
   readCode?: (repo?: string, path?: string) => Promise<{ text: string; summary: string }>;
   /** draw_diagram: a subject's display name and grounding vocabulary (lib/agent/diagram-vocab); null when unknown. */
   vocab?: (subject: string) => Promise<{ name: string; words: ReadonlySet<string> } | null>;
+  /** show_xray: this conversation's meter (clamped by the route) and the model names (null when X-ray doesn't name them). */
+  meter?: Meter;
+  models?: XrayNames | null;
 };
 
 /** Validates a step's calls in order, caps side effects, and runs calendar lookups (`visitorTz` is the server-checked
@@ -352,6 +359,14 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
       }
       kept.push({ ...v, result: `${spec.nodes.length} boxes` });
       replies.push({ id: c.id, content: "Drawing it on the whiteboard now. The page speaks each box's line as it appears: say one short intro sentence only, and don't describe the boxes yourself." });
+      continue;
+    }
+    if (v.name === "show_xray") {
+      // nothing model-written: the boxes are RAG_PIPELINE, the numbers the clamped meter, the names the server's
+      if (++draws > 1) { replies.push({ id: c.id, content: "Rejected: one sketch at a time." }); continue; }
+      const meter = clampMeter(ctx.meter), names = cleanNames(ctx.models);
+      kept.push({ ...v, result: "pipeline", payload: { meter, names } });
+      replies.push({ id: c.id, content: xrayReply(meter, names) });
       continue;
     }
     if (v.artifact) {

@@ -149,6 +149,22 @@ test("tools: draw_diagram is voice only, grounded in the subject, one per step, 
   assert.match((await screenCalls([sketch(["React", "Express", "MongoDB"], "s", "site")], W, new Date(), undefined, voice)).replies[0].content, /unavailable/);
 });
 
+test("tools: show_xray is voice only; its numbers are the clamped meter and its names only the server's", async () => {
+  const x = (id = "x") => call("show_xray", { voice: "evil-model", seconds: 5 }, id);
+  assert.match((await screenCalls([x()], A)).replies[0].content, /only works in voice mode/);
+  const meter = { seconds: 9e9, toolCalls: 3, replyGapMs: 1200, toolMsP50: 500, contextRatio: 0.2, backendCalls: 4 };
+  const r = await screenCalls([x("a"), x("b")], A, new Date(), undefined, { immediate: true, live: true, meter, models: { voice: "gpt-live-1.1", backend: "gpt-6-luna" } });
+  assert.deepEqual(r.kept.map((k) => k.id), ["a"]);
+  assert.deepEqual(r.kept[0].args, {});
+  assert.deepEqual(r.kept[0].payload, { meter: { ...meter, seconds: 600 }, names: { voice: "gpt-live-1.1", backend: "gpt-6-luna" } });
+  assert.match(r.replies[0].content, /^This conversation: 10m 0s live, 3 tool calls.*gpt-live-1\.1.*gpt-6-luna/);
+  assert.ok(!r.replies[0].content.includes("evil-model"));
+  assert.match(r.replies[1].content, /one sketch at a time/);
+  const anon = await screenCalls([x()], A, new Date(), undefined, { immediate: true, live: true, models: null });
+  assert.ok(!/gpt/.test(anon.replies[0].content));
+  assert.match(anon.replies[0].content, /0s live, 0 tool calls/);
+});
+
 test("profile: renders every project and role with slugs, no graduation date", () => {
   const p = renderProfile({ ...fixture, education: { ...fixture.education, grad: "May 2028" } });
   for (const x of fixture.projects) assert.ok(p.includes(`[${x.slug}]`));
