@@ -1,15 +1,13 @@
 "use client";
 import "./EditMode.css";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import { useEditMode } from "./EditModeProvider";
 
 type Step = "email" | "code";
 
 export default function InlineLoginPanel() {
-  const { panelOpen, closePanel, requestOtp, verifyOtpCode } = useEditMode();
-  const router = useRouter();
+  const { panelOpen, closePanel, requestOtp, verifyOtpCode, authError } = useEditMode();
 
   const [step, setStep] = useState<Step>("email");
   const [email, setEmail] = useState("");
@@ -17,21 +15,13 @@ export default function InlineLoginPanel() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  // Surface callback errors handed off by /auth/callback?auth_error=...
-  // Read straight from window.location (client-only, runs once on mount) rather
-  // than useSearchParams() — the latter forces a Suspense boundary during the
-  // static prerender the ISR build does for /_not-found, which would error.
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    const authError = url.searchParams.get("auth_error");
-    if (!authError) return;
-    // Strip the param so refreshes don't keep replaying the error.
-    url.searchParams.delete("auth_error");
-    router.replace(url.pathname + url.search);
-    // Defer the setState off the effect's synchronous path.
-    const raf = requestAnimationFrame(() => setError(authError));
-    return () => cancelAnimationFrame(raf);
-  }, [router]);
+  // A failed magic link (/auth/callback → ?auth_error=) is read and stripped by EditModeProvider, which opens this
+  // panel with the message; show it once per message. Tracked during render to avoid an effect's extra pass.
+  const [shownAuthError, setShownAuthError] = useState<string | null>(null);
+  if (authError && authError !== shownAuthError) {
+    setShownAuthError(authError);
+    setError(`That sign-in link didn't work (${authError}). Request a new code below.`);
+  }
 
   // Reset state when the panel closes so the next open starts fresh — tracked
   // during render rather than in an effect to avoid a cascading re-render.

@@ -21,6 +21,7 @@ let U: Record<string, Active> = {};
 let pp: WebGLProgram | null = null, sb: WebGLBuffer | null = null, pCount = 0;
 let PU: Record<string, Active> = {};
 const user = new Map<string, UniformValue>(); // per-design uniforms; cleared on program swap
+const warned = new Set<string>(); // uniform names already warned about
 let current: { spec: ShaderSpec; dark: boolean } | null = null;
 let cols: [number, number, number][] = [];
 let lost = false, visible = true, raf = 0, last = 0, tPrev = 0;
@@ -48,8 +49,10 @@ function ensure(): boolean {
   gl = canvas.getContext("webgl", { alpha: true, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: "high-performance" });
   if (!gl) { canvas = null; document.documentElement.classList.add("no-gl"); return false; }
   initBuffer();
-  canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); lost = true; cancelAnimationFrame(raf); raf = 0; drop(); });
-  canvas.addEventListener("webglcontextrestored", () => {
+  const c = canvas; // events from a canvas that release() already let go of must not touch the next one's state
+  c.addEventListener("webglcontextlost", (e) => { if (canvas !== c) return; e.preventDefault(); lost = true; cancelAnimationFrame(raf); raf = 0; drop(); });
+  c.addEventListener("webglcontextrestored", () => {
+    if (canvas !== c) return;
     lost = false; initBuffer();
     if (current && link(current.spec)) kick(); // user uniforms survive: same names, new locations
   });
@@ -211,9 +214,14 @@ export function shaderTime() { return (performance.now() - t0) / 1000; }
 /** Sets a per-design uniform; it persists every frame until the next mount() swaps programs.
  *  Returns false (and warns) for an unknown name, a built-in, or a value of the wrong size. */
 export function setUniform(name: string, value: UniformValue): boolean {
+  // nothing mounted (no WebGL, or between looks): a quiet no-op, since scroll handlers call this every frame
+  if (!gl || !prog) return false;
   const a = U[name] ?? PU[name], n = typeof value === "number" ? 1 : value.length; // either pass may declare it
-  if (!gl || !prog || !a || BUILTINS.includes(name) || arity(a.type) !== n) {
-    console.warn(`[shader] setUniform("${name}") ignored: ${!a ? "no such active uniform" : BUILTINS.includes(name) ? "built-in" : "wrong value size"}`);
+  if (!a || BUILTINS.includes(name) || arity(a.type) !== n) {
+    if (!warned.has(name)) { // once per name: a per-frame caller would otherwise flood the console
+      warned.add(name);
+      console.warn(`[shader] setUniform("${name}") ignored: ${!a ? "no such active uniform" : BUILTINS.includes(name) ? "built-in" : "wrong value size"}`);
+    }
     return false;
   }
   user.set(name, value);
@@ -267,4 +275,14 @@ export function unmount() {
   drop();
   user.clear(); current = null;
   canvas?.remove();
+}
+
+/** Unmounts and frees the GL context itself, for a look that brings its own renderer (Corsa's three.js), so two
+ *  contexts never live side by side. The next mount() creates a fresh one. */
+export function release() {
+  unmount();
+  if (!gl) return;
+  const g = gl;
+  gl = null; canvas = null; vb = null; lost = false;
+  g.getExtension("WEBGL_lose_context")?.loseContext();
 }

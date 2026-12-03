@@ -53,6 +53,14 @@
 .vo-rate b { color: var(--a-fg); font-weight: 500; }
 .vo-rate input { grid-column: 1 / -1; width: 100%; accent-color: var(--a-accent); }
 .vo-try { justify-self: start; }
+.vo-aloud { display: none; align-items: center; gap: 8px; cursor: pointer; }
+.vo-aloud input { accent-color: var(--a-accent); margin: 0; }
+/* phones: the capsule keeps voice mode and settings only (the keyboard has its own dictation; read-aloud moves into
+   the settings card), so the prompt keeps room to type */
+@media (max-width: 560px) {
+  .vo-cap .vo-mic, .vo-cap .vo-spk { display: none; }
+  .vo-aloud { display: flex; }
+}
 .vo-spk[data-speaking="true"] { background: color-mix(in srgb, var(--a-accent) 16%, transparent); }
 .vo-status { font: 400 12px/1 var(--a-mono); color: var(--a-muted); max-width: 11em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vo-status:empty { display: none; }

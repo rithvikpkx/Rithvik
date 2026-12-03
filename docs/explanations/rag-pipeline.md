@@ -164,7 +164,7 @@ All three tables: `enable row level security` + `deny all` policy. The chat rout
 | `lib/file-extractors.ts` | Server-only file parsers (PDF / DOCX / TXT / MD / image captioning). Returns a `{kind, text\|bytes}` tagged union to the upload action. |
 | `app/admin/auth-helper.ts` | Shared `requireAuth()` consumed by both server-action files. `import "server-only"` so accidental client imports fail at build time. |
 | `app/admin/actions.ts` | The existing content-editing server actions, now with embedding tails. Wraps every embed call in `safeEmbed` so the save never fails because of an OpenAI hiccup. |
-| `app/admin/rag-actions.ts` | RAG-specific server actions: `backfillPrimaryEmbeddings`, `listSecondaryDocuments`, `uploadSecondaryDocument`, `deleteSecondaryDocument`. |
+| `app/admin/rag-actions.ts` | RAG-specific server actions: `backfillPrimaryEmbeddings`, `listSecondaryDocuments`, `secondaryUploadUrl` + `processSecondaryUpload` (the browser uploads straight to Storage through a signed URL, then the action processes the stored file), `deleteSecondaryDocument`. |
 | `app/api/chat/route.ts` | The retrieval-and-generation pipeline. The only consumer of `match_primary` / `match_secondary`. |
 | `components/RagBot.tsx` | Floating chat launcher, streaming UI. Always visible. |
 | `components/SecondaryContextPanel.tsx` | Edit-mode-only panel for managing secondary uploads + triggering backfill. Self-gates on `useEditMode().isEditing`. |
@@ -210,7 +210,7 @@ Returns a structured report — counts per table + an `errors[]` array — so th
 
 ### Secondary content (file uploads)
 
-`uploadSecondaryDocument(formData)` is the upload action. The flow is:
+The upload is two steps: `secondaryUploadUrl()` hands the browser a signed upload URL (so files over the 1 MB server-action body limit work), then `processSecondaryUpload(path)` processes the stored object. The flow is:
 
 ```
 1. requireAuth + validate (size ≤ 20MB, file present)

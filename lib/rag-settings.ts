@@ -12,6 +12,16 @@
  *  never embedded — otherwise the bot retrieves its own settings as facts. */
 export const RAG_SETTING_PREFIX = "rag.";
 
+/** Legacy site_content keys from the pre-v7 site (hero.*, bento.*). Nothing renders them now and their embeddings
+ *  outranked real projects in retrieval, so they are kept out of primary_embeddings; the published profile in every
+ *  prompt already carries the same facts. */
+export const LEGACY_SITE_PREFIXES = ["hero.", "bento."] as const;
+
+/** True for a site_content key that must never be embedded: settings (rag.*) and legacy pre-v7 copy. */
+export function skipEmbedding(key: string): boolean {
+  return key.startsWith(RAG_SETTING_PREFIX) || LEGACY_SITE_PREFIXES.some((p) => key.startsWith(p));
+}
+
 export const TEMPERATURE_KEY = "rag.temperature";
 
 export const TEMP_MIN = 0;

@@ -7,7 +7,8 @@ export async function GET(req: Request) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }
   try {
-    return Response.json(await syncResume());
+    // compare by text: Google's PDF export differs byte-wise on every pull, which stored a new version every day
+    return Response.json(await syncResume({ sameTextIsUnchanged: true }));
   } catch (e) {
     console.error("[resume] cron sync failed:", e);
     return Response.json({ error: e instanceof Error ? e.message : "sync failed" }, { status: 502 });
