@@ -23,18 +23,24 @@ const indexOf = (id?: string) => Math.max(0, PLAY.findIndex((p) => p.id === id))
 const toyFailed = <p className="play-pane" role="alert">This toy hit an error. The other tabs still work.</p>;
 
 /** The Play window: a draggable, non-modal window with one tab per toy. Only the open tab is mounted (the Artboard stays once visited so a drawing survives a tab switch). */
-export default function PlayWindow({ initialId }: { initialId?: string }) {
+export default function PlayWindow({ initialId, opened }: { initialId?: string; opened?: object }) {
   const { close: closeLayer, layers } = useSite();
   const close = () => closeLayer("play");
   const [idx, setIdx] = useState(() => indexOf(initialId));
   const [prevInitial, setPrevInitial] = useState(initialId);
+  const [prevOpened, setPrevOpened] = useState(opened);
   const [artSeen, setArtSeen] = useState(PLAY[indexOf(initialId)].id === "artboard");
   const win = useRef<HTMLElement>(null);
   const tabs = useRef<HTMLElement>(null);
   const drag = useRef<[number, number] | null>(null);
 
   // A data-play click on another toy while the window is open retargets the tab.
-  if (initialId !== prevInitial) { setPrevInitial(initialId); setIdx(indexOf(initialId)); }
+  // `opened` is a new object on every open, so asking for the toy already named (the agent's operate after the visitor
+  // moved to another tab) brings its tab back too; an open that names no toy leaves the tab alone
+  if (initialId !== prevInitial || opened !== prevOpened) {
+    setPrevInitial(initialId); setPrevOpened(opened);
+    if (initialId) setIdx(indexOf(initialId));
+  }
   const active = PLAY[idx].id;
   if (active === "artboard" && !artSeen) setArtSeen(true);
 

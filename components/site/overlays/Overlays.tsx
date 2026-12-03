@@ -40,7 +40,7 @@ export default function Overlays({ resumeAnchor }: { resumeAnchor?: string }) {
         </Boundary>
       )}
       {l.resume && !resumeAnchor && <Boundary name="resume" onError={() => failed("resume")}><ResumeWindow /></Boundary>}
-      {l.play && <Boundary key={l.play.id ?? ""} name="play" onError={() => failed("play")}><PlayWindow initialId={l.play.id} /></Boundary>}
+      {l.play && <Boundary key={l.play.id ?? ""} name="play" onError={() => failed("play")}><PlayWindow initialId={l.play.id} opened={l.play} /></Boundary>}
       <Boundary name="agent"><AgentDock /></Boundary>
       <Boundary name="toasts"><Toasts /></Boundary>
     </>
