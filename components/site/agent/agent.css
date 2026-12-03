@@ -48,6 +48,9 @@ html.lite .agent::after { display: none; }
 .ab-send:active { transform: scale(.94); }
 .ab-send.busy { background: var(--a-accent); }
 @media (max-width: 560px) { .ab-kbd { display: none; } }
+/* iOS zooms the page when a focused field's text is under 16px. Specific enough to beat the designs' 15-15.5px
+   overrides; Stipple and Clay already set larger type and keep it. */
+@media (max-width: 640px) { :root:not([data-design="stipple"], [data-design="clay"]) .agent-bar .ab-input { font-size: 16px; } }
 
 .agent-panel { display: flex; flex-direction: column; height: min(60vh, 560px); color: var(--a-fg); overflow: hidden; border-radius: var(--a-r) var(--a-r) 0 0; transform-origin: 50% 100%; transition: opacity 260ms var(--a-ease), transform 420ms var(--a-spring); }
 @starting-style { .agent-panel { opacity: 0; transform: translateY(18px) scale(.985); } }
