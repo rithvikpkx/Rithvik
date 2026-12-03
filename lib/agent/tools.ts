@@ -25,6 +25,11 @@ const MAX_ARTIFACTS = 1;
 /** At most this many calendar lookups per step; extras are rejected. */
 const MAX_CALENDAR = 4;
 const SIDE_EFFECTS = new Set(["open_project", "show_section", "open_resume", "start_game", "switch_design", "draft_email", "request_meeting", "open_recruiter_mode"]);
+/** Never run without a click, even in voice or cursor mode: sending something, or leaving the page. */
+const ALWAYS_A_BUTTON = new Set(["request_meeting", "open_recruiter_mode"]);
+/** arrange_window opening or closing a window is a side effect (a button outside voice/cursor mode, counted against the
+ *  per-step cap); moving, resizing or raising one is layout and applies at once. */
+const isWindowToggle = (v: { name: string; args: Record<string, string> }) => v.name === "arrange_window" && (v.args.action === "open" || v.args.action === "close");
 /** Stands in for the real session id when validating a meeting request's fields; the id is checked again at send time. */
 const NO_SESSION = "00000000-0000-4000-8000-000000000000";
 
@@ -72,8 +77,8 @@ export function toolDefs(a: Allowed): ToolDef[] {
       kind: enumOf(["recruiter", "engineer", "student", "founder", "other"], "What kind of visitor they said they are"),
       job: { type: "string", description: "A job posting they shared: its link or its text" },
     }),
-    fn("open_recruiter_mode", "Switch to recruiter mode: a minimal, content-first page with the resume, experience, projects and an email form all open. Offer it when the visitor says they are a recruiter, hiring manager or hiring, or asks for just the essentials.", {}),
-    fn("arrange_window", "Open, close, move, resize or bring forward one of the site's floating windows: chat (this conversation, floated as a window), email (the composer), resume, play (the games), project (the open project; open one with open_project). Use it when the visitor asks to open, close, move, resize, tile or arrange windows, e.g. resume on the left and chat on the right. It applies at once.", {
+    fn("open_recruiter_mode", "Switch to recruiter mode: a minimal, content-first page with the resume, experience, projects and an email form all open. Offer it when the visitor says they are a recruiter, hiring manager or hiring, or asks for just the essentials. It never opens by itself: the visitor gets an \"Open recruiter mode\" button.", {}),
+    fn("arrange_window", "Open, close, move, resize or bring forward one of the site's floating windows: chat (this conversation, floated as a window), email (the composer), resume, play (the games), project (the open project; open one with open_project). Use it when the visitor asks to open, close, move, resize, tile or arrange windows, e.g. resume on the left and chat on the right. Moving, resizing and bringing forward apply at once; opening or closing follows the same rule as the other actions.", {
       window: enumOf([...WINDOWS], "Which window"),
       action: enumOf([...WINDOW_ACTIONS], "open (also places it), close, move (and/or resize), or front"),
       spot: enumOf([...SPOTS], "Where on screen; optional"),
@@ -285,11 +290,16 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
       replies.push({ id: c.id, content: ok ? "Saved. Thank them briefly (Rithvik will see it); don't repeat it back in full." : "Could not save; carry on without mentioning it." });
       continue;
     }
-    if (SIDE_EFFECTS.has(v.name) && ++effects > MAX_SIDE_EFFECTS) { replies.push({ id: c.id, content: "Rejected: too many actions this step." }); continue; }
+    const toggle = isWindowToggle(v);
+    if ((SIDE_EFFECTS.has(v.name) || toggle) && ++effects > MAX_SIDE_EFFECTS) { replies.push({ id: c.id, content: "Rejected: too many actions this step." }); continue; }
     kept.push(v);
-    // say what really happened: window layout always applies at once; other screen actions do in voice/cursor mode
-    const acted = v.name === "arrange_window" || (ctx.immediate && v.name !== "request_meeting");
-    replies.push({ id: c.id, content: v.result ?? (acted ? "Done: it happened on the visitor's screen just now. Say what you did; never mention a button." : "Offered as a button the visitor may click. Do not claim it already happened.") });
+    // say what really happened: moving windows always applies at once; other screen actions (opening or closing a
+    // window too) do in voice/cursor mode; a meeting request and recruiter mode always wait for the visitor's click
+    const acted = (v.name === "arrange_window" && !toggle) || (ctx.immediate && !ALWAYS_A_BUTTON.has(v.name));
+    const button = v.name === "open_recruiter_mode"
+      ? "Offered as an \"Open recruiter mode\" button in the chat; it has not opened. Tell the visitor they can tap it."
+      : "Offered as a button the visitor may click. Do not claim it already happened.";
+    replies.push({ id: c.id, content: v.result ?? (acted ? "Done: it happened on the visitor's screen just now. Say what you did; never mention a button." : button) });
   }
   return { kept, replies };
 }
