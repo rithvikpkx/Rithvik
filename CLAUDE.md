@@ -202,7 +202,11 @@ Nine features on top of voice mode (GPT-Live, or ElevenLabs: see Voice providers
   - **Setup**: `node --env-file=<env> scripts/eleven-agent.mjs <base url> [--agent <id>] [--webhook]` creates or updates the agent (custom LLM + secret, `site_action`, TTS overrides, auth on, voice recording off, 600 s cap) and the webhook. Put the printed ids in Vercel. A protected preview also needs `VERCEL_BYPASS` (a Vercel automation-bypass secret), sent as a header.
   - CSP `connect-src` allows `https://*.elevenlabs.io wss://*.elevenlabs.io`.
 
-### Costs & APIs (`/admin` section 06)
+### Admin overview (`/admin`)
+
+Graphic tiles at a glance, every detail in a drawer: `lib/analytics/overview.ts` (pure, tested) turns the `Dashboard` into tile data + drawer rows (bubble packing, ring dashes, uptime cells, alerts); `components/admin/Overview.tsx` (client: KPI → chart switch, drawers, Esc) + `overview.css` (`o-*`). The header's "N need you" pill (`NeedPill`, via `AdminFrame`'s `actions` slot) opens the attention drawer with the AI read. The previous period's series come from a second `admin_analytics` read (`prevSeries`). Lab harness: `/lab/dashboard` (fixture).
+
+### Costs & APIs (fund gauges, Spend tile and drawers on `/admin`)
 
 - **Exact usage per call** → `api_usage` (`supabase/api_usage_migration.sql`, service role only, 400-day prune in the `agent-prune` cron). `recordUsage()` (`lib/usage/record.ts`, fire-and-forget via `after()`) copies the provider's own `usage` numbers: `lib/openai.ts` reports every `complete`/`streamChat` call itself (tag it with `feature`), plus embeddings, captions, dictation, read-aloud (characters), voice sessions and Resend emails. Owner and local-dev calls are flagged `owner`, not skipped: they cost money too.
 - **Exact $** comes from the **OpenAI Costs API** (`OPENAI_ADMIN_KEY`, read live and cached 15 min in `lib/usage/billing.ts`). The per-feature $ is exact tokens × `PRICES` in `lib/agent/pricing.ts` (cached input at the cached rate); voice (gpt-live) and read-aloud bill per audio, so their $ is only in the billed line items; ElevenLabs is billed in credits (exact from the subscription, and per voice conversation from the webhook).

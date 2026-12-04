@@ -32,6 +32,8 @@ export type AnswerSample = { t: string; ttfb: number | null; total: number | nul
  *  entered minus exact spend since; ElevenLabs: exact credits left in the billing cycle. */
 export type Funds = {
   provider: "openai" | "elevenlabs"; unit: "usd" | "credits";
+  /** What `remaining` is out of: the balance entered (OpenAI) or the cycle's credit limit (ElevenLabs). */
+  total: number | null;
   remaining: number | null; perDay: number | null; days: number | null; runOut: string | null; topUpBy: string | null;
   status: "ok" | "soon" | "urgent" | "out" | "unknown"; lastsToReset: boolean | null;
   resetAt: string | null; anchorAt: string | null; note: string | null;
@@ -53,6 +55,8 @@ export type Costs = {
   /** Sum of list-price $ over the usage rows, to compare against `billed` (shows a stale price table). */
   listUsd: number;
   providers: ProviderHealth[];
+  /** Billing reads that failed, in plain words (e.g. an admin key missing a permission). */
+  errors: string[];
 };
 
 export type Dashboard = {
@@ -65,6 +69,8 @@ export type Dashboard = {
   countries: Ranked[]; points: GeoPoint[]; ipTypes: Ranked[]; orgs: Ranked[]; networks: Ranked[];
   devices: Ranked[]; browsers: Ranked[]; os: Ranked[]; referrers: Ranked[]; campaigns: Ranked[];
   features: Feature[]; rag: Rag; leads: Lead[]; costs: Costs;
+  /** The previous period's series on the same buckets, for the dashed comparison line (null for "all"). */
+  prevSeries: { visitors: number[]; turns: number[]; turnsTotal: number } | null;
   system: {
     uptime: { "24h": number | null; "7d": number | null; "30d": number | null; recent: { t: string; ok: boolean; ms: number }[] };
     jsErrors: Ranked[]; vitals: { lcp: number | null; inp: number | null; cls: number | null; n: number };

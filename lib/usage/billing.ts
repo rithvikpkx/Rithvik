@@ -64,9 +64,18 @@ export async function getCosts(since: Date | null, until: Date, now = Date.now()
   const fetchFrom = Math.max(now - 180 * DAY, Math.min(since?.getTime() ?? 0, monthStart, now - 8 * DAY, balance?.at ?? now));
   const startSec = Math.floor(fetchFrom / DAY) * 86_400;
 
+  const errors: string[] = [];
+  /** Logs a failed billing read and keeps a plain-words reason for the dashboard. */
+  const fail = (who: string) => (e: unknown) => {
+    const m = e instanceof Error ? e.message : String(e);
+    console.warn("[usage]", m);
+    const scope = /Missing scopes: ([\w.]+)/.exec(m)?.[1];
+    errors.push(scope ? `${who} key is missing the ${scope} permission` : /\b401\b/.test(m) ? `${who} key was rejected` : `${who} billing read failed`);
+    return null;
+  };
   const [days, credits, raw] = await Promise.all([
-    hasAdmin ? openaiCostDays(startSec).catch((e) => { console.warn("[usage]", e instanceof Error ? e.message : e); return null; }) : null,
-    hasEleven ? elevenlabsCredits().catch((e) => { console.warn("[usage]", e instanceof Error ? e.message : e); return null; }) : null,
+    hasAdmin ? openaiCostDays(startSec).catch(fail("OpenAI admin")) : null,
+    hasEleven ? elevenlabsCredits().catch(fail("ElevenLabs")) : null,
     (async () => {
       const { data, error } = await adminClient().rpc("admin_api_usage", { p_since: since?.toISOString() ?? null, p_until: until.toISOString() });
       if (error) { console.warn("[usage] admin_api_usage unavailable:", error.message); return []; }
@@ -83,14 +92,14 @@ export async function getCosts(since: Date | null, until: Date, now = Date.now()
   const funds: Funds[] = [];
   if (days) {
     const remaining = balance ? balanceSince(balance.usd, balance.at, daily) : null;
-    funds.push({ provider: "openai", unit: "usd", ...runway(remaining, perDay, now), resetAt: null, anchorAt: balance ? new Date(balance.at).toISOString() : null,
+    funds.push({ provider: "openai", unit: "usd", total: balance?.usd ?? null, ...runway(remaining, perDay, now), resetAt: null, anchorAt: balance ? new Date(balance.at).toISOString() : null,
       note: balance ? null : "Enter your current OpenAI balance to get a run-out date (OpenAI has no balance API)." });
   }
   if (credits) {
     // credits used this cycle / days into the cycle (cycles are monthly; the start is the reset minus a month)
     const start = credits.resetAt ? new Date(credits.resetAt).setUTCMonth(new Date(credits.resetAt).getUTCMonth() - 1) : null;
     const elapsed = start ? Math.max(1, (now - start) / DAY) : null;
-    funds.push({ provider: "elevenlabs", unit: "credits", ...runway(credits.limit - credits.used, elapsed ? credits.used / elapsed : null, now, { resetAt: credits.resetAt }),
+    funds.push({ provider: "elevenlabs", unit: "credits", total: credits.limit, ...runway(credits.limit - credits.used, elapsed ? credits.used / elapsed : null, now, { resetAt: credits.resetAt }),
       resetAt: credits.resetAt ? new Date(credits.resetAt).toISOString() : null, anchorAt: null, note: credits.tier ? `${credits.tier} plan` : null });
   }
 
@@ -121,6 +130,6 @@ export async function getCosts(since: Date | null, until: Date, now = Date.now()
     configured: { openaiBilling: hasAdmin, elevenlabs: hasEleven },
     billed: days ? inPeriod.reduce((s, d) => s + d.total, 0) : null,
     series: inPeriod.map((d) => ({ t: d.t, usd: d.total })), items: ranked, month, funds, usage,
-    listUsd: usage.reduce((s, u) => s + (u.usd ?? 0), 0), providers,
+    listUsd: usage.reduce((s, u) => s + (u.usd ?? 0), 0), providers, errors,
   };
 }

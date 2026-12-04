@@ -1,11 +1,9 @@
 /** The dashboard's own figures (server-safe SVG; entry animation is CSS, so they cost no JS): identity sigils, the
- *  day ring around the ouroboros, the section journey, the latency swarm, turn anatomy, glyph strips and small icons.
+ *  day ring around the ouroboros, glyph strips, activity bars and cells, and small icons.
  *  Every figure carries a text alternative (aria-label or <title>). */
 import type { ReactNode } from "react";
 import Mark from "@/components/site/mark/Mark";
 import { hash32, type StripMark } from "@/lib/analytics/strips";
-import type { AnswerSample } from "@/lib/analytics/types";
-import { fmtMs } from "@/lib/status/format";
 
 const HUES = ["#ff4d8d", "#ffd166", "#4fe0a8", "#7cc4ff", "#b69cff"];
 const TAU = Math.PI * 2;
@@ -75,118 +73,6 @@ export function DayRing({ values, labels, now, label, size = 300, children }: {
   );
 }
 
-const ORDER = ["top", "experience", "work", "about", "play", "questions", "contact"];
-
-/** How far people get down the page: the site's sections in order as one river whose width is the visits that
- *  reached each, with dwell under each station. */
-export function Journey({ sections, total }: { sections: { label: string; value: number; dwell: number | null }[]; total: number }) {
-  const known = ORDER.map((id) => sections.find((s) => s.label === id)).filter((s): s is NonNullable<typeof s> => !!s);
-  const rest = sections.filter((s) => !ORDER.includes(s.label));
-  const st = [...known, ...rest];
-  if (!st.length) return null;
-  const max = Math.max(1, total, ...st.map((s) => s.value));
-  const W = 1000, H = 120, m = H / 2;
-  const xs = st.map((_, i) => (st.length === 1 ? W / 2 : 40 + (i * (W - 80)) / (st.length - 1)));
-  const hs = st.map((s) => Math.max(3, (s.value / max) * (H - 8)) / 2);
-  // one edge of the river through every station (sign 1 = top, -1 = bottom), eased between stations
-  const edge = (sign: 1 | -1, order: number[]) => order.map((i, j) => {
-    const y = f1(m - sign * hs[i]);
-    if (j === 0) return `L${xs[i]} ${y}`;
-    const p = order[j - 1], cx = f1((xs[p] + xs[i]) / 2);
-    return `C${cx} ${f1(m - sign * hs[p])} ${cx} ${y} ${xs[i]} ${y}`;
-  }).join(" ");
-  const idx = xs.map((_, i) => i), last = xs.length - 1;
-  const top = `M0 ${f1(m - hs[0])} ${edge(1, idx)} L${W} ${f1(m - hs[last])}`;
-  const bottomPts = `L${W} ${f1(m + hs[last])} ${edge(-1, [...idx].reverse())} L0 ${f1(m + hs[0])} Z`;
-  return (
-    <div className="d-journey">
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`Visits reaching each section: ${st.map((s) => `${s.label} ${s.value}`).join(", ")}`}>
-        <defs>
-          <linearGradient id="d-river" x1="0" x2="1">
-            <stop offset="0" style={{ stopColor: "var(--pink)", stopOpacity: 0.85 }} />
-            <stop offset="1" style={{ stopColor: "var(--amber)", stopOpacity: 0.55 }} />
-          </linearGradient>
-        </defs>
-        <path d={`${top} ${bottomPts}`} fill="url(#d-river)" className="d-river" />
-        {xs.map((x, i) => <line key={i} x1={x} x2={x} y1={m - hs[i] - 4} y2={m + hs[i] + 4} className="d-river-st" vectorEffect="non-scaling-stroke" />)}
-      </svg>
-      <ol className="d-stations" style={{ gridTemplateColumns: `repeat(${st.length}, minmax(0, 1fr))` }}>
-        {st.map((s) => (
-          <li key={s.label}>
-            <b>{s.label}</b>
-            <span>{Math.round((s.value / max) * 100)}%</span>
-            {s.dwell ? <small>{s.dwell >= 60 ? `${Math.round(s.dwell / 60)}m` : `${Math.round(s.dwell)}s`}</small> : null}
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}
-
-/** Log-scale position of a duration (ms) between 100 ms and 20 s, as 0..1. */
-const logX = (ms: number) => Math.min(1, Math.max(0, (Math.log10(Math.max(100, ms)) - 2) / (Math.log10(20_000) - 2)));
-
-/** Every answer as a dot on a log time axis (full answer time), stacked into a swarm so clusters read as shapes:
- *  cache hits sit hollow on the left, failures are red, p50 and p95 are marked. Dots pop in left to right. */
-export function Swarm({ samples, p50, p95 }: { samples: AnswerSample[]; p50: number | null; p95: number | null }) {
-  const pts = samples.filter((s) => typeof s.total === "number" && s.total! > 0).slice(0, 900);
-  const W = 1000, r = pts.length > 500 ? 2.6 : 3.6, d = r * 2.2, rows = 24;
-  const cols = new Map<number, number>();
-  const stacked = [...pts].sort((a, b) => a.total! - b.total!).map((s) => {
-    const c = Math.round((logX(s.total!) * (W - 20)) / d);
-    const k = cols.get(c) ?? 0;
-    cols.set(c, k + 1);
-    return { c, k: k % rows, s }; // a very tall column wraps instead of overflowing
-  });
-  const H = Math.max(96, Math.min(rows, Math.max(0, ...stacked.map((p) => p.k + 1))) * d + 46), base = H - 22;
-  const placed = stacked.map(({ c, k, s }) => ({ x: 10 + c * d, y: base - r - 2 - k * d, s }));
-  const ticks = [100, 250, 500, 1000, 2500, 5000, 10_000, 20_000];
-  const mark = (ms: number | null, name: string) => ms === null ? null : (
-    <g className="d-swarm-q" transform={`translate(${f1(10 + logX(ms) * (W - 20))} 0)`}>
-      <line y1={4} y2={base} />
-      <text y={2} textAnchor="middle">{name} {fmtMs(ms)}</text>
-    </g>
-  );
-  return (
-    <div className="d-swarm">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${pts.length} answers by full answer time: median ${fmtMs(p50)}, 95th percentile ${fmtMs(p95)}, ${pts.filter((p) => p.cached).length} from cache, ${pts.filter((p) => p.err).length} failed.`}>
-        <line x1={10} x2={W - 10} y1={base + 2} y2={base + 2} className="d-axis" />
-        {ticks.map((t) => <text key={t} x={f1(10 + logX(t) * (W - 20))} y={H - 4} textAnchor="middle" className="d-tick">{fmtMs(t).replace(" ", "")}</text>)}
-        {mark(p50, "p50")}
-        {mark(p95, "p95")}
-        {placed.map(({ x, y, s }, i) => (
-          <circle key={i} cx={f1(x)} cy={f1(y)} r={r} className={`d-dot${s.err ? " err" : s.cached ? " cache" : ""}`} style={{ ["--i" as string]: Math.round(logX(s.total!) * 40) }} />
-        ))}
-      </svg>
-    </div>
-  );
-}
-
-/** A typical answer laid out like a trace: waiting for the first byte, then streaming, at p50 (solid) with the p95
- *  reach behind it (ghost). */
-export function Anatomy({ ttfb, total }: { ttfb: [number | null, number | null]; total: [number | null, number | null] }) {
-  const max = Math.max(1, total[1] ?? 0, total[0] ?? 0, ttfb[1] ?? 0);
-  const pc = (v: number | null) => `${((v ?? 0) / max) * 100}%`;
-  const rows: [string, number | null, number | null, number | null, number | null][] = [
-    ["first byte", 0, ttfb[0], 0, ttfb[1]],
-    ["streaming", ttfb[0], total[0], ttfb[1], total[1]],
-  ];
-  return (
-    <ol className="d-anat" aria-label={`Typical answer: first byte ${fmtMs(ttfb[0])} (p95 ${fmtMs(ttfb[1])}), complete ${fmtMs(total[0])} (p95 ${fmtMs(total[1])})`}>
-      {rows.map(([name, a, b, ga, gb], i) => (
-        <li key={name}>
-          <span className="n">{name}</span>
-          <span className="track">
-            <i className="ghost" style={{ left: pc(ga), width: `calc(${pc(gb)} - ${pc(ga)})` }} />
-            <i className={`bar k${i}`} style={{ left: pc(a), width: `calc(${pc(b)} - ${pc(a)})`, ["--i" as string]: i }} />
-          </span>
-          <span className="v">{fmtMs(b)}<small>p95 {fmtMs(gb)}</small></span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 /** A conversation's glyph strip: question (pink dot), tool call (amber diamond), answer (tick; hollow from cache),
  *  failed answer (red cross), placed along its own duration. */
 export function GlyphStrip({ marks, label }: { marks: StripMark[]; label: string }) {
@@ -225,24 +111,6 @@ export function DayCells({ days }: { days: number[] }) {
     <span className="d-cells" role="img" aria-label={`${days.reduce((a, b) => a + b, 0)} visits in the last 30 days`}>
       {days.map((v, i) => <i key={i} style={v ? { opacity: 0.3 + 0.7 * (v / max) } : undefined} className={v ? "on" : undefined} />)}
     </span>
-  );
-}
-
-/** A metric against good / needs-work / poor bands (Web Vitals thresholds), with a marker at the value. */
-export function Threshold({ name, value, good, poor, fmt }: { name: string; value: number | null; good: number; poor: number; fmt: (v: number | null) => string }) {
-  const max = poor * 1.5;
-  const at = value === null ? null : Math.min(1, value / max);
-  const tone = value === null ? "" : value <= good ? "good" : value <= poor ? "warn" : "bad";
-  return (
-    <div className={`d-thr ${tone}`}>
-      <div className="d-thr-h"><span>{name}</span><b>{fmt(value)}</b></div>
-      <div className="d-thr-bar" aria-hidden="true">
-        <i style={{ width: `${(good / max) * 100}%` }} className="g" />
-        <i style={{ width: `${((poor - good) / max) * 100}%` }} className="w" />
-        <i style={{ flex: 1 }} className="b" />
-        {at !== null && <em style={{ left: `${at * 100}%` }} />}
-      </div>
-    </div>
   );
 }
 

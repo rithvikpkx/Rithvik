@@ -12,8 +12,8 @@ import { Live } from "./live";
 export type Tab = "overview" | "visitors" | "chats" | "music";
 const TABS: [Tab, string, string][] = [["overview", "overview", ""], ["visitors", "visitors", "/visitors"], ["chats", "chats", "/chats"], ["music", "music", "/music"]];
 
-export default function AdminFrame({ tab, base = "/admin", period, live = true, children }: {
-  tab: Tab; base?: string; period?: Period; live?: boolean; children: ReactNode;
+export default function AdminFrame({ tab, base = "/admin", period, live = true, actions, children }: {
+  tab: Tab; base?: string; period?: Period; live?: boolean; actions?: ReactNode; children: ReactNode;
 }) {
   return (
     <div className="dash">
@@ -27,6 +27,7 @@ export default function AdminFrame({ tab, base = "/admin", period, live = true, 
             {TABS.map(([id, label, path]) => <li key={id}><a href={`${base}${path}`} aria-current={tab === id ? "page" : undefined}>{label}</a></li>)}
           </ul></nav>
           <div className="d-top-r">
+            {actions}
             {period && (
               <nav className="d-seg" aria-label="Period">
                 {PERIODS.map((p) => <a key={p} href={`${base}?period=${p}`} aria-current={p === period ? "true" : undefined}>{p}</a>)}

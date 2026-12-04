@@ -41,7 +41,7 @@ const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : v =
 export async function getDashboard(period: Period, now = Date.now()): Promise<Dashboard> {
   const { since, until, prevSince, bucket } = periodRange(period, now);
   const iso = (d: Date | null) => d?.toISOString() ?? null;
-  const [kpis, prev, an, out, status, rhythm, samples, costs] = await Promise.all([
+  const [kpis, prev, an, out, status, rhythm, samples, costs, prevAn] = await Promise.all([
     rpc("admin_kpis", { p_since: iso(since), p_until: until.toISOString() }),
     prevSince ? rpc("admin_kpis", { p_since: iso(prevSince), p_until: iso(since) }) : Promise.resolve(null),
     rpc("admin_analytics", { p_since: iso(since), p_until: until.toISOString(), p_bucket: bucket, p_decline: DECLINE_MARKERS }),
@@ -50,6 +50,8 @@ export async function getDashboard(period: Period, now = Date.now()): Promise<Da
     visitRhythm(since, until),
     answerSamples(since, until),
     getCosts(since, until, now),
+    // the same aggregates one period back, for the overview chart's dashed comparison line
+    prevSince && since ? rpc("admin_analytics", { p_since: prevSince.toISOString(), p_until: since.toISOString(), p_bucket: bucket, p_decline: DECLINE_MARKERS }) : Promise.resolve(null),
   ]);
   // the answer path's exact tokens at list price, once api_usage has rows; before that, the old blended estimate
   const chatUsage = costs.usage.filter((u) => CHAT_FEATURES.has(u.feature) && !u.owner);
@@ -85,12 +87,24 @@ export async function getDashboard(period: Period, now = Date.now()): Promise<Da
     },
     leads: rankLeads(out),
     costs,
+    prevSeries: prevSince && since ? prevSeriesOf(prevAn, prevSince, since, bucket) : null,
     system: {
       uptime: status?.uptime ?? { "24h": null, "7d": null, "30d": null, recent: [] },
       jsErrors: ranked(a.jsErrors),
       vitals: { lcp: n(v.lcp), inp: n(v.inp), cls: n(v.cls), n: n(v.n) ?? 0 },
       commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? null, model: CHAT_MODEL, auxModel: AUX_MODEL,
     },
+  };
+}
+
+/** The previous window's visitors and questions per bucket, from a second admin_analytics read. */
+function prevSeriesOf(raw: unknown, since: Date, until: Date, bucket: "hour" | "day"): Dashboard["prevSeries"] {
+  const a = (raw && typeof raw === "object" ? raw : {}) as Obj;
+  const r = (a.rag && typeof a.rag === "object" ? a.rag : {}) as Obj;
+  return {
+    visitors: fillSeries(a.series, since, until, bucket, ["visitors"]).map((s) => s.visitors),
+    turns: fillSeries(r.series, since, until, bucket, ["turns"]).map((s) => s.turns),
+    turnsTotal: n(r.turns) ?? 0,
   };
 }
 
