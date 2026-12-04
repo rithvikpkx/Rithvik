@@ -13,7 +13,7 @@ import { pulseTool } from "./pulse";
 import Standby from "./Standby";
 import LiveStage from "./LiveStage";
 import VoiceSettings from "./VoiceSettings";
-import VoiceForm from "./VoiceForm";
+import { BlobSwatch } from "./VoiceBlob";
 import { escElsewhere } from "./keys";
 import { VOICE_START } from "./voiceHint";
 import "./voice.css";
@@ -156,7 +156,7 @@ export default function Voice({ onTranscript, live, reveal }: { onTranscript: (t
       <span className="vo-cap">
       <button type="button" ref={liveBtn} className="vo-btn vo-live" aria-pressed={on} onClick={toggleLive} disabled={lv.phase === "connecting"}
         aria-label={on ? "End voice mode" : "Voice mode"} data-tip={on ? "End voice (Esc)" : "Talk with RAG"}>
-        {on ? <Icon name="x" /> : <VoiceForm voice={sp.voice} size={22} className="vo-seed" />}
+        {on ? <Icon name="x" /> : <BlobSwatch voice={sp.voice} size={20} className="vo-seed" />}
       </button>
       {!on && (
         <button type="button" className="vo-btn vo-mic" data-state={state} ref={(el) => { meterRef.current = el; }}

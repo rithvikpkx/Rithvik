@@ -7,7 +7,6 @@ import { IDLE_TICK_MS, idleTick } from "@/lib/voice-idle";
 import { openWindows, type PageContext } from "@/lib/agent/context";
 import { feedMeter } from "@/lib/agent/session-meter";
 import { SAY_MARK, SITE_ACTION } from "@/lib/voice-eleven";
-import { bands } from "@/lib/voice-form";
 import { isEleven } from "@/lib/voice";
 import type { Conversation } from "@elevenlabs/client";
 
@@ -171,26 +170,6 @@ export function liveLevels(): { mic: number; out: number } {
   // mode gates the output level and its voice-activity score stands in for the mic (both 0..1)
   if (s?.el) return { mic: elVad, out: elSpeaking ? Math.max(SPEAKING + 0.01, s.el.getOutputVolume()) : 0 };
   return s ? { mic: rms(s.m.inA), out: rms(s.m.outA) } : { mic: 0, out: 0 };
-}
-
-const fbuf = new Uint8Array(128);
-const SPEC_N = 8;
-const spec = { mic: new Array<number>(SPEC_N).fill(0), out: new Array<number>(SPEC_N).fill(0) };
-/** The live voices as 8 frequency bands each (0..1, noise floor cut), for the stage to react to: the visitor's mic and
- *  RAG's voice. GPT-Live reads the page's own analysers; ElevenLabs its SDK's meters (its mic only while its voice
- *  activity says someone is talking, since its meter reads room noise as sound). Reuses its arrays; call per frame. */
-export function liveSpectrum(): { mic: readonly number[]; out: readonly number[] } {
-  if (!s) { spec.mic.fill(0); spec.out.fill(0); return spec; }
-  if (s.el) {
-    bands(s.el.getOutputByteFrequencyData(), SPEC_N, spec.out);
-    bands(s.el.getInputByteFrequencyData(), SPEC_N, spec.mic);
-    if (elVad < 0.5) for (let i = 0; i < SPEC_N; i++) spec.mic[i] *= elVad;
-    if (!elSpeaking) spec.out.fill(0);
-    return spec;
-  }
-  s.m.outA.getByteFrequencyData(fbuf); bands(fbuf, SPEC_N, spec.out);
-  s.m.inA.getByteFrequencyData(fbuf); bands(fbuf, SPEC_N, spec.mic);
-  return spec;
 }
 
 /** Restarts the quiet-stretch clock. Transcripts call it (and a narration finishing), never standby's pause/resume or

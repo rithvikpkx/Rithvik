@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "../Glyph";
 import { BASE_RATE, INVITE } from "@/lib/voice";
 import { stopSpeaking, useSpeaker } from "./speech";
-import VoiceForm from "./VoiceForm";
+import { BlobSwatch } from "./VoiceBlob";
 import { useLive } from "./live";
 import { dismissVoiceInvite, markVoiceUsed, startVoiceMode, useVoiceFresh } from "./voiceHint";
 import "./voice.css";
@@ -76,8 +76,8 @@ export default function VoiceInvite({ open }: { open: boolean }) {
   const busy = clip === "loading" || clip === "playing";
   return (
     <div className="vo-invite" role="group" aria-label="Voice mode" data-clip={clip}>
-      {/* the clip is spoken in the invite's own voice, so its shape is that voice's, blooming while it plays */}
-      <VoiceForm voice={INVITE.voice} size={34} animate talking={clip === "playing"} className="vi-form" />
+      {/* the clip is spoken in the invite's own voice, so the chip is that voice's material, breathing faster while it plays */}
+      <BlobSwatch voice={INVITE.voice} size={30} className="vi-form" />
       <p className="vi-text">
         <span className="vi-k">Voice mode</span>
         <span className="vi-cap">{INVITE.text}</span>
@@ -90,7 +90,7 @@ export default function VoiceInvite({ open }: { open: boolean }) {
           </button>
         )}
         <button type="button" className="vi-btn vi-talk" onClick={talk} aria-label="Talk to RAG: start voice mode (uses your microphone)">
-          <VoiceForm voice={pick} size={20} className="vo-seed" /><span>Talk to RAG</span>
+          <BlobSwatch voice={pick} size={18} className="vo-seed" /><span>Talk to RAG</span>
         </button>
         <button type="button" className="vi-x" onClick={dismiss} aria-label="Hide the voice mode tip" title="Hide"><Icon name="x" /></button>
       </span>

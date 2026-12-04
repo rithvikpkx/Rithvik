@@ -1,54 +1,60 @@
 "use client";
-import { useEffect, useId, useMemo, useRef } from "react";
-import { voiceOf } from "@/lib/voice";
-import { colorsOf, formOf, pathD, points, ribbon } from "@/lib/voice-form";
-import { liveLevels, livePhase, liveSpectrum, type Phase } from "./live";
+import { useEffect, useId, useRef, useState } from "react";
+import { blobOf, ribbon, spring, type BlobFrame } from "@/lib/voice-blob";
+import { liveLevels, livePhase, type Phase } from "./live";
 import { pulseEnd, pulseTick } from "./pulse";
-import { FormBody, formPaths, stillNow, writePaths } from "./VoiceForm";
+import { attachBlob, detachBlob, drawBlob } from "./blob";
+import { BlobSwatch, stillNow } from "./VoiceBlob";
 import "./voice.css";
 
 /** What a screen reader hears for each phase (the stage itself shows it in motion, not words). */
 const PHASE_TEXT: Record<Phase, string> = { off: "", connecting: "Connecting", switching: "One moment", ready: "Go ahead, I'm listening", listening: "Listening", thinking: "Thinking", speaking: "Speaking", resting: "Resting, just start talking", error: "" };
 const HIST = 64; // ribbon samples: about four seconds of conversation at one sample every other frame
 const RW = 400, RMID = 32, RAMP = 28; // ribbon box (viewBox units)
-/** How fast the shape turns in each phase (radians per second). */
-const SPIN: Partial<Record<Phase, number>> = { connecting: 0.7, switching: 0.7, ready: 0.12, listening: 0.08, thinking: 1.1, speaking: 0.35, resting: 0.04 };
+const BLOB_PX = 96; // the blob's canvas (CSS px); it spills past the bar's height on purpose
 
-/** Voice mode's stage: the picked voice's shape, alive. One frame loop (the page's only voice clock) reads the levels,
- *  the 8-band spectra and the phase from ./live and writes straight into the SVG:
- *  - speaking: the shape blooms with RAG's voice, each band a ripple of its own harmonic;
- *  - listening: it draws in with the visitor's voice while echo rings spread out;
- *  - thinking: it spins and shimmers, three dots orbiting; ready: a slow breath; resting: small and dim;
- *  - the ribbon: RAG's voice above the line, the visitor's below, scrolling, so the turn-taking reads at a glance.
- *  It also feeds the living site (pulseTick) and sets the bar's data-live / --lvl / --out / --vc1. Under reduced motion or
- *  performance mode the shape and ribbon stay still; the phase still shows (glyph, colour) and is announced. */
 /** Where the stage reads the session from: ./live in the site, a simulation in /lab/voice. */
-export type StageFeed = { levels: typeof liveLevels; spectrum: typeof liveSpectrum; phase: typeof livePhase };
-const LIVE_FEED: StageFeed = { levels: liveLevels, spectrum: liveSpectrum, phase: livePhase };
+export type StageFeed = { levels: typeof liveLevels; phase: typeof livePhase };
+const LIVE_FEED: StageFeed = { levels: liveLevels, phase: livePhase };
 
+/** The blob's resting size and surface speed per phase (speaking and listening follow the voices instead). */
+const BASE: Partial<Record<Phase, number>> = { connecting: 0.86, switching: 0.86, ready: 1, thinking: 0.97, resting: 0.8 };
+const FLOW: Partial<Record<Phase, number>> = { thinking: 2.2, connecting: 1.4, switching: 1.4, resting: 0.35 };
+
+/** Voice mode's stage: the picked voice's liquid blob, alive, then a ribbon of the conversation and the phase as a glyph.
+ *  One frame loop (the page's only voice clock) reads the levels and the phase and:
+ *  - drives the blob through soft springs: each of RAG's syllables picks a new wobble axis and swells the lobes, and
+ *    louder speech makes the surface flow faster; listening flattens it a touch; thinking churns; resting shrinks;
+ *  - scrolls the ribbon (RAG above the line, the visitor below), so the turn-taking reads at a glance;
+ *  - feeds the living site (pulseTick) and sets the bar's data-live / --lvl / --out / --vc1 / --vc2.
+ *  Reduced motion or performance mode: one still frame; the phase still shows (glyph) and is announced. */
 export default function LiveStage({ voice, onTap, feed = LIVE_FEED }: { voice: string; onTap: () => void; feed?: StageFeed }) {
   const uid = useId().replace(/:/g, "");
-  const ds = useMemo(() => formPaths(voice), [voice]);
-  const [c1, c2] = colorsOf(formOf(voiceOf(voice).id));
+  const hue = Math.round(blobOf(voice).hue * 360);
+  const c1 = `hsl(${hue} 80% 70%)`, c2 = `hsl(${(hue + 50) % 360} 65% 55%)`;
   const root = useRef<HTMLSpanElement>(null);
+  const host = useRef<HTMLSpanElement>(null);
   const label = useRef<HTMLSpanElement>(null);
-  const shape = useRef<(SVGPathElement | null)[]>([]);
-  const rings = useRef<(SVGPathElement | null)[]>([]);
-  const dots = useRef<(SVGCircleElement | null)[]>([]);
   const rag = useRef<SVGPathElement>(null);
   const you = useRef<SVGPathElement>(null);
   const voiceRef = useRef(voice);
   useEffect(() => { voiceRef.current = voice; }, [voice]);
+  const [noGL, setNoGL] = useState(false);
 
   useEffect(() => {
-    const bar = root.current?.closest<HTMLElement>(".agent-bar");
+    const bar = root.current?.closest<HTMLElement>(".agent-bar"), h = host.current;
+    const gl = !!h && !!attachBlob(h);
+    if (!gl) setNoGL(true);
     const still = stillNow();
     const hr = new Array<number>(HIST).fill(0), hy = new Array<number>(HIST).fill(0);
-    let raf = 0, mic = 0, out = 0, frame = 0, last: Phase | "" = "";
+    const sc = { x: 1, v: 0 }, lift = { x: 0, v: 0 }, sq = { x: 0, v: 0 }, amp = { x: 0, v: 0 }, spike = { x: 0, v: 0 };
+    let raf = 0, mic = 0, out = 0, bm = 0, bo = 0, prev = 0, kick = 0, ax = 0, axTo = 0, clock = 0, lastT = 0, frame = 0, drawn = false, last: Phase | "" = "";
     const tick = (ms: number) => {
-      const t = ms / 1000, l = feed.levels(), ph = feed.phase();
+      const t = ms / 1000, dt = Math.min(0.05, lastT ? t - lastT : 0.016), l = feed.levels(), ph = feed.phase();
+      lastT = t;
       pulseTick(l.out, ph); // the living site: the page breathes with RAG's voice (./pulse; this loop is its only clock)
-      mic += (l.mic - mic) * 0.3; out += (l.out - out) * 0.3; // smoothed, so the shape breathes instead of flickering
+      mic += (l.mic - mic) * 0.3; out += (l.out - out) * 0.3; // the bar's glow and the ribbon
+      bm += (l.mic - bm) * 0.12; bo += (l.out - bo) * 0.14; // the blob follows the phrase, not every jitter
       if (ph !== last) {
         last = ph;
         bar?.setAttribute("data-live", ph);
@@ -56,39 +62,37 @@ export default function LiveStage({ voice, onTap, feed = LIVE_FEED }: { voice: s
       }
       if (!still) {
         bar?.style.setProperty("--lvl", mic.toFixed(3)); bar?.style.setProperty("--out", out.toFixed(3));
-        const v = voiceRef.current, f = formOf(voiceOf(v).id), sp = feed.spectrum();
-        const breathe = ph === "resting" ? 0.8 + 0.03 * Math.sin(t * 0.9) : 1 + 0.035 * Math.sin(t * 1.7);
-        const think = ph === "thinking" ? 0.09 : 0;
-        const mod = (th: number) => {
-          let r = breathe - mic * 0.12 * (1 + Math.sin(3 * th + t * 3)) + think * Math.sin((f.m + 1) * th + t * 4);
-          for (let j = 0; j < sp.out.length; j++) r += sp.out[j] * (0.12 / (1 + j * 0.35)) * Math.sin((j + 2) * th + t * (1.5 + j * 0.6) + j);
-          return r;
-        };
-        writePaths(shape.current, formPaths(v, mod, t * (SPIN[ph] ?? 0.1), 120));
-        // listening: echo rings of the plain outline spread out and fade, brighter as the visitor speaks
-        const base = ph === "listening" ? points(f, 64, undefined, t * (SPIN[ph] ?? 0.1)) : null;
-        rings.current.forEach((el, i) => {
-          if (!el) return;
-          if (!base) { el.setAttribute("stroke-opacity", "0"); return; }
-          const k = (t * 0.9 + i / 3) % 1;
-          el.setAttribute("d", pathD(base, 50, 44 * (1.06 + k * 0.5)));
-          el.setAttribute("stroke-opacity", ((1 - k) * (0.2 + mic * 0.9)).toFixed(3));
-        });
-        dots.current.forEach((el, i) => {
-          if (!el) return;
-          const a = t * 3.2 + i * 2.094;
-          el.setAttribute("cx", (50 + Math.cos(a) * 49).toFixed(1)); el.setAttribute("cy", (50 + Math.sin(a) * 49).toFixed(1));
-          el.setAttribute("opacity", ph === "thinking" ? "1" : "0");
-        });
+        // each syllable (a rise in RAG's level, at most ~4 a second): a new wobble axis, a nudge, and the lobes swell
+        const rise = bo - prev; prev = bo;
+        if (rise > 0.03 && t - kick > 0.22) {
+          kick = t; axTo = Math.random() * 6.283;
+          sq.v += (Math.random() < 0.5 ? -1 : 1) * 0.003; lift.v += (Math.random() - 0.3) * 0.008; spike.v += 0.03 + bo * 0.06;
+        }
+        if (ph === "listening" && bm > 0.45 && Math.random() < 0.04) { axTo = Math.random() * 6.283; spike.v += 0.025; } // the visitor's words stir it, less
+        ax += (axTo - ax) * 0.08;
+        spring(sc, ph === "speaking" ? 1.01 + bo * 0.06 : ph === "listening" ? 0.98 - bm * 0.03 : BASE[ph] ?? 1, 0.03, 0.88);
+        spring(lift, 0, 0.03, 0.88);
+        spring(sq, ph === "listening" ? -0.03 - bm * 0.04 : ph === "ready" ? 0.015 * Math.sin(t * 1.4) : 0, 0.035, 0.87);
+        spring(spike, ph === "speaking" ? bo * 0.1 : 0, 0.05, 0.84); spike.x = Math.max(0, spike.x);
+        spring(amp, ph === "speaking" ? 0.15 + bo * 0.35 : ph === "listening" ? 0.12 + bm * 0.15 : ph === "thinking" ? 0.3 : ph === "resting" ? 0.03 : 0.08, 0.04, 0.8);
+        clock += dt * (ph === "speaking" ? 1.6 + bo * 1.6 : ph === "listening" ? 1 + bm * 0.8 : FLOW[ph] ?? 0.8); // the surface flows faster while talking
         if (++frame % 2 === 0) { hr.shift(); hr.push(out); hy.shift(); hy.push(mic); }
         rag.current?.setAttribute("d", ribbon(hr, -1, RW, RMID, RAMP));
         you.current?.setAttribute("d", ribbon(hy, 1, RW, RMID, RAMP));
       }
-      raf = requestAnimationFrame(tick);
+      if (gl && (!still || !drawn)) {
+        drawn = true;
+        const f: BlobFrame = { ...blobOf(voiceRef.current), amp: still ? 0.08 : amp.x, scale: still ? 1 : sc.x, lift: lift.x, sq: sq.x, clock: still ? 1.5 : clock, spike: spike.x, ax };
+        drawBlob(BLOB_PX, f, t);
+      }
+      raf = requestAnimationFrame(tick); // the phase glyph and announcements need the loop even when still
     };
     raf = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(raf); pulseEnd(); bar?.removeAttribute("data-live"); bar?.style.removeProperty("--lvl"); bar?.style.removeProperty("--out"); };
+    return () => { cancelAnimationFrame(raf); if (h) detachBlob(h); pulseEnd(); bar?.removeAttribute("data-live"); bar?.style.removeProperty("--lvl"); bar?.style.removeProperty("--out"); };
   }, [feed]);
+
+  // a still blob redraws when the voice changes (the loop draws it only once)
+  useEffect(() => { if (stillNow() && host.current?.firstChild) drawBlob(BLOB_PX, { ...blobOf(voice), amp: 0.08, scale: 1, lift: 0, sq: 0, clock: 1.5, spike: 0, ax: 0 }, 1.5); }, [voice]);
 
   // the bar's glow and edge take the voice's colours
   useEffect(() => {
@@ -101,14 +105,10 @@ export default function LiveStage({ voice, onTap, feed = LIVE_FEED }: { voice: s
   return (
     <span className="ls" ref={root} style={{ ["--c1" as string]: c1, ["--c2" as string]: c2 }}>
       <span className="sr-only" ref={label} />
-      {/* a tap on the shape starts sound the browser held back after a page load */}
+      {/* a tap on the blob starts sound the browser held back after a page load */}
       <span className="ls-form" aria-hidden="true" onClick={onTap}>
         <span className="ls-halo" />
-        <svg viewBox="0 0 100 100" className="vf" data-family={voiceOf(voice).provider}>
-          {[0, 1, 2].map((i) => <path key={`r${i}`} ref={(el) => { rings.current[i] = el; }} fill="none" stroke={c1} strokeWidth="1.2" strokeOpacity="0" />)}
-          <FormBody voice={voice} uid={uid} ds={ds} refs={shape} />
-          {[0, 1, 2].map((i) => <circle key={`d${i}`} ref={(el) => { dots.current[i] = el; }} r="2.6" fill={c1} opacity="0" />)}
-        </svg>
+        {noGL ? <BlobSwatch voice={voice} size={46} className="ls-sw" /> : <span ref={host} className="vb-live ls-blob" />}
       </span>
       <svg className="ls-rib" viewBox={`0 0 ${RW} ${RMID * 2}`} preserveAspectRatio="none" aria-hidden="true">
         <defs>
