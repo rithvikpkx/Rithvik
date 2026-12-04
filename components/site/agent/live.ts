@@ -8,6 +8,7 @@ import { openWindows, type PageContext } from "@/lib/agent/context";
 import { feedMeter } from "@/lib/agent/session-meter";
 import { SAY_MARK, SITE_ACTION } from "@/lib/voice-eleven";
 import { isEleven } from "@/lib/voice";
+import { SILENT, bandsOf, lag, lagLine, readBands, type Bands } from "@/lib/voice-audio";
 import type { Conversation } from "@elevenlabs/client";
 
 /** Voice mode: one live voice session over WebRTC (mic up, voice down, events on the "oai-events" data channel), as a
@@ -155,13 +156,15 @@ function emit(e: LiveEvent) {
 }
 
 const set = (next: Partial<LiveSnap>) => { snap = { ...snap, ...next }; subs.forEach((f) => f()); };
-const buf = new Uint8Array(256);
-/** RMS level (0..1, boosted) of one analyser. */
+const FFT = 2048; // the analysers' window: fine frequency bins for the blob (the ElevenLabs SDK's size, so both read alike)
+const TAIL = 256; // the level reads the newest TAIL samples, the window SPEAKING was tuned on
+const buf = new Uint8Array(FFT);
+/** RMS level (0..1, boosted) of one analyser's newest TAIL samples. */
 function rms(a: AnalyserNode): number {
   a.getByteTimeDomainData(buf);
   let sum = 0;
-  for (const v of buf) sum += ((v - 128) / 128) ** 2;
-  return Math.min(1, Math.sqrt(sum / buf.length) * 4);
+  for (let i = FFT - TAIL; i < FFT; i++) sum += ((buf[i] - 128) / 128) ** 2;
+  return Math.min(1, Math.sqrt(sum / TAIL) * 4);
 }
 
 /** The live levels for the orb: the visitor's mic and the voice, plus the phase they imply. Cheap; call per frame. */
@@ -170,6 +173,19 @@ export function liveLevels(): { mic: number; out: number } {
   // mode gates the output level and its voice-activity score stands in for the mic (both 0..1)
   if (s?.el) return { mic: elVad, out: elSpeaking ? Math.max(SPEAKING + 0.01, s.el.getOutputVolume()) : 0 };
   return s ? { mic: rms(s.m.inA), out: rms(s.m.outA) } : { mic: 0, out: 0 };
+}
+
+const EL_HZ: [number, number] = [100, 8000]; // the ElevenLabs SDK resamples its spectra to the voice range
+const ragLag = lagLine();
+/** The audio itself, for the blob: RAG's output and the visitor's mic as loudness and speech bands (lib/voice-audio).
+ *  GPT-Live: our analysers on the playing stream and the mic, RAG's read `outputLatency` late so the blob moves with
+ *  what is heard. ElevenLabs: the SDK's own analysers on its playing track and its mic (spectra only; it plays through
+ *  its own element and AudioContext, so there is nothing else to tap). Silence outside a session. Call per frame. */
+export function liveAudio(): { rag: Bands; you: Bands } {
+  if (s?.el) return { rag: bandsOf(s.el.getOutputByteFrequencyData(), ...EL_HZ), you: bandsOf(s.el.getInputByteFrequencyData(), ...EL_HZ) };
+  if (!s) { ragLag.at.length = ragLag.b.length = 0; return { rag: SILENT, you: SILENT }; } // the next session starts clean
+  const ac = s.m.ac, late = (ac.outputLatency || 0) + (ac.baseLatency || 0); // outputLatency is missing in some Safaris
+  return { rag: lag(ragLag, performance.now() / 1000, readBands(s.m.outA), Math.min(0.3, late)), you: readBands(s.m.inA) };
 }
 
 /** Restarts the quiet-stretch clock. Transcripts call it (and a narration finishing), never standby's pause/resume or
@@ -394,7 +410,8 @@ async function openMedia(): Promise<Media> {
     ac = new AudioContext();
     void ac.resume();
     const inA = ac.createAnalyser(), outA = ac.createAnalyser();
-    inA.fftSize = outA.fftSize = 256;
+    inA.fftSize = outA.fftSize = FFT;
+    inA.smoothingTimeConstant = outA.smoothingTimeConstant = 0.5; // spectra for the blob: follow syllables, not every frame's jitter
     ac.createMediaStreamSource(mic).connect(inA);
     return { mic, audio, ac, inA, outA, until: Date.now() + MAX_MS, used: { thinking: 0, commentary: 0, instructions: 0 } };
   } catch (err) {

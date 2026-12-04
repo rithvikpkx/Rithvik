@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { adminHeaders } from "@/lib/admin-tab";
 import { BASE_RATE, clampRate, pickStyle, pickVoice, previewUrl, speakable, type StyleId } from "@/lib/voice";
+import { lag, lagLine, readBands, type Bands } from "@/lib/voice-audio";
 
 /** Spoken replies as a tiny module-level store, so the agent's state machine can call `speak(answer)` /
  *  `stopSpeaking()` without any prop plumbing, and the voice controls can subscribe to the same state.
@@ -19,6 +20,12 @@ let ctl: AbortController | null = null;
 let url: string | null = null;
 let served = 1; // the native speed the playing clip was spoken at (X-Speech-Speed); playbackRate makes up the rest
 let gen = 0; // bumps on every start/stop so a slow fetch can't play over a newer request
+/** The tap that lets the settings card's blob follow what plays: one AudioContext and analyser per page, made on the
+ *  first play, the playing element routed through them (to the speakers), suspended after IDLE_MS of nothing. */
+let ac: AudioContext | null = null, an: AnalyserNode | null = null, src: MediaElementAudioSourceNode | null = null;
+let idleT: ReturnType<typeof setTimeout> | undefined;
+const IDLE_MS = 5000, RESUME_MS = 150;
+const delay = lagLine();
 
 const set = (next: Partial<Snap>) => { snap = { ...snap, ...next }; subs.forEach((f) => f()); };
 
@@ -39,7 +46,32 @@ export function stopSpeaking() {
   ctl = null;
   if (audio) { audio.pause(); audio.src = ""; audio = null; }
   if (url) { URL.revokeObjectURL(url); url = null; }
+  if (src) { src.disconnect(); src = null; }
+  delay.at.length = delay.b.length = 0;
+  clearTimeout(idleT);
+  idleT = setTimeout(() => { if (!src) void ac?.suspend().catch(() => {}); }, IDLE_MS); // nothing playing: let the audio thread rest
   if (snap.speaking) set({ speaking: false });
+}
+
+/** Routes `el` through the analyser once the shared context runs. The context is made and resumed here, so call it
+ *  before the first await of a click when it can be. If it isn't running within RESUME_MS (Safari without a gesture),
+ *  `el` plays untapped and the blob stays calm: routing it through a suspended context would silence it. */
+async function tap(el: HTMLAudioElement, mine: number): Promise<void> {
+  try {
+    if (!ac) { ac = new AudioContext(); an = ac.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0.5; an.connect(ac.destination); }
+    clearTimeout(idleT);
+    const x = ac, ok = await Promise.race([x.resume().then(() => true, () => false), new Promise<boolean>((r) => setTimeout(() => r(false), RESUME_MS))]);
+    if (!ok || x.state !== "running" || mine !== gen || audio !== el || !an) return;
+    src = x.createMediaElementSource(el);
+    src.connect(an);
+  } catch { /* no Web Audio: it plays untapped */ }
+}
+
+/** What is playing right now as loudness and speech bands, read the context's output latency late so the blob moves
+ *  with what is heard; null when nothing tapped is playing. Call per frame. */
+export function speechAudio(): Bands | null {
+  if (!src || !an || !ac) return null;
+  return lag(delay, performance.now() / 1000, readBands(an), Math.min(0.3, (ac.outputLatency || 0) + (ac.baseLatency || 0)));
 }
 
 /** Turns spoken replies on or off (persisted); turning off also silences whatever is playing. */
@@ -83,6 +115,8 @@ export async function speak(text: string, force = false) {
     audio = new Audio(url);
     audio.playbackRate = (snap.rate * BASE_RATE) / served; // the rest of the speed, applied here (pitch is preserved): a slider move costs no extra TTS call
     audio.onended = stopSpeaking;
+    await tap(audio, mine); // after a fetch there is no gesture to keep, so tap first and play through it
+    if (mine !== gen) return;
     await audio.play();
   } catch {
     if (mine === gen) stopSpeaking();
@@ -101,7 +135,9 @@ export async function previewVoice(voice: string) {
     audio = new Audio(previewUrl(voice));
     audio.playbackRate = snap.rate * BASE_RATE;
     audio.onended = stopSpeaking;
-    await audio.play();
+    const playing = audio.play(); // first, inside the click (Safari's gesture)
+    void tap(audio, mine); // reroutes within the clip's leading silence (50-700 ms in public/voice-previews), so no glitch
+    await playing;
   } catch {
     if (mine === gen) stopSpeaking();
   }

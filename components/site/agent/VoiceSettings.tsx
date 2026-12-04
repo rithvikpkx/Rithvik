@@ -1,28 +1,31 @@
 "use client";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyEvent } from "react";
 import { RATE_MAX, RATE_MIN, VOICES, VOICE_GROUPS, VOICE_PROVIDERS, elevenOn, ttsVoice, voiceOf, type Voice as VoiceInfo, type VoiceGroup, type VoiceProvider } from "@/lib/voice";
-import { previewVoice, setSpeaker, setVoicePrefs, stopSpeaking, useSpeaker } from "./speech";
+import { previewVoice, setSpeaker, setVoicePrefs, speechAudio, stopSpeaking, useSpeaker } from "./speech";
 import { setSfx, useSfx } from "./sfx";
 import { setCopilot, useCopilot } from "./copilot";
 import { BlobThumb, LiveBlob } from "./VoiceBlob";
 import { MATERIALS, blobOf, spring, type BlobFrame } from "@/lib/voice-blob";
+import { SILENT, TUNE, follow, follower } from "@/lib/voice-audio";
 
 const COLS = 5;
 const PROVIDER_LABEL: Record<VoiceProvider, string> = { openai: "GPT-Live 1.1", elevenlabs: "ElevenLabs v4" };
 
-/** The header blob's motion: a slow breath, and while the preview speaks a speech-like envelope that swells the lobes
- *  and nudges it along a new axis per syllable (soft springs, like the voice-mode stage). */
-function useHeroDrive(voice: string, talking: boolean): (t: number) => BlobFrame {
-  const st = useRef({ sc: { x: 1, v: 0 }, lift: { x: 0, v: 0 }, sq: { x: 0, v: 0 }, spike: { x: 0, v: 0 }, ax: 0, axTo: 0, env: 0, kick: 0 });
+/** The header blob's motion, from the clip or read-aloud actually playing (speechAudio, mapped by lib/voice-audio
+ *  follow, then soft springs): still through a clip's leading silence, swelling with its loudness, a gentle lift per
+ *  syllable. Nothing playing, or nothing tapped: a calm resting surface. */
+function useHeroDrive(voice: string): (t: number) => BlobFrame {
+  const st = useRef({ f: follower(), sc: { x: 1, v: 0 }, sq: { x: 0, v: 0 }, spike: { x: 0, v: 0 }, amp: { x: TUNE.ampRest, v: 0 }, ax: 0, clock: 0, last: 0 });
   return (t) => {
-    const s = st.current;
-    const want = talking ? 0.25 + 0.75 * Math.abs(Math.sin(t * 8.3)) * Math.abs(Math.sin(t * 2.1 + 1.3)) : 0;
-    const rise = want - s.env; s.env = want;
-    if (rise > 0.2 && t - s.kick > 0.22) { s.kick = t; s.axTo = Math.random() * 6.283; s.sq.v += (Math.random() < 0.5 ? -1 : 1) * 0.005; s.lift.v += 0.004; s.spike.v += 0.012 + want * 0.02; }
-    s.ax += (s.axTo - s.ax) * 0.08;
-    spring(s.spike, want * 0.045, 0.05, 0.84); s.spike.x = Math.max(0, s.spike.x);
-    spring(s.sc, 1 + want * 0.025, 0.03, 0.89); spring(s.lift, 0, 0.03, 0.88); spring(s.sq, 0, 0.04, 0.86);
-    return { ...blobOf(voice), amp: 0.08 + want * 0.18, scale: s.sc.x, lift: s.lift.x, sq: s.sq.x, clock: t * (0.7 + want * 0.5), spike: s.spike.x, ax: s.ax };
+    const s = st.current, { k, damp } = TUNE.spring;
+    const dt = s.last && t > s.last ? Math.min(0.05, t - s.last) : 1 / 60;
+    s.last = t;
+    const m = follow(s.f, speechAudio() ?? SILENT, dt);
+    s.ax += (m.turn - s.ax) * 0.05;
+    spring(s.sc, m.scale, k, damp); spring(s.sq, m.sq, k, damp); spring(s.amp, m.amp, k, damp);
+    spring(s.spike, m.spike, k, damp); s.spike.x = Math.max(0, s.spike.x);
+    s.clock += dt * m.flow;
+    return { ...blobOf(voice), amp: s.amp.x, scale: s.sc.x, lift: 0, sq: s.sq.x, clock: s.clock, spike: s.spike.x, ax: s.ax };
   };
 }
 
@@ -48,7 +51,7 @@ export default function VoiceSettings({ live }: { live: boolean }) {
   const [group, setGroup] = useState<VoiceGroup | "all">("all");
   const shown = (VOICES as readonly VoiceInfo[]).filter((v) => v.provider === provider && (group === "all" || v.group === group));
   const grid = useRef<HTMLDivElement>(null);
-  const drive = useHeroDrive(picked.id, sp.speaking);
+  const drive = useHeroDrive(picked.id);
 
   // opening scrolls the pick into view inside the grid (the grid only: scrollIntoView could move the page)
   useEffect(() => {
