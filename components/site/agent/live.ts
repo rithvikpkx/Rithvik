@@ -7,6 +7,7 @@ import { IDLE_TICK_MS, idleTick } from "@/lib/voice-idle";
 import { openWindows, type PageContext } from "@/lib/agent/context";
 import { feedMeter } from "@/lib/agent/session-meter";
 import { SAY_MARK, SITE_ACTION } from "@/lib/voice-eleven";
+import { isEleven } from "@/lib/voice";
 import type { Conversation } from "@elevenlabs/client";
 
 /** Voice mode: one live voice session over WebRTC (mic up, voice down, events on the "oai-events" data channel), as a
@@ -23,7 +24,8 @@ import type { Conversation } from "@elevenlabs/client";
  *  that a voice swap carries over. onLive(fn) is a listener bus for what the session does (transcript deltas in and
  *  out, append acks, standby, start and end).
  *
- *  Two providers behind the same exports (/api/voice/live says which: VOICE_PROVIDER). The above is GPT-Live. On
+ *  Two providers behind the same exports, chosen per start by the picked voice (an ElevenLabs pick asks /api/voice/live
+ *  first, which answers "openai" where ElevenLabs is off; an OpenAI pick goes straight to GPT-Live). The above is GPT-Live. On
  *  ElevenLabs the session is an @elevenlabs/client conversation (WebRTC via LiveKit, loaded only then) whose custom LLM
  *  is /api/voice/llm: transcripts come from its messages, levels from its volume meters, tools from its one client tool
  *  (site_action, which names the real tool), think()/comment() become contextual updates and say() a marked user message
@@ -117,7 +119,6 @@ let tuneT: ReturnType<typeof setTimeout> | undefined;
 let tuneGen = 0; // a newer change (or a stop) makes a pending one bail
 let wakes: WakeSample[] = []; // last few wake latencies, across sessions
 let elSpeaking = false, elVad = 0; // the ElevenLabs conversation's mode and latest voice-activity score
-let provider: "openai" | "elevenlabs" | null = null; // learnt from /api/voice/live's first answer; GPT-Live needs an offer first
 let appendSeq = 0; // event ids for appends
 /** One think() topic: the text waiting to go out, the last text sent and when, and the pending timer. */
 type Topic = { text?: string; sent?: string; at: number; timer?: ReturnType<typeof setTimeout>; evenResting?: boolean };
@@ -437,13 +438,12 @@ export async function startLive(h: LiveHandlers, prefs: LivePrefs) {
       if (!res.ok) throw new Error(data.error ?? "Voice mode could not start.");
       if (mine !== gen) throw new Error("");
       if (typeof data.lid === "string") md.lid = data.lid;
-      if (data.provider === "openai" || data.provider === "elevenlabs") provider = data.provider;
       return data;
     };
     let data: Answer = {};
-    // no offer yet: ElevenLabs starts from this answer; GPT-Live's answers only "openai" (a free probe, once per page)
-    if (provider !== "openai") data = await ask({});
-    if (provider === "elevenlabs") {
+    // an ElevenLabs pick starts from this answer (no offer); it says "openai" where ElevenLabs is off (a free probe)
+    if (isEleven(prefs.voice)) data = await ask({});
+    if (data.provider === "elevenlabs") {
       if (!data.token) throw new Error("Voice mode could not start.");
       el = await startEleven(h, data, mine);
       md.mic.getTracks().forEach((t) => t.stop()); // the SDK captures its own; ours only asked for permission

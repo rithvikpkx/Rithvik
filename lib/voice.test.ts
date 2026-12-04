@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_RATE, INVITE, SPEED_MAX, SPEED_MIN, VOICES, VOICE_GROUPS, clampRate, durationOk, elevenTune, openaiVoice, pickStyle, pickVoice, shortHash, sniffAudio, speakable, splitRate, stripPromptEcho } from "./voice.ts";
+import { BASE_RATE, INVITE, SPEED_MAX, SPEED_MIN, TTS_FALLBACK, VOICES, VOICE_GROUPS, VOICE_PROVIDERS, clampRate, durationOk, elevenTune, isEleven, openaiVoice, pickStyle, pickVoice, shortHash, sniffAudio, speakable, splitRate, stripPromptEcho, ttsVoice, voiceOf, type Voice } from "./voice.ts";
 
 const bytes = (...n: number[]) => Uint8Array.from([...n, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
@@ -43,34 +43,58 @@ test("stripPromptEcho drops a parroted prompt but keeps real speech", () => {
 });
 
 test("voice prefs from the client are allow-listed and clamped", () => {
+  assert.equal(pickVoice("coral"), "coral");
   assert.equal(pickVoice("george"), "george");
-  assert.equal(pickVoice("evil\"voice"), "jessica");
+  assert.equal(pickVoice("evil\"voice"), "marin");
   assert.equal(pickStyle("calm"), "upbeat");
   assert.equal(pickStyle("constructor"), "upbeat");
   assert.equal(clampRate(9), 1.75);
   assert.equal(clampRate("fast"), 1);
 });
 
-// What both gpt-live and the OpenAI speech model accept: the fallback provider may only send these.
-const OPENAI_IDS = ["marin", "coral", "sage", "shimmer", "cedar", "ballad", "verse", "ash", "echo", "alloy"];
+// The speech model's documented `voice` enum (audio/speech): read-aloud on OpenAI may only send these.
+const TTS_IDS = ["alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse", "marin", "cedar", "fable", "onyx", "nova"];
+const all: readonly Voice[] = VOICES;
+const of = (p: string) => all.filter((v) => v.provider === p);
 
-test("the voice list: unique ids and ElevenLabs ids, every group used, every fallback valid", () => {
-  const ids = VOICES.map((v) => v.id);
+test("both voice sets: unique ids, marin first, every provider and group used", () => {
+  const ids = all.map((v) => v.id);
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(new Set(VOICES.map((v) => v.el)).size, ids.length);
-  for (const v of VOICES) assert.match(v.el, /^[A-Za-z0-9]{20}$/, `${v.id} voice_id`);
-  for (const g of VOICE_GROUPS) assert.ok(VOICES.some((v) => v.group === g.id), `${g.id} is empty`);
-  for (const v of VOICES) assert.ok(OPENAI_IDS.includes(openaiVoice(v.id)), `${v.id} -> ${v.openai}`);
-  assert.equal(openaiVoice("junk"), openaiVoice(VOICES[0].id));
+  assert.equal(all[0].id, "marin"); // the default leads the list
+  for (const p of VOICE_PROVIDERS) for (const g of VOICE_GROUPS) assert.ok(all.some((v) => v.provider === p.id && v.group === g.id), `${p.id} ${g.id} is empty`);
+  assert.equal(of("openai").length, 22);
+  assert.equal(of("elevenlabs").length, 14);
 });
 
-test("pickVoice accepts every listed voice and rejects the rest, old OpenAI picks included", () => {
-  for (const v of VOICES) assert.equal(pickVoice(v.id), v.id);
-  for (const bad of ["marin", "cedar", "Jessica", "", null, 3, {}, "__proto__"]) assert.equal(pickVoice(bad), "jessica");
+test("OpenAI voices: tts flags match the speech model's enum, and read-aloud always gets a voice it accepts", () => {
+  for (const v of of("openai")) {
+    assert.equal(!!v.tts, TTS_IDS.includes(v.id), `${v.id} tts flag`);
+    assert.equal(openaiVoice(v.id), v.id); // GPT-Live takes every one of them
+    assert.equal(ttsVoice(v.id), v.tts ? v.id : TTS_FALLBACK[v.group]);
+  }
+  assert.equal(ttsVoice("halo"), "marin");
+  assert.equal(ttsVoice("vesper"), "cedar");
+});
+
+test("ElevenLabs voices: valid unique voice_ids and an OpenAI fallback both GPT-Live and the speech model accept", () => {
+  const el = of("elevenlabs");
+  assert.equal(new Set(el.map((v) => v.el)).size, el.length);
+  for (const v of el) {
+    assert.match(v.el ?? "", /^[A-Za-z0-9]{20}$/, `${v.id} voice_id`);
+    assert.ok(isEleven(v.id));
+    assert.ok(TTS_IDS.includes(openaiVoice(v.id)) && ttsVoice(v.id) === v.openai, `${v.id} -> ${v.openai}`);
+  }
+  assert.equal(isEleven("marin"), false);
+  assert.equal(voiceOf("junk").id, "marin");
+});
+
+test("pickVoice accepts every listed voice and rejects the rest", () => {
+  for (const v of all) assert.equal(pickVoice(v.id), v.id);
+  for (const bad of ["nira", "fable", "Marin", "Jessica", "", null, 3, {}, "__proto__"]) assert.equal(pickVoice(bad), "marin");
 });
 
 test("ElevenLabs settings stay in range for every voice", () => {
-  for (const v of VOICES) {
+  for (const v of of("elevenlabs")) {
     const t = elevenTune(v.id, "upbeat");
     for (const k of ["stability", "similarity_boost", "style"] as const) assert.ok(t[k] >= 0 && t[k] <= 1, `${v.id} ${k}`);
     assert.ok(t.similarity_boost >= 0.5, `${v.id} would drift`);

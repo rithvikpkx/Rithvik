@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyEvent } from "react";
 import { Icon } from "../Glyph";
-import { RATE_MAX, RATE_MIN, VOICES, VOICE_GROUPS, type Voice as VoiceInfo } from "@/lib/voice";
+import { RATE_MAX, RATE_MIN, VOICES, VOICE_GROUPS, VOICE_PROVIDERS, elevenOn, ttsVoice, type Voice as VoiceInfo } from "@/lib/voice";
 import { setSpeaker, setVoicePrefs, speak, stopSpeaking, useSpeaker } from "./speech";
 import { RESUME_KEY, keepLive, liveActive, liveLevels, livePhase, startLive, stopLive, tuneLive, unmuteLive, useLive, type LiveHandlers, type Phase } from "./live";
 import { play, setSfx, useSfx } from "./sfx";
@@ -19,12 +19,23 @@ import "./voice.css";
 const PREVIEW = "Hi, I'm RAG, Rithvik's agent. Ask me anything about his work.";
 const PHASE_TEXT: Record<Phase, string> = { off: "", connecting: "Connecting…", switching: "One moment…", ready: "Go ahead, I'm listening", listening: "Listening…", thinking: "Thinking…", speaking: "Speaking…", resting: "Resting, just start talking", error: "" };
 
-/** The voice picker: one radiogroup in a short scrolling box, its chips under Feminine / Masculine / Neutral labels.
+/** The picker's sections: OpenAI's voices, then (where ElevenLabs is on) ElevenLabs', each split by presentation. */
+function voiceSections() {
+  const both = elevenOn();
+  return VOICE_PROVIDERS.filter((p) => p.id === "openai" || both).flatMap((p) => VOICE_GROUPS.map((g) => ({
+    key: `${p.id}-${g.id}`, label: both ? `${p.label} · ${g.label}` : g.label,
+    voices: VOICES.filter((v) => v.provider === p.id && v.group === g.id) as readonly VoiceInfo[],
+  }))).filter((x) => x.voices.length);
+}
+
+/** The voice picker: one radiogroup in a short scrolling box, its chips under Feminine / Masculine / Neutral labels
+ *  (per provider when ElevenLabs is on).
  *  A roving tabindex keeps it one tab stop; the arrow keys move through every voice in display order (across groups),
  *  picking as they go, and Home/End jump to the ends. Opening it scrolls the current pick into view. */
 function VoiceChips({ value }: { value: string }) {
   const box = useRef<HTMLSpanElement>(null);
-  const flat = VOICE_GROUPS.flatMap((g) => VOICES.filter((v) => v.group === g.id));
+  const sections = voiceSections();
+  const flat = sections.flatMap((x) => x.voices);
   useEffect(() => {
     const b = box.current, c = b?.querySelector<HTMLElement>('[aria-checked="true"]');
     if (b && c) b.scrollTop = Math.max(0, c.offsetTop - b.offsetTop - b.clientHeight / 2); // the box only: scrollIntoView could move the page
@@ -40,11 +51,11 @@ function VoiceChips({ value }: { value: string }) {
   };
   return (
     <span className="vo-voices" ref={box} role="radiogroup" aria-label="Voice" onKeyDown={onKey}>
-      {VOICE_GROUPS.map((g) => (
-        <span key={g.id} className="vo-vgroup" role="group" aria-labelledby={`vo-vg-${g.id}`}>
-          <span className="vo-vk" id={`vo-vg-${g.id}`}>{g.label}</span>
+      {sections.map((g) => (
+        <span key={g.key} className="vo-vgroup" role="group" aria-labelledby={`vo-vg-${g.key}`}>
+          <span className="vo-vk" id={`vo-vg-${g.key}`}>{g.label}</span>
           <span className="vo-chips">
-            {VOICES.filter((v) => v.group === g.id).map((v) => (
+            {g.voices.map((v) => (
               <button key={v.id} type="button" role="radio" data-voice={v.id} aria-checked={value === v.id} tabIndex={value === v.id ? 0 : -1}
                 title={v.note} onClick={() => setVoicePrefs({ voice: v.id })}>{v.id}</button>
             ))}
@@ -263,6 +274,7 @@ export default function Voice({ onTranscript, live, reveal }: { onTranscript: (t
             <span className="vo-k">Voice</span>
             <VoiceChips value={sp.voice} />
             <span className="vo-note">{picked.note}</span>
+            {picked.provider === "openai" && !picked.tts && <span className="vo-note">Read-aloud uses <span className="vo-cap">{ttsVoice(picked.id)}</span> for this voice</span>}
             {on && <span className="vo-note">Switching voice reconnects for a second</span>}
             <label className="vo-k vo-rate">Speed <b>{sp.rate.toFixed(2)}x</b>
               <input type="range" min={RATE_MIN} max={RATE_MAX} step={0.05} value={sp.rate} onChange={(e) => setVoicePrefs({ rate: +e.target.value })} />

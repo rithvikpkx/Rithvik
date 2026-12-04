@@ -9,9 +9,9 @@ import { knownVisitor } from "@/lib/track/store";
 import { catchUpRecap } from "@/lib/track/recap";
 import { visitorIdFromCookie } from "@/lib/track/schema";
 import { recordUsage } from "@/lib/usage/record";
-import { clampRate, elevenTune, openaiVoice, pickStyle, splitRate, voiceOf } from "@/lib/voice";
+import { clampRate, elevenTune, openaiVoice, pickStyle, pickVoice, splitRate, voiceOf } from "@/lib/voice";
 import { standbySession } from "@/lib/voice-standby";
-import { VOICE_PROVIDER } from "@/lib/tts";
+import { providerOf } from "@/lib/tts";
 import { CTX_TTL_MS, SITE_ACTION, signCtx } from "@/lib/voice-eleven";
 
 const PER_KEY = LIVE_PER_KEY; // voice sessions per IP (IPv6: per /64) per hour: each is billed by the minute
@@ -65,21 +65,22 @@ async function elevenToken(): Promise<string> {
   return data.token;
 }
 
-/** POST { sdp?, voice?, style?, rate?, history?, swap?, wake?, context?, lid? } starts a voice-mode session on the provider VOICE_PROVIDER names.
+/** POST { sdp?, voice?, style?, rate?, history?, swap?, wake?, context?, lid? } starts a voice-mode session on the provider of the picked voice.
  *  - openai: trades the browser's WebRTC offer for GPT-Live's answer -> { provider, sdp, lid, idleS }. The backend model
  *    gets the published profile, the grounding rules and the site's tools; the browser runs each call through /api/voice/tool.
  *  - elevenlabs: -> { provider, token, ctx, voiceId, tts, tool, lid, maxS }: a conversation token for the ElevenLabs agent, the
  *    per-conversation voice settings, and `ctx`, the signed visitor context the page hands to ElevenLabs as the custom
  *    LLM's extra body, so /api/voice/llm can rebuild this session's prompt on every turn.
- *  A request without an offer while the provider is openai is a probe: it answers { provider } and spends nothing.
+ *  A request without an offer for a GPT-Live session is a probe: it answers { provider } and spends nothing.
  *  The live id keys this conversation's tool budgets (a swap passes the old one back). Voice and style are allow-listed
  *  ids; the speed slider becomes a spoken-pace instruction (and, on ElevenLabs, the voice's native speed). */
 export async function POST(req: Request) {
-  // until the ElevenLabs agent is set up (scripts/eleven-agent.mjs), voice mode stays on GPT-Live
-  const eleven = VOICE_PROVIDER === "elevenlabs" && !!process.env.ELEVENLABS_AGENT_ID && !!process.env.VOICE_LLM_SECRET;
-  if (!eleven && !process.env.OPENAI_API_KEY) return Response.json({ error: "Voice is not configured." }, { status: 503 });
   let sdp: unknown, voice: unknown, style: unknown, rate: unknown, history: unknown, swap: unknown, wake: unknown, context: unknown, lid: unknown;
   try { ({ sdp, voice, style, rate, history, swap, wake, context, lid } = (await req.json()) as { sdp?: unknown; voice?: unknown; style?: unknown; rate?: unknown; history?: unknown; swap?: unknown; wake?: unknown; context?: unknown; lid?: unknown }); } catch { return Response.json({ error: "Invalid request." }, { status: 400 }); }
+  // an ElevenLabs pick talks to the ElevenLabs agent; until it is set up (scripts/eleven-agent.mjs), or for an OpenAI
+  // pick, voice mode is GPT-Live (an ElevenLabs pick then speaks in its OpenAI fallback)
+  const eleven = providerOf(pickVoice(voice)) === "elevenlabs" && !!process.env.ELEVENLABS_AGENT_ID && !!process.env.VOICE_LLM_SECRET;
+  if (!eleven && !process.env.OPENAI_API_KEY) return Response.json({ error: "Voice is not configured." }, { status: 503 });
   if (!eleven && sdp === undefined) return Response.json({ provider: "openai" }, { headers: { "Cache-Control": "no-store" } });
   if (!eleven && (typeof sdp !== "string" || !sdp.startsWith("v=0") || sdp.length > MAX_SDP)) return Response.json({ error: "Invalid offer." }, { status: 400 });
 

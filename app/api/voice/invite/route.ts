@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { INVITE } from "@/lib/voice";
-import { TTS_MODEL, synthesize, voiceConfigured } from "@/lib/tts";
+import { synthesize, ttsModel, voiceConfigured } from "@/lib/tts";
 
 /** GET /api/voice/invite?v=<INVITE.v> -> the voice-mode invite clip (mp3). The line never changes per visitor, so it is
  *  synthesized ONCE per version and then served from cache:
@@ -23,7 +23,7 @@ let pending: Promise<Uint8Array<ArrayBuffer>> | null = null; // one cache read /
 /** Synthesizes the invite line and returns it as base64 (the data cache stores JSON). Throws on any failure, so
  *  `unstable_cache` stores nothing, and starts the backoff. */
 async function generate(): Promise<string> {
-  if (!voiceConfigured()) throw new Error("the voice provider's key is not set");
+  if (!voiceConfigured(INVITE.voice)) throw new Error("the voice provider's key is not set");
   if (Date.now() - failedAt < BACKOFF_MS) throw new Error("backing off after a failure");
   try {
     const res = await synthesize(INVITE.text, INVITE.voice, INVITE.style, 30_000, "invite");
@@ -39,7 +39,7 @@ async function generate(): Promise<string> {
 }
 
 // The key names everything that shapes the audio, so a new line, voice, style or model (hence provider) never reuses an old clip.
-const cached = unstable_cache(generate, ["voice-invite", INVITE.v, TTS_MODEL], { revalidate: false });
+const cached = unstable_cache(generate, ["voice-invite", INVITE.v, ttsModel(INVITE.voice)], { revalidate: false });
 
 /** The clip's bytes: from memory, else the data cache, else one synthesis (concurrent requests share the attempt). */
 function loadClip(): Promise<Uint8Array<ArrayBuffer>> {

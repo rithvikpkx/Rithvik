@@ -85,7 +85,11 @@ const noIndex = [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }]
 
 const nextConfig: NextConfig = {
   // The agent header shows the answer model this deployment actually uses (set via CHAT_MODEL).
-  env: { NEXT_PUBLIC_CHAT_MODEL: process.env.CHAT_MODEL ?? "gpt-6-luna" },
+  env: {
+    NEXT_PUBLIC_CHAT_MODEL: process.env.CHAT_MODEL ?? "gpt-6-luna",
+    // ElevenLabs voices join the picker next to OpenAI's (lib/voice elevenOn); the server routes each pick by its provider
+    NEXT_PUBLIC_ELEVEN_VOICES: process.env.VOICE_PROVIDER === "elevenlabs" && process.env.ELEVENLABS_API_KEY ? "1" : "",
+  },
   images: {
     // Serve modern formats; AVIF first (smaller), WebP fallback. The browser
     // negotiates via Accept headers — older browsers still get the original.

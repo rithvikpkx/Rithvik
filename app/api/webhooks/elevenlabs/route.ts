@@ -1,5 +1,5 @@
 import { recordUsage } from "@/lib/usage/record";
-import { TTS_MODEL } from "@/lib/tts";
+import { ELEVEN_TTS_MODEL } from "@/lib/tts";
 import { callUsage, verifyWebhook } from "@/lib/voice-eleven";
 
 /** POST: ElevenLabs' post-call webhook (HMAC-signed with ELEVENLABS_WEBHOOK_SECRET). Records each voice-mode
@@ -12,6 +12,6 @@ export async function POST(req: Request) {
   }
   let u: ReturnType<typeof callUsage> = null;
   try { u = callUsage(JSON.parse(raw)); } catch { /* not JSON: nothing to record */ }
-  if (u) await recordUsage({ provider: "elevenlabs", feature: "voice", model: TTS_MODEL, audioMs: u.seconds * 1000, credits: u.credits, ref: u.conversationId });
+  if (u) await recordUsage({ provider: "elevenlabs", feature: "voice", model: ELEVEN_TTS_MODEL, audioMs: u.seconds * 1000, credits: u.credits, ref: u.conversationId });
   return Response.json({ ok: true });
 }

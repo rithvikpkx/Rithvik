@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { adminHeaders } from "@/lib/admin-tab";
-import { BASE_RATE, VOICES, clampRate, pickStyle, pickVoice, speakable, type StyleId } from "@/lib/voice";
+import { BASE_RATE, clampRate, pickStyle, pickVoice, speakable, type StyleId } from "@/lib/voice";
 
 /** Spoken replies as a tiny module-level store, so the agent's state machine can call `speak(answer)` /
  *  `stopSpeaking()` without any prop plumbing, and the voice controls can subscribe to the same state.
@@ -10,7 +10,7 @@ const KEY = "rithvik-agent-speaker";
 const PREFS = "rithvik-agent-voice";
 export type Snap = { on: boolean; speaking: boolean; voice: string; style: StyleId; rate: number };
 
-const OFF: Snap = { on: false, speaking: false, voice: VOICES[0].id, style: "upbeat", rate: 1 };
+const OFF: Snap = { on: false, speaking: false, voice: "marin", style: "upbeat", rate: 1 };
 const subs = new Set<() => void>();
 let snap: Snap = OFF;
 let loaded = false;
