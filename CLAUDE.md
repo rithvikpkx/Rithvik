@@ -192,6 +192,7 @@ Nine features on top of voice mode (GPT-Live, or ElevenLabs: see Voice providers
   - the voice-mode button and the invite card use a CSS gradient chip per material (`swatch`), so no WebGL loads with the page;
   - no WebGL2: chips everywhere.
   Components are in `VoiceBlob.tsx`; the settings card is `VoiceSettings.tsx`.
+- **Voice previews**: the settings card's ▶ plays a stored clip, `public/voice-previews/<id>.mp3` (`previewUrl`, versioned by `PREVIEW_TEXT`), never `/api/speak`. `scripts/voice-previews.ts` renders all 36 once, each on its own provider and model at native speed, records that run's usage, and keeps existing files unless given `--force`. Re-run it when the line, a voice, its settings or a model changes; `lib/voice.test.ts` fails if a clip is missing. The visitor's speed is applied with `playbackRate`.
 - **Voice-mode stage** (`LiveStage.tsx`): the picked voice's blob is the live orb. One frame loop reads `liveLevels` and `livePhase` and drives the blob through soft springs:
   - each of RAG's syllables (at most ~4 a second) picks a new wobble axis and swells the lobes, and louder speech makes the surface flow faster;
   - listening flattens it a touch, thinking churns, resting shrinks it.

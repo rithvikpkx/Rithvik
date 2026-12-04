@@ -19,7 +19,7 @@ const LIVE_FEED: StageFeed = { levels: liveLevels, phase: livePhase };
 
 /** The blob's resting size and surface speed per phase (speaking and listening follow the voices instead). */
 const BASE: Partial<Record<Phase, number>> = { connecting: 0.86, switching: 0.86, ready: 1, thinking: 0.97, resting: 0.8 };
-const FLOW: Partial<Record<Phase, number>> = { thinking: 2.2, connecting: 1.4, switching: 1.4, resting: 0.35 };
+const FLOW: Partial<Record<Phase, number>> = { thinking: 1.4, connecting: 1.1, switching: 1.1, resting: 0.3 };
 
 /** Voice mode's stage: the picked voice's liquid blob, alive, then a ribbon of the conversation and the phase as a glyph.
  *  One frame loop (the page's only voice clock) reads the levels and the phase and:
@@ -66,16 +66,16 @@ export default function LiveStage({ voice, onTap, feed = LIVE_FEED }: { voice: s
         const rise = bo - prev; prev = bo;
         if (rise > 0.03 && t - kick > 0.22) {
           kick = t; axTo = Math.random() * 6.283;
-          sq.v += (Math.random() < 0.5 ? -1 : 1) * 0.003; lift.v += (Math.random() - 0.3) * 0.008; spike.v += 0.03 + bo * 0.06;
+          sq.v += (Math.random() < 0.5 ? -1 : 1) * 0.0018; lift.v += (Math.random() - 0.3) * 0.004; spike.v += 0.012 + bo * 0.025;
         }
-        if (ph === "listening" && bm > 0.45 && Math.random() < 0.04) { axTo = Math.random() * 6.283; spike.v += 0.025; } // the visitor's words stir it, less
+        if (ph === "listening" && bm > 0.45 && Math.random() < 0.04) { axTo = Math.random() * 6.283; spike.v += 0.01; } // the visitor's words stir it, less
         ax += (axTo - ax) * 0.08;
-        spring(sc, ph === "speaking" ? 1.01 + bo * 0.06 : ph === "listening" ? 0.98 - bm * 0.03 : BASE[ph] ?? 1, 0.03, 0.88);
+        spring(sc, ph === "speaking" ? 1.005 + bo * 0.03 : ph === "listening" ? 0.985 - bm * 0.015 : BASE[ph] ?? 1, 0.025, 0.89);
         spring(lift, 0, 0.03, 0.88);
-        spring(sq, ph === "listening" ? -0.03 - bm * 0.04 : ph === "ready" ? 0.015 * Math.sin(t * 1.4) : 0, 0.035, 0.87);
-        spring(spike, ph === "speaking" ? bo * 0.1 : 0, 0.05, 0.84); spike.x = Math.max(0, spike.x);
-        spring(amp, ph === "speaking" ? 0.15 + bo * 0.35 : ph === "listening" ? 0.12 + bm * 0.15 : ph === "thinking" ? 0.3 : ph === "resting" ? 0.03 : 0.08, 0.04, 0.8);
-        clock += dt * (ph === "speaking" ? 1.6 + bo * 1.6 : ph === "listening" ? 1 + bm * 0.8 : FLOW[ph] ?? 0.8); // the surface flows faster while talking
+        spring(sq, ph === "listening" ? -0.015 - bm * 0.02 : ph === "ready" ? 0.01 * Math.sin(t * 1.2) : 0, 0.03, 0.88);
+        spring(spike, ph === "speaking" ? bo * 0.05 : 0, 0.04, 0.86); spike.x = Math.max(0, spike.x);
+        spring(amp, ph === "speaking" ? 0.1 + bo * 0.2 : ph === "listening" ? 0.08 + bm * 0.08 : ph === "thinking" ? 0.18 : ph === "resting" ? 0.03 : 0.06, 0.035, 0.82);
+        clock += dt * (ph === "speaking" ? 1.1 + bo * 0.7 : ph === "listening" ? 0.9 + bm * 0.4 : FLOW[ph] ?? 0.7); // the surface flows faster while talking
         if (++frame % 2 === 0) { hr.shift(); hr.push(out); hy.shift(); hy.push(mic); }
         rag.current?.setAttribute("d", ribbon(hr, -1, RW, RMID, RAMP));
         you.current?.setAttribute("d", ribbon(hy, 1, RW, RMID, RAMP));

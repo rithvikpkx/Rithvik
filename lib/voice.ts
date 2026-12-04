@@ -189,6 +189,12 @@ export function shortHash(s: string): string {
   return (h >>> 0).toString(36);
 }
 
+/** The line the voice settings card's preview plays, in each voice. */
+export const PREVIEW_TEXT = "Hi, I'm RAG, Rithvik's agent. Ask me anything about his work.";
+/** A voice's stored preview clip (public/voice-previews, rendered once by scripts/voice-previews.ts on the voice's own
+ *  provider and model, so a preview never calls a TTS API). `v` follows the line, so no cache replays an old one. */
+export const previewUrl = (id: unknown): string => `/voice-previews/${pickVoice(id)}.mp3?v=${shortHash(PREVIEW_TEXT)}`;
+
 const INVITE_TEXT = "Hey, I'm RAG, Rithvik's agent. Skip the typing: tap Talk and just ask me out loud. I'll show you around.";
 const INVITE_VOICE: VoiceId = "marin", INVITE_STYLE: StyleId = "upbeat";
 /** The voice-mode invite: the line the dock's "Hear RAG" button plays (and shows as its caption), the voice and style it

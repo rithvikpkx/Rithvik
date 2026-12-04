@@ -89,10 +89,10 @@ float map(vec3 p){
   vec3 ax=normalize(vec3(cos(gAx)*.9,sin(gAx*1.7)*.8,sin(gAx)*.9));
   float sq=1.+gSq,par=dot(p,ax);
   p=(p-par*ax)*sqrt(sq)+ax*(par/sq);
-  float freq=1.+gN*.32, amp=.05+(gK-.35)*.3+gAmp*.32+gSpike*1.1;
+  float freq=1.+gN*.32, amp=.05+(gK-.35)*.3+gAmp*.18+gSpike*.55;
   vec3 q=p*freq+vec3(gSeed*17.,gSeed*9.,gT*.32);
   float disp=amp*gnoise(q);
-  if(gAmp+gSpike>.08)disp+=(gAmp+gSpike)*.045*gnoise(q*1.9+5.3); // a faint second layer: lively, never rocky
+  if(gAmp+gSpike>.08)disp+=(gAmp+gSpike)*.03*gnoise(q*1.9+5.3); // a faint second layer: lively, never rocky
   return (length(p)-1.-disp)*gScale*min(sq,1./sqrt(sq))*.5/(1.+amp*freq*.9);
 }
 vec3 nrm(vec3 p){vec2 e=vec2(.004,-.004);return normalize(e.xyy*map(p+e.xyy)+e.yyx*map(p+e.yyx)+e.yxy*map(p+e.yxy)+e.xxx*map(p+e.xxx));}

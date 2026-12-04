@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_RATE, INVITE, SPEED_MAX, SPEED_MIN, TTS_FALLBACK, VOICES, VOICE_GROUPS, VOICE_PROVIDERS, clampRate, durationOk, elevenTune, isEleven, openaiVoice, pickStyle, pickVoice, shortHash, sniffAudio, speakable, splitRate, stripPromptEcho, ttsVoice, voiceOf, type Voice } from "./voice.ts";
+import { BASE_RATE, INVITE, previewUrl, SPEED_MAX, SPEED_MIN, TTS_FALLBACK, VOICES, VOICE_GROUPS, VOICE_PROVIDERS, clampRate, durationOk, elevenTune, isEleven, openaiVoice, pickStyle, pickVoice, shortHash, sniffAudio, speakable, splitRate, stripPromptEcho, ttsVoice, voiceOf, type Voice } from "./voice.ts";
 
 const bytes = (...n: number[]) => Uint8Array.from([...n, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
@@ -116,4 +116,11 @@ test("the invite line is short, goes to TTS unchanged, and its version follows t
   assert.equal(INVITE.v, shortHash(`${INVITE.voice}|${INVITE.style}|${INVITE.text}`));
   assert.notEqual(shortHash(INVITE.text), shortHash(`${INVITE.text} `));
   assert.match(INVITE.v, /^[0-9a-z]+$/); // safe in a URL and a cache key as is
+});
+
+test("every voice has a stored preview clip, versioned by the line", async () => {
+  const { existsSync } = await import("node:fs");
+  for (const v of VOICES) assert.ok(existsSync(new URL(`../public/voice-previews/${v.id}.mp3`, import.meta.url)), `${v.id}.mp3 missing: run scripts/voice-previews.ts`);
+  assert.match(previewUrl("george"), /^\/voice-previews\/george\.mp3\?v=[0-9a-z]+$/);
+  assert.match(previewUrl("junk"), /^\/voice-previews\/marin\.mp3/);
 });

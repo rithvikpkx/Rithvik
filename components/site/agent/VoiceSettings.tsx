@@ -1,13 +1,12 @@
 "use client";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyEvent } from "react";
 import { RATE_MAX, RATE_MIN, VOICES, VOICE_GROUPS, VOICE_PROVIDERS, elevenOn, ttsVoice, voiceOf, type Voice as VoiceInfo, type VoiceGroup, type VoiceProvider } from "@/lib/voice";
-import { setSpeaker, setVoicePrefs, speak, stopSpeaking, useSpeaker } from "./speech";
+import { previewVoice, setSpeaker, setVoicePrefs, stopSpeaking, useSpeaker } from "./speech";
 import { setSfx, useSfx } from "./sfx";
 import { setCopilot, useCopilot } from "./copilot";
 import { BlobThumb, LiveBlob } from "./VoiceBlob";
 import { MATERIALS, blobOf, spring, type BlobFrame } from "@/lib/voice-blob";
 
-const PREVIEW = "Hi, I'm RAG, Rithvik's agent. Ask me anything about his work.";
 const COLS = 5;
 const PROVIDER_LABEL: Record<VoiceProvider, string> = { openai: "GPT-Live 1.1", elevenlabs: "ElevenLabs v4" };
 
@@ -19,11 +18,11 @@ function useHeroDrive(voice: string, talking: boolean): (t: number) => BlobFrame
     const s = st.current;
     const want = talking ? 0.25 + 0.75 * Math.abs(Math.sin(t * 8.3)) * Math.abs(Math.sin(t * 2.1 + 1.3)) : 0;
     const rise = want - s.env; s.env = want;
-    if (rise > 0.2 && t - s.kick > 0.22) { s.kick = t; s.axTo = Math.random() * 6.283; s.sq.v += (Math.random() < 0.5 ? -1 : 1) * 0.012; s.lift.v += 0.008; s.spike.v += 0.03 + want * 0.05; }
+    if (rise > 0.2 && t - s.kick > 0.22) { s.kick = t; s.axTo = Math.random() * 6.283; s.sq.v += (Math.random() < 0.5 ? -1 : 1) * 0.005; s.lift.v += 0.004; s.spike.v += 0.012 + want * 0.02; }
     s.ax += (s.axTo - s.ax) * 0.08;
-    spring(s.spike, want * 0.1, 0.07, 0.8); s.spike.x = Math.max(0, s.spike.x);
-    spring(s.sc, 1 + want * 0.05, 0.035, 0.88); spring(s.lift, 0, 0.03, 0.88); spring(s.sq, 0, 0.04, 0.86);
-    return { ...blobOf(voice), amp: 0.1 + want * 0.35, scale: s.sc.x, lift: s.lift.x, sq: s.sq.x, clock: t * (0.8 + want * 1.2), spike: s.spike.x, ax: s.ax };
+    spring(s.spike, want * 0.045, 0.05, 0.84); s.spike.x = Math.max(0, s.spike.x);
+    spring(s.sc, 1 + want * 0.025, 0.03, 0.89); spring(s.lift, 0, 0.03, 0.88); spring(s.sq, 0, 0.04, 0.86);
+    return { ...blobOf(voice), amp: 0.08 + want * 0.18, scale: s.sc.x, lift: s.lift.x, sq: s.sq.x, clock: t * (0.7 + want * 0.5), spike: s.spike.x, ax: s.ax };
   };
 }
 
@@ -83,7 +82,7 @@ export default function VoiceSettings({ live }: { live: boolean }) {
             <span className="vs-badge vs-dim">{PROVIDER_LABEL[picked.provider]}</span>
             {/* during voice mode the live voice is the preview; read-aloud would talk over it */}
             <button type="button" className="vs-play" disabled={live} aria-label={live ? "Voice mode is on" : sp.speaking ? "Stop the preview" : "Preview this voice"}
-              onClick={() => (sp.speaking ? stopSpeaking() : void speak(PREVIEW, true))}>
+              onClick={() => (sp.speaking ? stopSpeaking() : void previewVoice(picked.id))}>
               <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">{sp.speaking ? <path d="M6 5h4v14H6zM14 5h4v14h-4z" fill="currentColor" /> : <path d="M7 4l13 8-13 8z" fill="currentColor" />}</svg>
             </button>
           </span>

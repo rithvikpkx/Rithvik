@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { adminHeaders } from "@/lib/admin-tab";
-import { BASE_RATE, clampRate, pickStyle, pickVoice, speakable, type StyleId } from "@/lib/voice";
+import { BASE_RATE, clampRate, pickStyle, pickVoice, previewUrl, speakable, type StyleId } from "@/lib/voice";
 
 /** Spoken replies as a tiny module-level store, so the agent's state machine can call `speak(answer)` /
  *  `stopSpeaking()` without any prop plumbing, and the voice controls can subscribe to the same state.
@@ -82,6 +82,24 @@ export async function speak(text: string, force = false) {
     url = URL.createObjectURL(blob);
     audio = new Audio(url);
     audio.playbackRate = (snap.rate * BASE_RATE) / served; // the rest of the speed, applied here (pitch is preserved): a slider move costs no extra TTS call
+    audio.onended = stopSpeaking;
+    await audio.play();
+  } catch {
+    if (mine === gen) stopSpeaking();
+  }
+}
+
+/** Plays a voice's stored preview clip (a static file: no TTS call), at the visitor's speed. Like speak(), it replaces
+ *  whatever is playing and sets `speaking` while it plays, so the settings card's blob talks along. */
+export async function previewVoice(voice: string) {
+  load();
+  stopSpeaking();
+  const mine = ++gen;
+  set({ speaking: true });
+  try {
+    served = 1; // recorded at native speed: all of the visitor's rate is playbackRate
+    audio = new Audio(previewUrl(voice));
+    audio.playbackRate = snap.rate * BASE_RATE;
     audio.onended = stopSpeaking;
     await audio.play();
   } catch {
