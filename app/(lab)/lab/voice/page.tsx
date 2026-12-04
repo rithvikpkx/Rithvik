@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import LiveStage, { type StageFeed } from "@/components/site/agent/LiveStage";
 import { BlobThumb } from "@/components/site/agent/VoiceBlob";
 import { MATERIALS, blobOf } from "@/lib/voice-blob";
@@ -48,6 +48,7 @@ export default function VoiceLab() {
   const feed = useMemo(() => (mode === "clip" ? clipFeed : simFeed(mode)), [mode]);
   /** Picks a mode; "clip" (a click, so sound may start) plays the picked voice's preview, anything else stops it. */
   const choose = (m: Mode) => { setMode(m); if (m === "clip") void previewVoice(voice); else stopSpeaking(); };
+  useEffect(() => stopSpeaking, []); // leaving the page stops a clip still playing
   return (
     <main style={{ minHeight: "100vh", padding: 32, background: "#08090c", color: "#ececef", font: "14px/1.5 system-ui", display: "grid", gap: 28, alignContent: "start" }}>
       <div className="agent" style={{ position: "relative", inset: "auto", maxWidth: 760, transform: "none" }}>
