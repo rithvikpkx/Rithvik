@@ -61,8 +61,12 @@ export function readBands(a: Spectral): Bands {
  *  sample from `lag` seconds ago and moves with what is heard. */
 export type Lag = { at: number[]; b: Bands[] };
 export const lagLine = (): Lag => ({ at: [], b: [] });
-/** Pushes the reading taken at `t` (seconds) and returns the newest one at least `lag` old (silence until there is one). */
+const LAG_GAP = 0.5; // seconds without a reading that mean the reader paused (unmounted, a new session)
+/** Pushes the reading taken at `t` (seconds) and returns the newest one at least `lag` old (silence until there is one).
+ *  After a pause in readings (or time running backwards) the line starts over, so a stale reading never comes back. */
 export function lag(l: Lag, t: number, b: Bands, lagS: number): Bands {
+  const last = l.at.length ? l.at[l.at.length - 1] : t;
+  if (t < last || t - last > LAG_GAP) l.at.length = l.b.length = 0; // the old readings are of audio long gone
   l.at.push(t); l.b.push(b);
   let i = -1;
   for (let j = l.at.length - 1; j >= 0; j--) if (t - l.at[j] >= lagS) { i = j; break; }

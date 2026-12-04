@@ -102,3 +102,12 @@ test("lag returns the reading from that long ago, silence until there is one", (
   assert.ok(l.at.length <= 3); // pruned as it goes
   assert.deepEqual(lag(lagLine(), 1, loud, 0), loud);
 });
+
+test("lag starts over after a pause in readings, so a stale reading never comes back", () => {
+  const l = lagLine();
+  lag(l, 0, loud, 0.05); lag(l, 0.03, loud, 0.05); lag(l, 0.06, loud, 0.05);
+  assert.deepEqual(lag(l, 5, SILENT, 0.05), SILENT); // the reader came back seconds later: nothing old enough yet
+  assert.equal(l.at.length, 1);
+  lag(l, 6, loud, 0.05);
+  assert.deepEqual(lag(l, 2, SILENT, 0.05), SILENT); // time ran backwards: clean too
+});
