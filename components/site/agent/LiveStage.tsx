@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
 import { blobOf, ribbon, spring, type BlobFrame } from "@/lib/voice-blob";
-import { liveLevels, livePhase, type Phase } from "./live";
+import { TUNE, follow, follower } from "@/lib/voice-audio";
+import { liveAudio, liveLevels, livePhase, type Phase } from "./live";
 import { pulseEnd, pulseTick } from "./pulse";
 import { attachBlob, detachBlob, drawBlob } from "./blob";
 import { BlobSwatch, stillNow } from "./VoiceBlob";
@@ -13,18 +14,22 @@ const HIST = 64; // ribbon samples: about four seconds of conversation at one sa
 const RW = 400, RMID = 32, RAMP = 28; // ribbon box (viewBox units)
 const BLOB_PX = 96; // the blob's canvas (CSS px); it spills past the bar's height on purpose
 
-/** Where the stage reads the session from: ./live in the site, a simulation in /lab/voice. */
-export type StageFeed = { levels: typeof liveLevels; phase: typeof livePhase };
-const LIVE_FEED: StageFeed = { levels: liveLevels, phase: livePhase };
+/** Where the stage reads the session from: ./live in the site, a simulation or a preview clip in /lab/voice. `levels`
+ *  drive the phase-facing bits (ribbon, glow, the living site); `audio` is the sound itself, which drives the blob. */
+export type StageFeed = { levels: typeof liveLevels; phase: typeof livePhase; audio: typeof liveAudio };
+const LIVE_FEED: StageFeed = { levels: liveLevels, phase: livePhase, audio: liveAudio };
 
-/** The blob's resting size and surface speed per phase (speaking and listening follow the voices instead). */
+/** The blob's resting size, surface energy and surface speed per phase (speaking and listening follow the audio). */
 const BASE: Partial<Record<Phase, number>> = { connecting: 0.86, switching: 0.86, ready: 1, thinking: 0.97, resting: 0.8 };
-const FLOW: Partial<Record<Phase, number>> = { thinking: 1.4, connecting: 1.1, switching: 1.1, resting: 0.3 };
+const AMP: Partial<Record<Phase, number>> = { thinking: 0.13, resting: 0.03 };
+const FLOW: Partial<Record<Phase, number>> = { thinking: 0.95, connecting: 0.8, switching: 0.8, resting: 0.25 };
 
 /** Voice mode's stage: the picked voice's liquid blob, alive, then a ribbon of the conversation and the phase as a glyph.
  *  One frame loop (the page's only voice clock) reads the levels and the phase and:
- *  - drives the blob through soft springs: each of RAG's syllables picks a new wobble axis and swells the lobes, and
- *    louder speech makes the surface flow faster; listening flattens it a touch; thinking churns; resting shrinks;
+ *  - drives the blob from the audio actually playing (liveAudio, mapped by lib/voice-audio follow): RAG's loudness
+ *    swells it and speeds its surface, each syllable onset turns the wobble axis and lifts the lobes a little, the
+ *    spectral tilt squashes it; the visitor's mic stirs it less and flattens it; silence is calm. Phases without a
+ *    voice keep a gentle idle (ready breathes, thinking churns, resting shrinks). Soft springs (TUNE.spring) smooth it;
  *  - scrolls the ribbon (RAG above the line, the visitor below), so the turn-taking reads at a glance;
  *  - feeds the living site (pulseTick) and sets the bar's data-live / --lvl / --out / --vc1 / --vc2.
  *  Reduced motion or performance mode: one still frame; the phase still shows (glyph) and is announced. */
@@ -47,14 +52,14 @@ export default function LiveStage({ voice, onTap, feed = LIVE_FEED }: { voice: s
     if (!gl) setNoGL(true);
     const still = stillNow();
     const hr = new Array<number>(HIST).fill(0), hy = new Array<number>(HIST).fill(0);
-    const sc = { x: 1, v: 0 }, lift = { x: 0, v: 0 }, sq = { x: 0, v: 0 }, amp = { x: 0, v: 0 }, spike = { x: 0, v: 0 };
-    let raf = 0, mic = 0, out = 0, bm = 0, bo = 0, prev = 0, kick = 0, ax = 0, axTo = 0, clock = 0, lastT = 0, frame = 0, drawn = false, last: Phase | "" = "";
+    const sc = { x: 1, v: 0 }, sq = { x: 0, v: 0 }, amp = { x: 0.06, v: 0 }, spike = { x: 0, v: 0 };
+    const ragF = follower(), youF = follower(), { k, damp } = TUNE.spring;
+    let raf = 0, mic = 0, out = 0, ax = 0, axTo = 0, clock = 0, lastT = 0, frame = 0, drawn = false, last: Phase | "" = "";
     const tick = (ms: number) => {
       const t = ms / 1000, dt = Math.min(0.05, lastT ? t - lastT : 0.016), l = feed.levels(), ph = feed.phase();
       lastT = t;
       pulseTick(l.out, ph); // the living site: the page breathes with RAG's voice (./pulse; this loop is its only clock)
       mic += (l.mic - mic) * 0.3; out += (l.out - out) * 0.3; // the bar's glow and the ribbon
-      bm += (l.mic - bm) * 0.12; bo += (l.out - bo) * 0.14; // the blob follows the phrase, not every jitter
       if (ph !== last) {
         last = ph;
         bar?.setAttribute("data-live", ph);
@@ -62,27 +67,23 @@ export default function LiveStage({ voice, onTap, feed = LIVE_FEED }: { voice: s
       }
       if (!still) {
         bar?.style.setProperty("--lvl", mic.toFixed(3)); bar?.style.setProperty("--out", out.toFixed(3));
-        // each syllable (a rise in RAG's level, at most ~4 a second): a new wobble axis, a nudge, and the lobes swell
-        const rise = bo - prev; prev = bo;
-        if (rise > 0.03 && t - kick > 0.22) {
-          kick = t; axTo = Math.random() * 6.283;
-          sq.v += (Math.random() < 0.5 ? -1 : 1) * 0.0018; lift.v += (Math.random() - 0.3) * 0.004; spike.v += 0.012 + bo * 0.025;
-        }
-        if (ph === "listening" && bm > 0.45 && Math.random() < 0.04) { axTo = Math.random() * 6.283; spike.v += 0.01; } // the visitor's words stir it, less
-        ax += (axTo - ax) * 0.08;
-        spring(sc, ph === "speaking" ? 1.005 + bo * 0.03 : ph === "listening" ? 0.985 - bm * 0.015 : BASE[ph] ?? 1, 0.025, 0.89);
-        spring(lift, 0, 0.03, 0.88);
-        spring(sq, ph === "listening" ? -0.015 - bm * 0.02 : ph === "ready" ? 0.01 * Math.sin(t * 1.2) : 0, 0.03, 0.88);
-        spring(spike, ph === "speaking" ? bo * 0.05 : 0, 0.04, 0.86); spike.x = Math.max(0, spike.x);
-        spring(amp, ph === "speaking" ? 0.1 + bo * 0.2 : ph === "listening" ? 0.08 + bm * 0.08 : ph === "thinking" ? 0.18 : ph === "resting" ? 0.03 : 0.06, 0.035, 0.82);
-        clock += dt * (ph === "speaking" ? 1.1 + bo * 0.7 : ph === "listening" ? 0.9 + bm * 0.4 : FLOW[ph] ?? 0.7); // the surface flows faster while talking
+        // both voices are followed every frame, so an envelope is already settled when its phase begins
+        const a = feed.audio(), r = follow(ragF, a.rag, dt), y = follow(youF, a.you, dt);
+        const talk = ph === "speaking", hear = ph === "listening";
+        axTo += (talk ? r.onset : hear ? y.onset * 0.6 : 0) * TUNE.turn; // onsets turn the wobble axis: no randomness
+        ax += (axTo - ax) * 0.05;
+        spring(sc, talk ? r.scale : hear ? 0.985 - (y.scale - 1) * 0.4 : BASE[ph] ?? 1, k, damp);
+        spring(sq, talk ? r.sq : hear ? -0.012 - y.level * 0.015 : ph === "ready" ? 0.008 * Math.sin(t * 1.0) : 0, k, damp);
+        spring(spike, talk ? r.spike : hear ? y.spike * 0.5 : 0, k, damp); spike.x = Math.max(0, spike.x);
+        spring(amp, talk ? r.amp : hear ? 0.06 + y.level * 0.06 : AMP[ph] ?? 0.06, k, damp);
+        clock += dt * (talk ? r.flow : hear ? 0.45 + y.level * 0.3 : FLOW[ph] ?? 0.5); // louder speech flows faster
         if (++frame % 2 === 0) { hr.shift(); hr.push(out); hy.shift(); hy.push(mic); }
         rag.current?.setAttribute("d", ribbon(hr, -1, RW, RMID, RAMP));
         you.current?.setAttribute("d", ribbon(hy, 1, RW, RMID, RAMP));
       }
       if (gl && (!still || !drawn)) {
         drawn = true;
-        const f: BlobFrame = { ...blobOf(voiceRef.current), amp: still ? 0.08 : amp.x, scale: still ? 1 : sc.x, lift: lift.x, sq: sq.x, clock: still ? 1.5 : clock, spike: spike.x, ax };
+        const f: BlobFrame = { ...blobOf(voiceRef.current), amp: still ? 0.08 : amp.x, scale: still ? 1 : sc.x, lift: 0, sq: sq.x, clock: still ? 1.5 : clock, spike: spike.x, ax };
         drawBlob(BLOB_PX, f, t);
       }
       raf = requestAnimationFrame(tick); // the phase glyph and announcements need the loop even when still
