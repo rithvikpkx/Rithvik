@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
 import { blobOf, ribbon, spring, type BlobFrame } from "@/lib/voice-blob";
-import { TUNE, follow, follower } from "@/lib/voice-audio";
+import { FINE, TUNE, follow, follower } from "@/lib/voice-audio";
 import { liveAudio, liveLevels, livePhase, type Phase } from "./live";
 import { pulseEnd, pulseTick } from "./pulse";
 import { attachBlob, detachBlob, drawBlob } from "./blob";
@@ -54,6 +54,8 @@ export default function LiveStage({ voice, onTap, feed = LIVE_FEED }: { voice: s
     const hr = new Array<number>(HIST).fill(0), hy = new Array<number>(HIST).fill(0);
     const sc = { x: 1, v: 0 }, sq = { x: 0, v: 0 }, amp = { x: 0.06, v: 0 }, spike = { x: 0, v: 0 };
     const ragF = follower(), youF = follower(), { k, damp } = TUNE.spring;
+    let fineR: readonly number[] = ragF.fine;
+    const fineY = new Array<number>(FINE).fill(0);
     let raf = 0, mic = 0, out = 0, ax = 0, axTo = 0, clock = 0, lastT = 0, frame = 0, drawn = false, last: Phase | "" = "";
     const tick = (ms: number) => {
       const t = ms / 1000, dt = Math.min(0.05, lastT ? t - lastT : 0.016), l = feed.levels(), ph = feed.phase();
@@ -69,6 +71,7 @@ export default function LiveStage({ voice, onTap, feed = LIVE_FEED }: { voice: s
         bar?.style.setProperty("--lvl", mic.toFixed(3)); bar?.style.setProperty("--out", out.toFixed(3));
         // both voices are followed every frame, so an envelope is already settled when its phase begins
         const a = feed.audio(), r = follow(ragF, a.rag, dt), y = follow(youF, a.you, dt);
+        fineR = r.fine; for (let i = 0; i < fineY.length; i++) fineY[i] = y.fine[i] * 0.5;
         const talk = ph === "speaking", hear = ph === "listening";
         axTo += (talk ? r.onset : hear ? y.onset * 0.6 : 0) * TUNE.turn; // onsets turn the wobble axis: no randomness
         ax += (axTo - ax) * 0.05;
@@ -81,9 +84,12 @@ export default function LiveStage({ voice, onTap, feed = LIVE_FEED }: { voice: s
         rag.current?.setAttribute("d", ribbon(hr, -1, RW, RMID, RAMP));
         you.current?.setAttribute("d", ribbon(hy, 1, RW, RMID, RAMP));
       }
+      // the surface follows the voice that is talking: RAG's spectrum, or (fainter) the visitor's while listening;
+      // anything else settles back to the idle blob
+      const bands = still ? undefined : last === "speaking" ? fineR : last === "listening" ? fineY : undefined;
       if (gl && (!still || !drawn)) {
         drawn = true;
-        const f: BlobFrame = { ...blobOf(voiceRef.current), amp: still ? 0.08 : amp.x, scale: still ? 1 : sc.x, lift: 0, sq: sq.x, clock: still ? 1.5 : clock, spike: spike.x, ax };
+        const f: BlobFrame = { ...blobOf(voiceRef.current), amp: still ? 0.08 : amp.x, scale: still ? 1 : sc.x, lift: 0, sq: sq.x, clock: still ? 1.5 : clock, spike: spike.x, ax, bands };
         drawBlob(BLOB_PX, f, t);
       }
       raf = requestAnimationFrame(tick); // the phase glyph and announcements need the loop even when still

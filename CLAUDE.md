@@ -193,7 +193,16 @@ Nine features on top of voice mode (GPT-Live, or ElevenLabs: see Voice providers
   - no WebGL2: chips everywhere.
   Components are in `VoiceBlob.tsx`; the settings card is `VoiceSettings.tsx`.
 - **Voice previews**: the settings card's ▶ plays a stored clip, `public/voice-previews/<id>.mp3` (`previewUrl`, versioned by `PREVIEW_TEXT`), never `/api/speak`. `scripts/voice-previews.ts` renders all 36 once, each on its own provider and model at native speed, records that run's usage, and keeps existing files unless given `--force`. Re-run it when the line, a voice, its settings or a model changes; `lib/voice.test.ts` fails if a clip is missing. The visitor's speed is applied with `playbackRate`. The clip (and read-aloud) plays through one page-wide AudioContext + analyser in `speech.ts` (`speechAudio()`), and the header blob follows that real audio, so it stays still through a clip's leading silence; if the context can't run (Safari, no gesture) the clip plays untapped and the blob stays calm.
-- **Blob motion from audio** (`lib/voice-audio.ts`, pure, tested): `bandsOf`/`readBands` turn an analyser's byte spectrum into loudness + low/mid/high bands, `lag` delays them by the context's output latency, `follow` maps them to blob targets (quick attack, slower release, one gentle kick per syllable onset, squash from the spectral tilt; silence is calm). Every gain, time constant and the stage's spring live in `TUNE`.
+- **Blob motion from audio** (`lib/voice-audio.ts`, pure, tested): `bandsOf`/`readBands` turn an analyser's byte spectrum into loudness + low/mid/high bands, `lag` delays them by the context's output latency, `follow` maps them to blob targets (quick attack, slower release, one gentle kick per syllable onset, squash from the spectral tilt; silence is calm). Every gain, time constant and the stage's spring live in `TUNE`. The speaking voice's spectrum also carves the surface:
+  - `bandsOf` adds 12 log-spaced **fine bands** from 90 Hz to 8 kHz (`FINE_EDGES`);
+  - `follow` gives each band a fast attack (30 ms) and a slower release (160 ms), measured against that band's own recent peak;
+  - the live blob gets them as `BlobFrame.bands`, the shader's `uBand[12]`; thumbnails get none.
+  In the shader, each band owns a drifting patch of the surface and a kind of feature:
+  - 90-190 Hz (voicing) swells the whole blob;
+  - 190-580 Hz (vowel body) raises broad peaks and valleys;
+  - 580-2600 Hz (formants) makes bumps and divots;
+  - 2.6-8 kHz (consonants, sibilants) makes fine spikes and texture.
+  So an "s" spikes and a vowel swells. Silence settles to the idle blob. The gains are in `lib/voice-blob.ts` `map()`.
 - **Voice-mode stage** (`LiveStage.tsx`): the picked voice's blob is the live orb. One frame loop reads `liveLevels` and `livePhase` (phase, ribbon, glow, `pulseTick`) and `liveAudio` (the blob):
   - while speaking the blob follows RAG's real output through `follow`: GPT-Live taps the playing WebRTC stream; ElevenLabs reads the SDK's own output/input spectra (`getOutputByteFrequencyData`);
   - listening follows the mic, less and flatter; thinking churns, resting shrinks it, ready breathes. No random motion.

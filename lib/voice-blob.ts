@@ -55,7 +55,9 @@ export function spring(s: { x: number; v: number }, target: number, k: number, d
 
 /** What one blob needs each frame: its voice's blob, the audio energy (0..1), spring outputs (scale, lift, squash along
  *  `ax`), `spike` (a syllable's swell), and `clock` (its noise time; runs faster while talking). */
-export type BlobFrame = Blob & { amp: number; scale: number; lift: number; sq: number; clock: number; spike: number; ax: number };
+export type BlobFrame = Blob & { amp: number; scale: number; lift: number; sq: number; clock: number; spike: number; ax: number;
+  /** The voice's fine bands (lib/voice-audio FINE, 0..1), shaping the surface of a live blob; absent or zero is the idle blob. */
+  bands?: readonly number[] };
 /** A blob at rest. */
 export const still = (id: string, clock = 0): BlobFrame => ({ ...blobOf(id), amp: 0.08, scale: 1, lift: 0, sq: 0, clock, spike: 0, ax: 0 });
 
@@ -75,7 +77,7 @@ export const BLOB_FS = `#version 300 es
 precision highp float;
 out vec4 o;
 uniform vec2 uRes;uniform float uT;uniform int uN;uniform float uCols;uniform vec2 uCell;uniform float uBlob;uniform float uTop;
-uniform vec4 uA[36];uniform vec4 uB[36];uniform vec4 uC[36];
+uniform vec4 uA[36];uniform vec4 uB[36];uniform vec4 uC[36];uniform float uBand[12];
 float gN,gK,gSeed,gAmp,gScale,gT,gLift,gSq,gSpike,gAx,A_hue;vec3 gTint;
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
 vec3 hash3(vec3 p){p=vec3(dot(p,vec3(127.1,311.7,74.7)),dot(p,vec3(269.5,183.3,246.1)),dot(p,vec3(113.5,271.9,124.6)));return -1.+2.*fract(sin(p)*43758.5453);}
@@ -93,7 +95,24 @@ float map(vec3 p){
   vec3 q=p*freq+vec3(gSeed*17.,gSeed*9.,gT*.32);
   float disp=amp*gnoise(q);
   if(gAmp+gSpike>.08)disp+=(gAmp+gSpike)*.03*gnoise(q*1.9+5.3); // a faint second layer: lively, never rocky
-  return (length(p)-1.-disp)*gScale*min(sq,1./sqrt(sq))*.5/(1.+amp*freq*.9);
+  // the voice's own spectrum carves the surface (a live blob only): each of the 12 fine bands owns a patch of the
+  // surface (a direction that drifts slowly) and a kind of feature, so specific sounds move specific places:
+  // 90-190 Hz (voicing) swells the whole blob, 190-580 Hz (vowel body) raises broad peaks and valleys,
+  // 580-2600 Hz (formants) bumps and divots, 2.6-8 kHz (consonants, sibilants) fine spikes and texture
+  float carve=0.;
+  if(uN==1){
+    vec3 dn=normalize(p+1e-5);
+    float sw=(uBand[0]+uBand[1])*.5,lm=0.,md=0.,hi=0.;
+    for(int b=2;b<12;b++){
+      float fb=float(b),y=1.-2.*(fb+.5)/12.,rr=sqrt(1.-y*y),ph=fb*2.39996+gT*.06+gSeed*6.2831;
+      float w=smoothstep(-.35,1.,dot(dn,vec3(cos(ph)*rr,y,sin(ph)*rr)))*uBand[b];
+      if(b<5)lm+=w;else if(b<9)md+=w;else hi+=w;
+    }
+    float rg=1.-abs(gnoise(q*5.2+37.));
+    disp+=sw*.1+lm*.3*gnoise(q*.8+11.)+md*.14*gnoise(q*2.4+23.)+hi*.09*rg*rg*rg;
+    carve=lm*.45+md*.7+hi*1.1; // smaller march steps while carved, so peaks and spikes stay clean
+  }
+  return (length(p)-1.-disp)*gScale*min(sq,1./sqrt(sq))*.5/(1.+amp*freq*.9+carve);
 }
 vec3 nrm(vec3 p){vec2 e=vec2(.004,-.004);return normalize(e.xyy*map(p+e.xyy)+e.yyx*map(p+e.yyx)+e.yxy*map(p+e.yxy)+e.xxx*map(p+e.xxx));}
 float box(float v,float w,float s){return 1.-smoothstep(w,w+s,abs(v));}

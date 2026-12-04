@@ -25,7 +25,12 @@ function simFeed(pinned: Phase | "auto"): StageFeed {
     return "ready";
   };
   const levels = () => { const t = now(), p = phase(); return { mic: p === "listening" ? env(t * 1.07 + 5) * 0.9 : 0, out: p === "speaking" ? env(t) : 0 }; };
-  const bands = (v: number) => ({ level: v, low: v, mid: v * 0.85, high: v * 0.5 });
+  // fine bands shaped like speech: voicing and vowels follow the level, formants shimmer, sibilants come in short bursts
+  const bands = (v: number) => {
+    const t = performance.now() / 1000;
+    const fine = Array.from({ length: 12 }, (_, i) => i < 5 ? v * (1 - i * 0.05) : i < 9 ? v * (0.55 + 0.45 * Math.sin(t * 7 + i * 1.7)) : v * Math.max(0, Math.sin(t * 3.1 + i)) ** 4);
+    return { level: v, low: v, mid: v * 0.85, high: v * 0.5, fine };
+  };
   return { phase, levels, audio: () => { const l = levels(); return { rag: bands(l.out), you: bands(l.mic) }; } };
 }
 

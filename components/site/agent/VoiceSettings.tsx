@@ -25,7 +25,7 @@ function useHeroDrive(voice: string): (t: number) => BlobFrame {
     spring(s.sc, m.scale, k, damp); spring(s.sq, m.sq, k, damp); spring(s.amp, m.amp, k, damp);
     spring(s.spike, m.spike, k, damp); s.spike.x = Math.max(0, s.spike.x);
     s.clock += dt * m.flow;
-    return { ...blobOf(voice), amp: s.amp.x, scale: s.sc.x, lift: 0, sq: s.sq.x, clock: s.clock, spike: s.spike.x, ax: s.ax };
+    return { ...blobOf(voice), amp: s.amp.x, scale: s.sc.x, lift: 0, sq: s.sq.x, clock: s.clock, spike: s.spike.x, ax: s.ax, bands: m.fine }; // the clip's own spectrum carves the surface
   };
 }
 

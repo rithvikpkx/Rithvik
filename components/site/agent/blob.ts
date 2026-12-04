@@ -9,6 +9,7 @@ import { VOICES } from "@/lib/voice";
 type R = { canvas: HTMLCanvasElement; gl: WebGL2RenderingContext; u: Record<string, WebGLUniformLocation | null>; A: Float32Array; B: Float32Array; C: Float32Array };
 const IDLE_MS = 15_000;
 const SHEET_CELL = 112; // device px per thumbnail
+const BANDS = new Float32Array(12);
 let r: R | null = null;
 let failed = false; // no WebGL2 here: stop trying
 let owner: HTMLElement | null = null;
@@ -33,7 +34,7 @@ function ensure(): R | null {
   const at = gl.getAttribLocation(pr, "a");
   gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
   const u: R["u"] = {};
-  for (const n of ["uRes", "uT", "uN", "uCols", "uCell", "uBlob", "uTop", "uA", "uB", "uC"]) u[n] = gl.getUniformLocation(pr, n);
+  for (const n of ["uRes", "uT", "uN", "uCols", "uCell", "uBlob", "uTop", "uA", "uB", "uC", "uBand"]) u[n] = gl.getUniformLocation(pr, n);
   canvas.addEventListener("webglcontextlost", () => { r = null; canvas.remove(); }); // the next use makes a fresh one
   r = { canvas, gl, u, A: new Float32Array(144), B: new Float32Array(144), C: new Float32Array(144) };
   return r;
@@ -49,6 +50,8 @@ function render(x: R, w: number, h: number, cols: number, cell: number, frames: 
   gl.uniform2f(u.uRes, w, h); gl.uniform1f(u.uT, t); gl.uniform1i(u.uN, frames.length); gl.uniform1f(u.uCols, cols);
   gl.uniform2f(u.uCell, cell, cell); gl.uniform1f(u.uBlob, cell * zoom); gl.uniform1f(u.uTop, cell / 2);
   gl.uniform4fv(u.uA, A); gl.uniform4fv(u.uB, B); gl.uniform4fv(u.uC, C);
+  BANDS.fill(0); if (frames.length === 1 && frames[0].bands) BANDS.set(frames[0].bands.slice(0, 12)); // only a live blob is carved by audio
+  gl.uniform1fv(u.uBand, BANDS);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 

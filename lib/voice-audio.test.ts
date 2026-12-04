@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SILENT, TUNE, bandsOf, follow, follower, lag, lagLine, readBands, type Bands } from "./voice-audio.ts";
+import { FINE, FINE_EDGES, SILENT, TUNE, bandsOf, follow, follower, lag, lagLine, readBands, type Bands } from "./voice-audio.ts";
 
-const finite = (o: Record<string, number>) => Object.values(o).every(Number.isFinite);
+const finite = (o: object) => Object.values(o).flat().every(Number.isFinite);
+const all = (v: number) => new Array(FINE).fill(v);
 /** A 1024-bin byte spectrum over 0..24 kHz with `byte` in fromHz..toHz and silence elsewhere. */
 function spec(byte: number, fromHz = 0, toHz = 24000): Uint8Array {
   const s = new Uint8Array(1024), per = 1024 / 24000;
@@ -15,7 +16,7 @@ function run(f = follower(), b: Bands, secs: number) {
   for (let t = 1 / 60; t < secs; t += 1 / 60) m = follow(f, b, 1 / 60);
   return m;
 }
-const loud: Bands = { level: 0.9, low: 0.9, mid: 0.9, high: 0.6 };
+const loud: Bands = { level: 0.9, low: 0.9, mid: 0.9, high: 0.6, fine: all(0.9) };
 
 test("bandsOf: silence, room tone and empty input read as zero, with no NaN", () => {
   assert.deepEqual(bandsOf(new Uint8Array(0), 0, 24000), SILENT);
@@ -26,7 +27,7 @@ test("bandsOf: silence, room tone and empty input read as zero, with no NaN", ()
 });
 
 test("bandsOf: loud everywhere is full, and each band hears only its own range", () => {
-  assert.deepEqual(bandsOf(spec(255), 0, 24000), { level: 1, low: 1, mid: 1, high: 1 });
+  assert.deepEqual(bandsOf(spec(255), 0, 24000), { level: 1, low: 1, mid: 1, high: 1, fine: all(1) });
   const hiss = bandsOf(spec(220, 2000, 6000), 0, 24000);
   assert.ok(hiss.high > 0.9 && hiss.low === 0 && hiss.mid < 0.05, JSON.stringify(hiss));
   const hum = bandsOf(spec(220, 100, 500), 0, 24000);
@@ -54,12 +55,12 @@ test("follow: silence is calm and finite", () => {
   assert.deepEqual({ scale: m.scale, spike: m.spike, sq: m.sq, onset: m.onset }, { scale: 1, spike: 0, sq: 0, onset: 0 });
   assert.equal(m.amp, TUNE.ampRest);
   assert.equal(m.flow, TUNE.flowRest);
-  assert.ok(finite(follow(follower(), { level: NaN, low: NaN, mid: NaN, high: NaN }, NaN)));
+  assert.ok(finite(follow(follower(), { level: NaN, low: NaN, mid: NaN, high: NaN, fine: all(NaN) }, NaN)));
   assert.ok(finite(follow(follower(), undefined as unknown as Bands, 0.016)));
 });
 
 test("follow: loud is bigger, livelier and faster than soft", () => {
-  const l = run(follower(), loud, 1), s = run(follower(), { level: 0.3, low: 0.3, mid: 0.3, high: 0.2 }, 1);
+  const l = run(follower(), loud, 1), s = run(follower(), { level: 0.3, low: 0.3, mid: 0.3, high: 0.2, fine: all(0.3) }, 1);
   assert.ok(l.scale > s.scale && l.amp > s.amp && l.flow > s.flow);
   assert.ok(l.scale <= 1 + TUNE.scale && l.amp <= TUNE.ampRest + TUNE.amp);
 });
@@ -89,12 +90,12 @@ test("follow: an onset kicks once, the swell decays, and a steady tone does not 
 });
 
 test("follow: the spectral tilt squashes one way for bass and the other for hiss", () => {
-  const bass = run(follower(), { level: 0.8, low: 1, mid: 0.4, high: 0 }, 1), hiss = run(follower(), { level: 0.8, low: 0, mid: 0.4, high: 1 }, 1);
+  const bass = run(follower(), { level: 0.8, low: 1, mid: 0.4, high: 0, fine: all(0) }, 1), hiss = run(follower(), { level: 0.8, low: 0, mid: 0.4, high: 1, fine: all(0) }, 1);
   assert.ok(bass.sq > 0 && hiss.sq < 0 && hiss.spike > bass.spike);
 });
 
 test("lag returns the reading from that long ago, silence until there is one", () => {
-  const l = lagLine(), a: Bands = { level: 0.5, low: 0.5, mid: 0.5, high: 0.5 };
+  const l = lagLine(), a: Bands = { level: 0.5, low: 0.5, mid: 0.5, high: 0.5, fine: all(0.5) };
   assert.deepEqual(lag(l, 0, a, 0.05), SILENT);
   assert.deepEqual(lag(l, 0.03, loud, 0.05), SILENT);
   assert.deepEqual(lag(l, 0.06, loud, 0.05), a);
@@ -110,4 +111,28 @@ test("lag starts over after a pause in readings, so a stale reading never comes 
   assert.equal(l.at.length, 1);
   lag(l, 6, loud, 0.05);
   assert.deepEqual(lag(l, 2, SILENT, 0.05), SILENT); // time ran backwards: clean too
+});
+
+test("fine bands: log-spaced over speech, each hears only its own range", () => {
+  assert.equal(FINE_EDGES.length, FINE);
+  assert.ok(Math.abs(FINE_EDGES[0][0] - 90) < 1e-9 && Math.abs(FINE_EDGES[FINE - 1][1] - 8000) < 1e-6);
+  for (let i = 1; i < FINE; i++) assert.ok(Math.abs(FINE_EDGES[i][0] - FINE_EDGES[i - 1][1]) < 1e-9);
+  const ess = bandsOf(spec(230, 4000, 8000), 0, 24000).fine; // an "s": all hiss, no voicing
+  assert.ok(ess[FINE - 1] > 0.9 && ess[0] === 0 && ess[3] === 0, JSON.stringify(ess));
+  const ah = bandsOf(spec(230, 120, 450), 0, 24000).fine; // an open vowel's body: low bands only
+  assert.ok(ah[1] > 0.9 && ah[3] > 0.9 && ah[FINE - 1] === 0, JSON.stringify(ah));
+});
+
+test("follow: fine bands attack fast, release slower, settle to zero in silence", () => {
+  const f = follower(), hiss: Bands = { level: 0.6, low: 0, mid: 0.2, high: 0.9, fine: all(0).map((_, i) => (i > 8 ? 0.9 : 0)) };
+  const up = run(f, hiss, 0.06).fine; // 60 ms in
+  assert.ok(up[FINE - 1] > 0.8 && up[0] === 0, JSON.stringify(up));
+  const down = run(f, SILENT, 0.06).fine[FINE - 1]; // 60 ms after it stops: still on its way down
+  assert.ok(down > 0.3 && down < 0.8, String(down));
+  assert.ok(run(f, SILENT, 2).fine.every((v) => v < 0.01));
+});
+
+test("follow: each fine band is measured against its own peak, so a quiet band still moves", () => {
+  const quiet: Bands = { level: 0.3, low: 0.3, mid: 0.1, high: 0, fine: all(0).map((_, i) => (i === 6 ? 0.3 : 0)) };
+  assert.ok(run(follower(), quiet, 1).fine[6] > 0.8);
 });
