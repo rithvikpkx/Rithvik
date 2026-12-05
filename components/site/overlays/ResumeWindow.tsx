@@ -15,12 +15,22 @@ const ResumeWalkBar = dynamic(() => import("./ResumeWalkBar"), { ssr: false });
 type Meta = { sha: string | null; syncedAt?: string; source?: "gdoc" | "upload"; pinned?: boolean };
 
 const fits = new WeakMap<HTMLIFrameElement, ResizeObserver>();
+/** Below this frame width the Doc's page zoomed to fit is too small to read (about 7px text on a phone): it reflows instead. */
+const REFLOW_BELOW = 560;
 /** Zooms the framed resume page (laid out at the Doc's own width, RESUME_PAGE_PX) to the frame's width, now and on
- *  every resize, so it wraps exactly like the Doc at any window size. Same origin, so the parent can style it. */
+ *  every resize, so it wraps exactly like the Doc; a phone-narrow frame reflows the text at full size instead. Same
+ *  origin, so the parent can style it. */
 export function fitResumeFrame(f: HTMLIFrameElement) {
-  const html = f.contentDocument?.documentElement;
-  if (!html) return;
-  const fit = () => { if (f.clientWidth) html.style.zoom = String(f.clientWidth / RESUME_PAGE_PX); };
+  const html = f.contentDocument?.documentElement, body = f.contentDocument?.body;
+  if (!html || !body) return;
+  const fit = () => {
+    if (!f.clientWidth) return;
+    const narrow = f.clientWidth < REFLOW_BELOW;
+    html.style.zoom = narrow ? "" : String(f.clientWidth / RESUME_PAGE_PX);
+    // inline !important beats the page's own fixed-width rule (cleanResumeHtml)
+    body.style.setProperty("width", narrow ? "auto" : "", narrow ? "important" : "");
+    body.style.setProperty("padding", narrow ? "16px" : "", narrow ? "important" : "");
+  };
   fit();
   fits.get(f)?.disconnect(); // a reload brings a new document: one observer per frame
   const ro = new ResizeObserver(fit);

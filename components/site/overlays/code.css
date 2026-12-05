@@ -11,9 +11,9 @@
 .code-body:focus-visible { outline-offset: -2px; }
 /* as wide as the longest line, so a row's tint reaches the end of it when scrolled sideways */
 .code-lines { position: relative; width: max-content; min-width: 100%; padding: 8px 0; }
-.cl { display: flex; height: var(--cl-h); }
-.cl-n { position: sticky; left: 0; z-index: 1; flex: none; box-sizing: content-box; width: calc(var(--digits, 3) * 1ch); padding: 0 10px 0 14px; text-align: right; font-variant-numeric: tabular-nums; color: var(--ui-muted, #a1a1aa); background: var(--code-bg); border-right: 1px solid var(--ui-line, rgba(255, 255, 255, .14)); user-select: none; }
-.cl-t { flex: 1; padding: 0 24px 0 12px; white-space: pre; font: inherit; }
+.code-lines .cl { display: flex; height: var(--cl-h); }
+.code-lines .cl-n { position: sticky; left: 0; z-index: 1; flex: none; box-sizing: content-box; width: calc(var(--digits, 3) * 1ch); padding: 0 10px 0 14px; text-align: right; font-variant-numeric: tabular-nums; color: var(--ui-muted, #a1a1aa); background: var(--code-bg); border-right: 1px solid var(--ui-line, rgba(255, 255, 255, .14)); user-select: none; }
+.code-lines .cl-t { flex: 1; padding: 0 24px 0 12px; white-space: pre; font: inherit; }
 
 /* tokens (lib/code/highlight.ts): comment, keyword, string, number */
 .tk-c { color: var(--ui-muted, #a1a1aa); font-style: italic; }
@@ -22,8 +22,8 @@
 .tk-n { color: color-mix(in srgb, var(--ui-accent, #ff4d8d) 30%, var(--ui-fg, #f4f4f5)); }
 
 /* the active range: a static tint on its rows (all that performance mode and reduced motion show)... */
-.cl[data-on] { background: var(--code-on); }
-.cl[data-on] .cl-n { color: var(--ui-fg, #f4f4f5); background: linear-gradient(var(--code-on), var(--code-on)), var(--code-bg); box-shadow: inset 2px 0 0 var(--ui-accent, #ff4d8d); }
+.code-lines .cl[data-on] { background: var(--code-on); }
+.code-lines .cl[data-on] .cl-n { color: var(--ui-fg, #f4f4f5); background: linear-gradient(var(--code-on), var(--code-on)), var(--code-bg); box-shadow: inset 2px 0 0 var(--ui-accent, #ff4d8d); }
 /* ...and a ring over it that slides to each new range and breathes while the walk is narrating (opacity only) */
 .code-glow { position: absolute; z-index: 2; left: 0; right: 0; top: calc(8px + var(--from, 0) * var(--cl-h)); height: calc(var(--count, 1) * var(--cl-h)); pointer-events: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-accent, #ff4d8d) 55%, transparent), inset 0 0 22px color-mix(in srgb, var(--ui-accent, #ff4d8d) 20%, transparent), 0 0 18px color-mix(in srgb, var(--ui-accent, #ff4d8d) 30%, transparent); transition: top 320ms var(--ease-out, cubic-bezier(.23, 1, .32, 1)), height 320ms var(--ease-out, cubic-bezier(.23, 1, .32, 1)); }
 .code-lines[data-mode="playing"] .code-glow { animation: code-glow 1.6s ease-in-out infinite alternate; }
