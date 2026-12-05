@@ -42,7 +42,9 @@ export function mountGlow(doc: Document): Glow | null {
     const rs = els.map((e) => e.getBoundingClientRect()), o = layer.getBoundingClientRect();
     const left = Math.min(...rs.map((r) => r.left)), top = Math.min(...rs.map((r) => r.top));
     const right = Math.max(...rs.map((r) => r.right)), bottom = Math.max(...rs.map((r) => r.bottom));
-    Object.assign(ring.style, { display: "block", left: `${left - o.left - 6}px`, top: `${top - o.top - 3}px`, width: `${right - left + 12}px`, height: `${bottom - top + 6}px` });
+    // the window zooms the page to fit (fitResumeFrame): rects come back zoomed, and the ring's own styles get zoomed again
+    const z = Number(doc.documentElement.style.zoom) || 1;
+    Object.assign(ring.style, { display: "block", left: `${(left - o.left) / z - 6}px`, top: `${(top - o.top) / z - 3}px`, width: `${(right - left) / z + 12}px`, height: `${(bottom - top) / z + 6}px` });
     return { top, height: bottom - top };
   };
   const refit = () => { fit(); };

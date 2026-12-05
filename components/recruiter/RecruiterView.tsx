@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSite } from "@/components/site/SiteProvider";
 import { Icon, Logo } from "@/components/site/Glyph";
 import { ComposerForm } from "@/components/site/overlays/ComposerWindow";
-import { ResumeSkeleton, useResumeMeta } from "@/components/site/overlays/ResumeWindow";
+import { ResumeSkeleton, fitResumeFrame, useResumeMeta } from "@/components/site/overlays/ResumeWindow";
 
 const WIDE = "(min-width: 1240px)"; // wide enough for the agent (420px at right: 24px) to sit open beside the 768px column; keep in step with recruiter.css
 const noop = () => () => {};
@@ -53,7 +53,7 @@ function ResumeInline() {
           {!ready && <ResumeSkeleton />}
           {doc
             ? <iframe src={doc} title="Resume" data-loading={!ready || undefined} sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-                onLoad={(e) => { const t = e.currentTarget.contentDocument?.body?.innerText ?? ""; if (t.length < 80) setDocFailed(true); else setReady(true); }} />
+                onLoad={(e) => { const t = e.currentTarget.contentDocument?.body?.innerText ?? ""; if (t.length < 80) setDocFailed(true); else { fitResumeFrame(e.currentTarget); setReady(true); } }} />
             : <iframe src={`${pdf}#view=FitH`} title="Resume" data-loading={!ready || undefined} onLoad={() => setReady(true)} />}
         </div>
       )}

@@ -7,11 +7,26 @@ import { useSite } from "../SiteProvider";
 import { EditModeContext } from "@/components/EditModeProvider";
 import { resumeSyncing, syncResumeNow } from "@/app/admin/resume-actions";
 import { uploadResumeFile } from "@/lib/resume/upload-client";
+import { RESUME_PAGE_PX } from "@/lib/resume/pure";
 
 // Its own chunk: the walk bar brings the voice runtime with it, and recruiter mode imports this file's helpers up front.
 const ResumeWalkBar = dynamic(() => import("./ResumeWalkBar"), { ssr: false });
 
 type Meta = { sha: string | null; syncedAt?: string; source?: "gdoc" | "upload"; pinned?: boolean };
+
+const fits = new WeakMap<HTMLIFrameElement, ResizeObserver>();
+/** Zooms the framed resume page (laid out at the Doc's own width, RESUME_PAGE_PX) to the frame's width, now and on
+ *  every resize, so it wraps exactly like the Doc at any window size. Same origin, so the parent can style it. */
+export function fitResumeFrame(f: HTMLIFrameElement) {
+  const html = f.contentDocument?.documentElement;
+  if (!html) return;
+  const fit = () => { if (f.clientWidth) html.style.zoom = String(f.clientWidth / RESUME_PAGE_PX); };
+  fit();
+  fits.get(f)?.disconnect(); // a reload brings a new document: one observer per frame
+  const ro = new ResizeObserver(fit);
+  ro.observe(f);
+  fits.set(f, ro);
+}
 
 /** Loads /api/resume/meta (null while loading; `{ sha: null }` on failure, so the summary shows). `fresh` skips the CDN copy. */
 export function useResumeMeta() {
@@ -95,7 +110,7 @@ export default function ResumeWindow() {
     >
       {loading && <ResumeSkeleton />}
       {docUrl && <iframe className="pdf-frame doc-frame" src={docUrl} title="Resume" data-loading={loading || undefined} sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-        onLoad={(e) => { const t = e.currentTarget.contentDocument?.body?.innerText ?? ""; if (t.length < 80) setDocFailed(true); else { setReady(true); setPage(e.currentTarget.contentDocument); watchDepth(e.currentTarget); } }} />}
+        onLoad={(e) => { const t = e.currentTarget.contentDocument?.body?.innerText ?? ""; if (t.length < 80) setDocFailed(true); else { fitResumeFrame(e.currentTarget); setReady(true); setPage(e.currentTarget.contentDocument); watchDepth(e.currentTarget); } }} />}
       {showPdf && !phone && <iframe className="pdf-frame" src={`${pdfUrl}#view=FitH`} title="Resume" data-loading={loading || undefined} onLoad={() => setReady(true)} />}
       {showPdf && phone && (
         <div className="pdf-viewport pdf-open"><a className="ui-btn" href={pdfUrl} target="_blank" rel="noopener">Open PDF</a></div>

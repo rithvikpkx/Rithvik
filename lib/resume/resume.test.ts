@@ -33,13 +33,11 @@ test("staleVersions keeps the newest 10 and never the current one", () => {
   assert.deepEqual(stale, [1, 2]); // 0 is oldest but current
 });
 
-test("cleanResumeHtml: no scripts or handlers, real links, no phone or graduation date", () => {
+test("cleanResumeHtml: no scripts or handlers, real links; the page shows the Doc as written (phone and date kept)", () => {
   const out = cleanResumeHtml(`<html><head><script>x()</script><meta http-equiv="refresh" content="0"></head><body onload="x()"><p>Call (508) 382-2974</p><p>Expected May 2028</p><a href="https://www.google.com/url?q=https%3A%2F%2Fgithub.com%2Frithvikpkx&amp;sa=D">gh</a><a href="javascript:alert(1)">bad</a></body></html>`);
-  for (const bad of ["<script", "onload", "http-equiv", "382-2974", "2028", "javascript:"]) assert.ok(!out.includes(bad), `${bad} survived`);
-  assert.ok(out.includes('href="https://github.com/rithvikpkx"') && out.includes('target="_blank"') && out.includes("max-width:none"));
-  // the stylesheet is left alone even where its digits look like a phone number
-  const css = ".lst-kix_7jhr5kqklli8-7{x:1} .c1{width:5085551234px}";
-  assert.ok(cleanResumeHtml(`<html><head><style>${css}</style></head><body>(508) 382-2974</body></html>`).includes(css));
+  for (const bad of ["<script", "onload", "http-equiv", "javascript:"]) assert.ok(!out.includes(bad), `${bad} survived`);
+  for (const kept of ["382-2974", "Expected May 2028"]) assert.ok(out.includes(kept), `${kept} was removed`); // Rithvik's call, Dec 5
+  assert.ok(out.includes('href="https://github.com/rithvikpkx"') && out.includes('target="_blank"') && out.includes("width:768px"));
 });
 
 test("isDocExport: a Doc export passes; Google's sign-in page, a password form or an empty body do not", () => {

@@ -125,4 +125,4 @@ export const getResumeHtml = unstable_cache(async (): Promise<string> => {
     const raw = new TextDecoder().decode(bytes);
     return isDocExport(raw) ? cleanResumeHtml(raw) : "";
   } catch { return ""; }
-}, ["resume-html-v3"], { revalidate: 3600, tags: [RESUME_TAG] });
+}, ["resume-html-v4"], { revalidate: 3600, tags: [RESUME_TAG] });
