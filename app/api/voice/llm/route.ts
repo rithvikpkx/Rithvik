@@ -26,14 +26,16 @@ function authorized(req: Request): boolean {
  *  - Tool calls go back wrapped as the agent's one client tool, site_action; the page runs them via /api/voice/tool.
  *  - The model's tokens are recorded by streamChat (feature "voice"). */
 export async function POST(req: Request) {
-  if (!authorized(req)) return Response.json({ error: "Unauthorized." }, { status: 401 });
+  // refusals are logged by reason and field names only (never values): ElevenLabs reports only "custom_llm generation failed"
+  if (!authorized(req)) { console.warn("[voice] llm refused: bad or missing bearer", { auth: req.headers.has("authorization"), secret: !!process.env.VOICE_LLM_SECRET }); return Response.json({ error: "Unauthorized." }, { status: 401 }); }
   const raw = await req.text();
   if (raw.length > MAX_BODY) return Response.json({ error: "Too large." }, { status: 413 });
   let body: { messages?: ElMessage[]; elevenlabs_extra_body?: { ctx?: unknown } };
-  try { body = JSON.parse(raw); } catch { return Response.json({ error: "Invalid request." }, { status: 400 }); }
+  try { body = JSON.parse(raw); } catch { console.warn("[voice] llm refused: body is not JSON"); return Response.json({ error: "Invalid request." }, { status: 400 }); }
   const ctx = await verifyCtx(body.elevenlabs_extra_body?.ctx, process.env.VOICE_LLM_SECRET!);
-  if (!ctx) return Response.json({ error: "Unknown conversation." }, { status: 403 });
+  if (!ctx) { console.warn("[voice] llm refused: no valid visitor context", { keys: Object.keys(body ?? {}), extra: Object.keys(body.elevenlabs_extra_body ?? {}) }); return Response.json({ error: "Unknown conversation." }, { status: 403 }); }
   const msgs = Array.isArray(body.messages) ? body.messages : [];
+  console.info("[voice] llm turn", { messages: msgs.length, stream: (body as { stream?: unknown }).stream });
   const model = LIVE_BACKEND_MODEL;
   const enc = new TextEncoder();
   const sse = (gen: () => AsyncGenerator<string>) => new Response(new ReadableStream({
