@@ -35,7 +35,7 @@ export async function POST(req: Request) {
   const ctx = await verifyCtx(body.elevenlabs_extra_body?.ctx, process.env.VOICE_LLM_SECRET!);
   if (!ctx) { console.warn("[voice] llm refused: no valid visitor context", { keys: Object.keys(body ?? {}), extra: Object.keys(body.elevenlabs_extra_body ?? {}) }); return Response.json({ error: "Unknown conversation." }, { status: 403 }); }
   const msgs = Array.isArray(body.messages) ? body.messages : [];
-  console.info("[voice] llm turn", { messages: msgs.length, stream: (body as { stream?: unknown }).stream });
+  console.info("[voice] llm turn", { path: new URL(req.url).pathname, messages: msgs.length, stream: (body as { stream?: unknown }).stream });
   const model = LIVE_BACKEND_MODEL;
   const enc = new TextEncoder();
   const sse = (gen: () => AsyncGenerator<string>) => new Response(new ReadableStream({
