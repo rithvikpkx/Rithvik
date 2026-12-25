@@ -45,6 +45,8 @@ export type LiveHandlers = {
   /** Voice mode ended by itself (quiet, the time cap, the service or the connection): `message` says why and how to
    *  pick it back up, for a lasting row in the chat. Not called when the visitor ended it. */
   ended?: (message: string) => void;
+  /** Where to trade the offer and what to send with it, for a session that isn't RAG's (the handbook's mock interview). */
+  start?: { url: string; body: Record<string, unknown> };
 };
 /** `history` defaults to h.history(), read just before the request; `swap` marks a reconnect for a new voice. */
 export type LivePrefs = { voice: string; style: string; rate: number; history?: string; swap?: boolean; wake?: boolean };
@@ -438,7 +440,7 @@ export async function startLive(h: LiveHandlers, prefs: LivePrefs) {
     // the history and page are read this late so a swap's just-flushed turn is in them
     const history = prefs.history ?? h.history?.(), page = h.context?.();
     const context = page ? { ...page, selection: undefined, windows: openWindows() } : undefined; // the server allow-lists it again
-    const res = await fetch("/api/voice/live", { method: "POST", headers: { "Content-Type": "application/json", ...adminHeaders() }, body: JSON.stringify({ ...prefs, history, context, lid: md.lid, sdp: conn.localDescription?.sdp }) });
+    const res = await fetch(h.start?.url ?? "/api/voice/live", { method: "POST", headers: { "Content-Type": "application/json", ...adminHeaders() }, body: JSON.stringify({ ...prefs, history, context, lid: md.lid, ...h.start?.body, sdp: conn.localDescription?.sdp }) });
     const data = (await res.json().catch(() => ({}))) as { sdp?: string; error?: string; lid?: unknown; idleS?: unknown };
     if (!res.ok || !data.sdp) throw new Error(data.error ?? "Voice mode could not start.");
     if (typeof data.lid === "string") md.lid = data.lid;
@@ -608,6 +610,10 @@ export function comment(text: string): boolean {
   return append("commentary", text);
 }
 
+/** Steers the session with a plain instruction (session.instructions.append; shares say's budget). Returns whether it was
+ *  sent: false while the data channel is still opening. */
+export const direct = (text: string): boolean => append("instructions", text, "direct");
+
 /** Has the voice speak `text` (session.instructions.append with <say>…</say>; 40 per conversation, shared with style
  *  changes). Unless `interrupt`, it first waits for the voice to go quiet (liveQuiet, bounded), so a line never cuts
  *  RAG off mid-sentence; a `signal` aborted during that wait cancels the line. A voice swap during the wait is waited
@@ -663,6 +669,9 @@ export async function liveQuiet(max = 8000, need = 700, signal?: AbortSignal) {
   let quiet = 0;
   for (let t = 0; t < max && quiet < need && !signal?.aborted; t += 100) { await new Promise((r) => setTimeout(r, 100)); quiet = livePhase() === "speaking" ? 0 : quiet + 100; }
 }
+
+/** Turns the visitor's mic off or back on without ending the session. */
+export function micLive(on: boolean) { s?.m.mic.getAudioTracks().forEach((t) => { t.enabled = on; }); }
 
 /** Starts sound the browser held back (autoplay after a page load); call from a tap. */
 export function unmuteLive() {

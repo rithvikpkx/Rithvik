@@ -23,6 +23,10 @@ const PATHS: Record<string, string> = {
   read: "M2.5 4h11M2.5 8h7M2.5 12h4",
   bolt: "M9 1.8L3.5 9H8l-1 5.2L12.5 7H8z",
   id: "M2.5 3.5h11v9h-11zM5 6.5h2.5M5 9.5h6",
+  book: "M8 4.2C6.5 3 4.5 2.7 2.5 2.8v9.4c2 0 4 .2 5.5 1.3 1.5-1.1 3.5-1.3 5.5-1.3V2.8c-2-.1-4 .2-5.5 1.4zM8 4.2v9.3",
+  play: "M5 3.2v9.6L12.5 8z",
+  mic: "M8 2.2a1.9 1.9 0 0 0-1.9 1.9v3.4a1.9 1.9 0 0 0 3.8 0V4.1A1.9 1.9 0 0 0 8 2.2zM3.8 7.4a4.2 4.2 0 0 0 8.4 0M8 11.6v2.2",
+  say: "M3 6v4h2.5L9 12.8V3.2L5.5 6zM11.3 6a3 3 0 0 1 0 4",
 };
 
 /** A 16px line icon in currentColor (decorative unless `label`). */
