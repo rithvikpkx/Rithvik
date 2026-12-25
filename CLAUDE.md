@@ -207,6 +207,16 @@ Approved mockup: `docs/mockups/pixel/index.html`. Everything except the recruite
 - **A visit** (`Visit.tsx`): five lanes (read, open, ask, email, error); a square or an event jumps the rrweb replay there (`ReplayPlayer` `ref.jump` / `onTime`).
 - Harness: `/lab/dashboard` (+ `/visitors`, `/visitors/x`, `/chats`, `/chats/x`, `/music`) on fixtures; `STATUS_FIXTURE=1` for `/status`.
 
+### Handbook (`/admin/handbook`)
+
+The owner's private documents on how the site works, for interview revision. **The text lives only in Supabase: this repo is public, so never commit a handbook document, quote one in a commit or PR, or paste one into `docs/`.** Samples for `/lab/dashboard/handbook` are made up.
+
+- **Asked to write or change a handbook document?** Write Markdown to a temporary file starting `# Title`, then `npm run handbook -- put <file> [--id x] [--covers "one line"] [--pos n]`. Same id = replace; it shows on the site at once, with no deploy. Also `list`, `get <id>`, `rm <id>`, `versions <id>`, `restore <version>`. Needs `.env.local` in the folder you run it from (in a worktree, link the main one). Read a neighbour with `get` first and keep its shape: `## In 30 seconds`, `## How it works`, `## Design decisions` (table), `## What went wrong` and `## Likely questions` (each entry a paragraph opening with a **bold** phrase), `## Limits`, `## Where to look`. Facts come from the code; never invent numbers or what the owner thought. Link others as `[data.md](data.md)`.
+- **Tables** (`handbook_docs`, `handbook_versions`, `handbook_interviews`; service role only). A trigger files the old text on every update or delete, whoever writes.
+- **Reading**: `lib/handbook.ts` (pure, tested) is the Markdown reader and derives everything from section titles: kinds, squares, `passages()` to read aloud, `questions()` for the interview. `components/admin/handbook/Blocks.tsx` renders it; an element's `data-at` must match its passage's `at`.
+- **Listen** (`Player.tsx`, `/api/admin/handbook/speak`): the page names a passage by key, never sends text; clips are made once and kept in the private `handbook` bucket.
+- **Mock interview** (`Interview.tsx`, `/api/admin/handbook/interview`, `lib/handbook-interview.ts`): voice mode's own session (`live.ts`, `LiveHandlers.start` points it at another endpoint) with an interviewer's brief and no tools. The page steers it with `direct(CUES.…)`; `askedNow` works out the current question from the transcript. Scored by `CHAT_MODEL` against the written answers; only the score is stored. About $0.05 a minute.
+
 ### Costs & APIs (the Funds card, spend chart and drawers on `/admin`)
 
 - **Exact usage per call** → `api_usage` (`supabase/api_usage_migration.sql`, service role only, 400-day prune in the `agent-prune` cron). `recordUsage()` (`lib/usage/record.ts`, fire-and-forget via `after()`) copies the provider's own `usage` numbers: `lib/openai.ts` reports every `complete`/`streamChat` call itself (tag it with `feature`), plus embeddings, captions, dictation, read-aloud (characters), voice sessions and Resend emails. Owner and local-dev calls are flagged `owner`, not skipped: they cost money too.
@@ -262,6 +272,7 @@ RLS: content tables are `SELECT`-public (each gated on `published` where the col
 - `rate_limit_rpc_migration.sql` — `rate_limit_hits` + atomic `rate_limit_hit()` RPC (per-bucket advisory lock, per-key + global caps; execute revoked from anon/authenticated); prunes `chat_requests`
 - `v7_content_migration.sql` — v7 columns (projects headline/kind/icon/ctx/v7_order, experience period, education focus/grad) + `v7.*` site_content seeds; seed-only, never overwrites edits
 - `v7_faq_refresh_migration.sql` — owner's general FAQ, no graduation/start-date placeholders, `profile.work_authorization`
+- `handbook_migration.sql` — the private handbook: `handbook_docs`, `handbook_versions` (filled by a trigger), `handbook_interviews`, and the private `handbook` bucket (service role only)
 - `private_cost_settings_migration.sql` — **security**: hides `costs.*` rows of the public `site_content` table (the OpenAI balance) from anon/authenticated reads; apply before a balance is saved
 - `agent_cache_purge_migration.sql` — one-time delete of every `agent_cache` row (answers cached before the personalisation fix); apply after deploying it
 - `uptime_cron_migration.sql` — schedules the `rithvik-uptime` pg_cron job (unschedules first, idempotent); needs `agent_cache_metrics_migration.sql`

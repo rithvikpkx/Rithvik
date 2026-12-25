@@ -82,7 +82,7 @@ export default function Interview({ bank, doc, past, base, score: grade }: { ban
             <fieldset><legend>Interviewer</legend><div className="iv-pick">{INTERVIEWERS.map((w) => <Pick key={w.id} name="who" value={w.id} title={w.name} note={w.note} on={w.id === "engineer"} />)}</div></fieldset>
             <fieldset><legend>Length</legend><div className="iv-pick half">{LENGTHS.map((l, i) => <Pick key={l.minutes} name="len" value={i} title={`${l.minutes} minutes`} note={`Up to ${l.count} questions`} on={!i} />)}</div></fieldset>
             <fieldset><legend>Feedback</legend><div className="iv-pick half"><Pick name="each" value="0" title="At the end" note="Like the real thing" on /><Pick name="each" value="1" title="After each answer" note="Better for learning" on={false} /></div></fieldset>
-            <div className="iv-go"><button type="submit" className="btn pri"><Ico name="mic" />Start the interview</button><p>Uses your microphone. The audio is not kept, only your score.</p></div>
+            <div className="iv-go"><button type="submit" className="btn pri"><Ico name="mic" />Start the interview</button><p>Uses your microphone. The site keeps only your score.</p></div>
           </form>
         ) : <Card><p className="empty">The interview asks the “Likely questions” in your documents, and none have any yet.</p></Card>}
         {past.length > 0 && <Card title="Earlier interviews"><ul className="list">{past.map((p) => (
