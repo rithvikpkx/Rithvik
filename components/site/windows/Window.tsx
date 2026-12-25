@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { Icon } from "../Glyph";
-import { raise } from "./stack";
+import { raise, raiseOnFrameFocus } from "./stack";
 import "./windows.css";
 
 // Header elements that must keep their own click instead of starting a window drag.
@@ -41,6 +41,8 @@ export default function Window({ title, icon, label, name, className = "", place
     w.style.top = Math.max(innerHeight - wh - 8 >= 76 ? 76 : 8, Math.min(innerHeight - wh - 8, y)) + "px";
     raise(w);
   }, [place]);
+
+  useEffect(() => (ref.current ? raiseOnFrameFocus(ref.current) : undefined), []);
 
   // Focus in on open, restore on close.
   useEffect(() => {

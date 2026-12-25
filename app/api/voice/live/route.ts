@@ -3,7 +3,7 @@ import { clientKey, peekRateLimit, rateHeaders, rateLimit } from "@/lib/rate-lim
 import { LID_BUCKET, SESSION_WINDOW_S, isLiveId } from "@/lib/agent/voice-budget";
 import { LIVE_PER_KEY, agentLimit } from "@/lib/agent-limit";
 import { voicePrompts } from "@/lib/agent/voice-session";
-import { LIVE_BACKEND_MODEL, LIVE_MODEL } from "@/lib/openai";
+import { LIVE_BACKEND_MODEL, LIVE_MODEL, isReasoningModel } from "@/lib/openai";
 import { isOwner } from "@/lib/track/owner";
 import { knownVisitor } from "@/lib/track/store";
 import { catchUpRecap } from "@/lib/track/recap";
@@ -93,7 +93,8 @@ export async function POST(req: Request) {
           audio: { output: { voice: pickVoice(voice) } },
           // a woken reconnect starts talking at once (no wake-on-speech: nobody may speak), then rests as usual
           ...(woken ? { idle_timeout_s: STANDBY.idle_timeout_s } : STANDBY),
-          delegation: { type: "responses", responses: { model: BACKEND, instructions: p.backend, tools, tool_choice: "auto" } },
+          // low effort: left out, the model thinks at its default (medium for gpt-6-luna) before every answer and action
+          delegation: { type: "responses", responses: { model: BACKEND, ...(isReasoningModel(BACKEND) ? { reasoning: { effort: "low" } } : {}), instructions: p.backend, tools, tool_choice: "auto" } },
         },
         transport: { type: "webrtc", sdp },
       }),

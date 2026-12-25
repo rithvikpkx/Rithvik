@@ -17,7 +17,7 @@ type DesignCtx = {
   entries: DialEntry[];
   current: string; // design id, or palette slug (→ Classic)
   // `from` = reveal origin; `opts.instant` skips the sweep, `opts.silent` the toast (the look picker uses both)
-  setDesign: (id: string, from?: [x: number, y: number], opts?: { instant?: boolean; silent?: boolean }) => void;
+  setDesign: (id: string, from?: [x: number, y: number], opts?: { instant?: boolean; silent?: boolean }) => Promise<LookOutcome>;
   cycle: (dir?: 1 | -1) => void; // `T`
 };
 
@@ -74,22 +74,26 @@ let switchSeq = 0;
 let running: ViewTransition | null = null;
 let wanted: string | null = null; // the look a still-loading switch is heading to, so `T` steps from it
 
+/** How a switch ended: applied, already on that look, not a look here, failed to load, or overtaken by a newer switch. */
+export type LookOutcome = "done" | "same" | "unknown" | "failed" | "replaced";
+
 /** Switches to a look: load its module + fonts, then swap inside a view transition (circular reveal
  *  from the look picker, a crossfade under reduced motion, instant without the API). Never locks:
  *  a newer switch skips the running sweep and starts its own. Reads `live` fresh so the toast's Undo
- *  still sees the real current look later. */
-async function switchLook(live: { current: Live }, id: string, opts: Opts = {}) {
+ *  still sees the real current look later. Resolves once the page shows the look (or won't), with how it ended. */
+async function switchLook(live: { current: Live }, id: string, opts: Opts = {}): Promise<LookOutcome> {
   const seq = ++switchSeq; // bumped first so going back to the current look also cancels a pending load
   const prev = live.current.current;
   const entry = live.current.entries.find((e) => e.id === id);
   wanted = null;
-  if (!entry || id === prev) return;
+  if (!entry) return "unknown";
+  if (id === prev) return "same";
   wanted = id;
   const meta = designById(id);
   ensureFonts(meta);
   // Load before swapping so the reveal uncovers the new site, not an empty frame.
-  try { await ensureLoaded(id); } catch (e) { console.error(e); if (seq === switchSeq) wanted = null; return; }
-  if (seq !== switchSeq) return; // superseded while loading
+  try { await ensureLoaded(id); } catch (e) { console.error(e); if (seq === switchSeq) wanted = null; return "failed"; }
+  if (seq !== switchSeq) return "replaced"; // superseded while loading
 
   const html = document.documentElement;
   const go = () => {
@@ -104,6 +108,7 @@ async function switchLook(live: { current: Live }, id: string, opts: Opts = {}) 
   };
   running?.skipTransition(); // the old sweep jumps to its end; the new one starts from that frame
   // performance mode (`html.lite`) skips the 900ms sweep too: it is the most expensive frame work a switch does
+  let applied: Promise<unknown> = Promise.resolve();
   if (opts.instant || !document.startViewTransition || html.classList.contains("lite")) go();
   else {
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -120,12 +125,15 @@ async function switchLook(live: { current: Live }, id: string, opts: Opts = {}) 
     html.classList.add(cls);
     const t = document.startViewTransition(go);
     running = t;
+    applied = t.updateCallbackDone; // the swap itself, a frame or two in; a skipped sweep still swaps
     t.ready.catch(() => {}); // skipped by a newer switch: expected, not an error
     // A skipped sweep must not strip the class the newer one is animating with.
     t.finished.finally(() => { if (running === t) { running = null; html.classList.remove(cls); } });
   }
   const name = meta?.name ?? (entry.kind === "palette" ? entry.name : id);
   if (!opts.silent) live.current.toast(`Now viewing ${name}`, () => void switchLook(live, prev, { silent: true }));
+  try { await applied; } catch (e) { console.error(e); return "failed"; }
+  return live.current.current === id ? "done" : "replaced";
 }
 
 /** Owns the active design or palette: switching, persistence, the `T` key, `?theme=` deep links
@@ -147,7 +155,7 @@ export default function DesignProvider({ initial, palettes, children }: { initia
 
   const apply = useCallback((id: string, opts?: Opts) => switchLook(live, id, opts), []);
 
-  const setDesign = useCallback((id: string, from?: [number, number], opts?: { instant?: boolean; silent?: boolean }) => { void apply(id, { ...opts, from }); }, [apply]);
+  const setDesign = useCallback((id: string, from?: [number, number], opts?: { instant?: boolean; silent?: boolean }) => apply(id, { ...opts, from }), [apply]);
   // `T` steps through the nine designs plus Classic (one stop, in the last palette used), not all 25 entries.
   const lastPalette = useRef(DEFAULT_THEME_SLUG);
   useEffect(() => { if (!designById(current)) lastPalette.current = current; }, [current]);

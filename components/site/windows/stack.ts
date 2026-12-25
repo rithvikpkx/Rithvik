@@ -3,11 +3,27 @@
 
 const BASE = 94; // above `.win.front` (93); a handful of windows stays far below the toasts (120) and login panel (200)
 const z = (el: HTMLElement) => Number(el.style.zIndex) || 0;
+/** Marks the window in front (`data-back` on the rest): their title bars dim, so it is clear which one is in use. */
+function mark(front: HTMLElement | undefined) {
+  document.querySelectorAll<HTMLElement>("[data-win]").forEach((w) => w.toggleAttribute("data-back", w !== front));
+}
+/** After a window closes: the next one down is the one in front. */
+export function refront() {
+  mark([...document.querySelectorAll<HTMLElement>("[data-win]")].filter((w) => w.style.zIndex).sort((a, b) => z(b) - z(a))[0]);
+}
+/** A press inside an embedded page (the resume) never reaches this document: the frame taking focus is the only sign, so
+ *  its window comes forward on that. Called by each window while it is mounted; returns the cleanup. */
+export function raiseOnFrameFocus(el: HTMLElement): () => void {
+  const onBlur = () => { const f = document.activeElement; if (f instanceof HTMLIFrameElement && el.contains(f)) raise(el); };
+  window.addEventListener("blur", onBlur);
+  return () => { window.removeEventListener("blur", onBlur); queueMicrotask(refront); };
+}
 /** Brings a window above the others. The raised windows are renumbered from BASE in their current order each time,
  *  so z-index stays bounded however often windows are pressed (a bare counter crept over the toasts and login panel). */
 export function raise(el: HTMLElement) {
   // only windows raised before take part: the docked chat (data-win too) keeps its CSS stacking until it is raised
   const others = [...document.querySelectorAll<HTMLElement>("[data-win]")].filter((w) => w !== el && w.style.zIndex);
+  mark(el);
   if (z(el) && others.every((w) => z(w) < z(el))) return; // already in front: nothing to renumber
   others.sort((a, b) => z(a) - z(b));
   [...others, el].forEach((w, i) => { w.style.zIndex = String(BASE + i); });
