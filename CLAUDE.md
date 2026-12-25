@@ -48,6 +48,7 @@ How it is enforced: `vercel.json` `git.deploymentEnabled` turns every other bran
    gh pr merge <N> --merge --subject "chore: merge dev → main (<bundle title>) (#<N>)"
    ```
    Keep the `(#<N>)` at the end of a custom subject, or Vercel skips the build. Never use rebase merges: they leave no PR mark.
+   A changed environment variable needs no PR: `vercel redeploy <live deployment url>` rebuilds the same commit.
 4. Never push directly to `dev` or `main`. Never merge to `main` without explicit approval — production is a real domain.
 5. Hotfixes are rare; branch off `main`, PR into `main`, then PR the same branch into `dev` so they don't drift.
 
