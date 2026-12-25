@@ -1,17 +1,17 @@
 "use client";
 /** The mock interview: choose what to be asked, talk with an interviewer in the site's live voice, then see which points
  *  of your own written answers you made. The session is ./live's, started at /api/admin/handbook/interview. */
-import { useCallback, useEffect, useRef, useState } from "react";
-import VoiceBars, { stillNow } from "@/components/site/agent/VoiceBars";
-import { direct, liveAudio, livePhase, micLive, onLive, startLive, stopLive, useLive, type Phase } from "@/components/site/agent/live";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import LiveStage from "@/components/site/agent/LiveStage";
+import { direct, micLive, onLive, startLive, stopLive, useLive } from "@/components/site/agent/live";
 import { useSpeaker } from "@/components/site/agent/speech";
 import type { Question } from "@/lib/handbook";
 import type { Interview as Past } from "@/lib/handbook-db";
 import { CUES, INTERVIEWERS, LENGTHS, askedNow, tally, type Score } from "@/lib/handbook-interview";
 import { TONE } from "@/lib/pixel";
+import { ACCENT_KEY } from "@/lib/themes";
 import { feedDelta, liveTurns } from "@/lib/voice-turns";
 import { Bar, Card, Ico, Sq, stamp } from "../ui";
-import "@/components/site/agent/voice.css";
 import "./handbook.css";
 
 type Turn = { who: "user" | "agent"; text: string };
@@ -93,14 +93,18 @@ export default function Interview({ bank, doc, past, base, score: grade }: { ban
   );
 }
 
-const WORD: Record<Phase, string> = { off: "", connecting: "Connecting", switching: "One moment", ready: "Your turn", listening: "Listening", thinking: "Thinking", speaking: "Speaking", resting: "Waiting for you", error: "" };
+/** The accent the site's voice orb has in the look last used here, else GitHub Light's (the first-visit look). */
+function siteAccent(): string {
+  try { const c = localStorage.getItem(ACCENT_KEY); if (c && CSS.supports("color", c)) return c; } catch { /* blocked storage */ }
+  return "#0969da";
+}
 
 /** The conversation itself, from asking for the microphone to handing the transcript over for scoring. */
 function Room({ run, grade, done, quit }: { run: Run; grade: ScoreFn; done: (s: Score) => void; quit: (why: string) => void }) {
   const { message, phase, warning } = useLive(), { voice, rate } = useSpeaker();
   const [turns, setTurns] = useState<Turn[]>([]), [now, setNow] = useState(-1), [secs, setSecs] = useState(0), [mic, setMic] = useState(true);
-  const [ended, setEnded] = useState<"" | "scoring" | "failed">(""), [why, setWhy] = useState("");
-  const said = useRef<Turn[]>([]), spoken = useRef(""), began = useRef(0), over = useRef(false), stage = useRef<HTMLDivElement>(null), word = useRef<HTMLSpanElement>(null), log = useRef<HTMLDivElement>(null);
+  const [ended, setEnded] = useState<"" | "scoring" | "failed">(""), [why, setWhy] = useState(""), [accent] = useState(siteAccent);
+  const said = useRef<Turn[]>([]), spoken = useRef(""), began = useRef(0), over = useRef(false), log = useRef<HTMLDivElement>(null);
   const cb = useRef({ done, quit });
   useEffect(() => { cb.current = { done, quit }; });
 
@@ -159,20 +163,14 @@ function Room({ run, grade, done, quit }: { run: Run; grade: ScoreFn; done: (s: 
   }, [run.minutes, finish]);
   useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight }); }, [turns]);
 
-  const read = () => {
-    const ph = livePhase(), a = liveAudio(), bands = ph === "speaking" ? a.rag : ph === "listening" ? a.you : null;
-    if (stage.current && word.current && stage.current.dataset.live !== ph) { stage.current.dataset.live = ph; word.current.textContent = WORD[ph]; }
-    stage.current?.style.setProperty("--v", stillNow() ? "0" : (bands?.level ?? 0).toFixed(3));
-    return { bands, wait: ph === "thinking" || ph === "connecting" };
-  };
   const q = run.list[now], who = INTERVIEWERS.find((x) => x.id === run.who) ?? INTERVIEWERS[1];
   return (
     <>
       <header className="head"><div><h1>{run.scope}</h1><p className="st" role="status">{ended ? (ended === "scoring" ? "Scoring your answers…" : <span className="bad">{why}</span>) : <><Sq t={TONE.lime} />{who.name} · <span className="num">{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}</span>{warning === "idle" && " · Say something to keep going"}</>}</p></div></header>
       <div className="iv"><section className="card iv-live">
-        <div className="iv-stage" ref={stage}>
+        <div className="iv-stage live-host" style={{ "--a-accent": accent } as CSSProperties}>
           <div className="row"><span className="st">{q ? `Question ${now + 1} of ${run.list.length}` : ""}</span><span className="row end">{run.list.map((x, i) => <Sq key={x.key} t={i < now ? TONE.high : i === now ? TONE.lime : TONE.faint} />)}</span></div>
-          <div className="iv-mid"><span className="vo-orb" aria-hidden="true"><i /><i /><i /></span><h2>{q?.q ?? (phase === "connecting" ? "Allow the microphone to begin" : "Here we go")}</h2>{!ended && <VoiceBars read={read} />}<span className="iv-word" ref={word} /></div>
+          <div className="iv-mid">{!ended && <LiveStage />}<h2>{q?.q ?? (phase === "connecting" ? "Allow the microphone to begin" : "Here we go")}</h2></div>
           <div className="iv-btns">{ended ? ended === "failed" && <><button type="button" className="btn" onClick={() => quit("")}>Leave</button><button type="button" className="btn pri" onClick={() => void score()}>Score it again</button></> : <>
             <button type="button" className="btn" aria-pressed={!mic} onClick={() => { micLive(!mic); setMic(!mic); }}>{mic ? "Mute" : "Unmute"}</button>
             <button type="button" className="btn" disabled={!q} onClick={() => direct(CUES.hint)}>Give me a hint</button>
