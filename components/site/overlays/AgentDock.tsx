@@ -312,7 +312,7 @@ export default function AgentDock() {
       )}
       {/* above the prompt, so it is seen on opening without covering answers; out of the way of the command palette */}
       <VoiceInvite open={open && !matches.length} />
-      <form className="agent-bar" autoComplete="off" onSubmit={(e) => {
+      <form className="agent-bar live-host" autoComplete="off" onSubmit={(e) => {
         e.preventDefault();
         // the stop button interrupts, but not as the second half of a double tap on send
         if (busy && !input.trim()) { if (now() - sentAt.current > DOUBLE_TAP_MS) agent.interrupt(); }

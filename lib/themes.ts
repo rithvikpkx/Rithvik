@@ -39,6 +39,8 @@ export const DEFAULT_THEME_SLUG = "github-light";
 
 /** localStorage key for the user's persisted choice. */
 export const THEME_STORAGE_KEY = "rithvik-theme";
+/** localStorage: the current look's accent colour, resolved (DesignProvider writes it, the mock interview reads it). */
+export const ACCENT_KEY = "rithvik-accent";
 
 /** Rithvik Dark — primary palette only; surfaces derive in CSS. */
 export const DEFAULT_DARK_TOKENS: ThemeTokens = {

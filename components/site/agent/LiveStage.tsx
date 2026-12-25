@@ -13,18 +13,18 @@ const LIVE_FEED: StageFeed = { phase: livePhase, audio: liveAudio };
 
 /** Voice mode's stage: the orb, the phase as a word, then bars that follow whoever is talking (RAG in the accent colour,
  *  the visitor in grey). The bars' frame loop is the only clock: it also sets data-live and --v (the loudness the orb and
- *  the glow swell with) on the agent bar, and the word, outside React, so nothing re-renders while a voice plays. */
+ *  the glow swell with) on the nearest .live-host (the agent bar, or the mock interview), and the word, outside React, so nothing re-renders while a voice plays. */
 export default function LiveStage({ feed = LIVE_FEED }: { feed?: StageFeed }) {
   const root = useRef<HTMLSpanElement>(null);
   const word = useRef<HTMLSpanElement>(null);
   const seen = useRef<{ shown: Phase | ""; talk: Phase | null; at: number; v: number }>({ shown: "", talk: null, at: 0, v: 0 });
   useEffect(() => {
-    const bar = root.current?.closest<HTMLElement>(".agent-bar"), x = seen.current;
+    const bar = root.current?.closest<HTMLElement>(".live-host"), x = seen.current;
     return () => { bar?.removeAttribute("data-live"); bar?.style.removeProperty("--v"); x.shown = ""; };
   }, []);
 
   const read = () => {
-    const x = seen.current, raw = feed.phase(), now = performance.now(), bar = root.current?.closest<HTMLElement>(".agent-bar");
+    const x = seen.current, raw = feed.phase(), now = performance.now(), bar = root.current?.closest<HTMLElement>(".live-host");
     if (raw === "speaking" || raw === "listening") { x.talk = raw; x.at = now; }
     const held = (raw === "ready" || raw === "thinking") && x.talk && now - x.at < HOLD_MS;
     const ph = held ? x.talk! : raw;
