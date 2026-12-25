@@ -4,7 +4,7 @@ import type { ComponentType } from "react";
 import { flushSync } from "react-dom";
 import type { DesignMeta, DesignProps } from "@/lib/designs/types";
 import type { Theme } from "@/lib/types";
-import { DEFAULT_THEME_SLUG, THEME_STORAGE_KEY } from "@/lib/themes";
+import { ACCENT_KEY, DEFAULT_THEME_SLUG, THEME_STORAGE_KEY } from "@/lib/themes";
 import { DESIGNS, DESIGN_KEY, designById, fontsHref, htmlAttrsFor, isDarkColor, loadClassic } from "@/lib/designs/registry";
 import { useSite } from "./SiteProvider";
 
@@ -151,6 +151,9 @@ export default function DesignProvider({ initial, palettes, children }: { initia
   // `T` steps through the nine designs plus Classic (one stop, in the last palette used), not all 25 entries.
   const lastPalette = useRef(DEFAULT_THEME_SLUG);
   useEffect(() => { if (!designById(current)) lastPalette.current = current; }, [current]);
+  useEffect(() => { // the look's accent as the browser resolves it: the dashboard has no looks, but its voice orb wears it
+    try { localStorage.setItem(ACCENT_KEY, getComputedStyle(document.documentElement).getPropertyValue("--ui-accent").trim()); } catch { /* private window */ }
+  }, [current]);
   const cycle = useCallback((dir: 1 | -1 = 1) => {
     const stops = [lastPalette.current, ...DESIGNS.map((d) => d.id)];
     const cur = wanted ?? live.current.current;

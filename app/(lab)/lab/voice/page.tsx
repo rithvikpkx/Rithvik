@@ -23,7 +23,7 @@ export default function VoiceLab() {
   return (
     <main style={{ minHeight: "100vh", padding: 32, background: "#08090c", color: "#ececef", font: "14px/1.5 system-ui", display: "grid", gap: 28, alignContent: "start" }}>
       <div className="agent" style={{ position: "relative", inset: "auto", maxWidth: 720, margin: 0 }}>
-        <div className="agent-bar"><span className="vo-stage"><LiveStage feed={feed} /></span></div>
+        <div className="agent-bar live-host"><span className="vo-stage"><LiveStage feed={feed} /></span></div>
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
         {([...PHASES, "rag", "you"] as Mode[]).map((m) => (
