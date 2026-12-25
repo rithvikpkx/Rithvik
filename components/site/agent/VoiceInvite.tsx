@@ -2,8 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../Glyph";
 import { BASE_RATE, INVITE } from "@/lib/voice";
-import { stopSpeaking, useSpeaker } from "./speech";
-import { BlobSwatch } from "./VoiceBlob";
+import { stopSpeaking } from "./speech";
 import { useLive } from "./live";
 import { dismissVoiceInvite, markVoiceUsed, startVoiceMode, useVoiceFresh } from "./voiceHint";
 import "./voice.css";
@@ -18,7 +17,6 @@ let clipUrl: string | null = null; // the fetched clip as a blob URL, kept for t
 export default function VoiceInvite({ open }: { open: boolean }) {
   const lv = useLive();
   const fresh = useVoiceFresh();
-  const pick = useSpeaker().voice; // voice mode starts in the visitor's pick, so the button wears its shape
   const [clip, setClip] = useState<Clip>("idle");
   const audio = useRef<HTMLAudioElement | null>(null);
   const gen = useRef(0); // bumps on every play/stop so a slow fetch can't start sound after a stop
@@ -76,8 +74,7 @@ export default function VoiceInvite({ open }: { open: boolean }) {
   const busy = clip === "loading" || clip === "playing";
   return (
     <div className="vo-invite" role="group" aria-label="Voice mode" data-clip={clip}>
-      {/* the clip is spoken in the invite's own voice, so the chip is that voice's material, breathing faster while it plays */}
-      <BlobSwatch voice={INVITE.voice} size={30} className="vi-form" />
+      <span className="vo-orb" aria-hidden="true"><i /><i /><i /></span>
       <p className="vi-text">
         <span className="vi-k">Voice mode</span>
         <span className="vi-cap">{INVITE.text}</span>
@@ -90,7 +87,7 @@ export default function VoiceInvite({ open }: { open: boolean }) {
           </button>
         )}
         <button type="button" className="vi-btn vi-talk" onClick={talk} aria-label="Talk to RAG: start voice mode (uses your microphone)">
-          <BlobSwatch voice={pick} size={18} className="vo-seed" /><span>Talk to RAG</span>
+          <i className="vo-seed" aria-hidden="true" /><span>Talk to RAG</span>
         </button>
         <button type="button" className="vi-x" onClick={dismiss} aria-label="Hide the voice mode tip" title="Hide"><Icon name="x" /></button>
       </span>

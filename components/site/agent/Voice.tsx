@@ -9,18 +9,16 @@ import { startPageFeed } from "./pageFeed";
 import { tourRunning } from "./tour";
 import { startCopilot, useCopilotHint } from "./copilot";
 import { useSite } from "../SiteProvider";
-import { pulseTool } from "./pulse";
 import Standby from "./Standby";
 import LiveStage from "./LiveStage";
 import VoiceSettings from "./VoiceSettings";
-import { BlobSwatch } from "./VoiceBlob";
 import { escElsewhere } from "./keys";
 import { VOICE_START } from "./voiceHint";
 import "./voice.css";
 
 /** Voice controls for the agent bar. One voice system: the visitor's voice, style and speed picks drive both modes.
  *  - voice mode: a live, full-duplex conversation (./live) that can use the site's tools, transcripts flowing into the
- *    log through `live`, with the picked voice's shape alive on the stage (./LiveStage);
+ *    log through `live`, with the orb and bars on the stage that follow whoever is talking (./LiveStage);
  *  - the mic: hold-to-talk dictation into the prompt (tap on touch; hold Space in the empty prompt);
  *  - the speaker: read typed answers aloud, with a picker for voice, style and speed.
  *  `reveal`, passed only while the chat panel is closed, reopens it: in voice mode the stage takes the prompt's place,
@@ -77,7 +75,7 @@ export default function Voice({ onTranscript, live, reveal }: { onTranscript: (t
   const begin = () => {
     stopSpeaking(); stop(true);
     void startLive(
-      { transcript: (w, d) => handlers.current.transcript(w, d), turnEnd: () => handlers.current.turnEnd(), tool: (n, a) => handlers.current.tool(n, a).then((r) => pulseTool(n, r)),
+      { transcript: (w, d) => handlers.current.transcript(w, d), turnEnd: () => handlers.current.turnEnd(), tool: (n, a) => handlers.current.tool(n, a),
         history: () => handlers.current.history?.() ?? "", refreshUsage: () => handlers.current.refreshUsage?.(),
         context: () => handlers.current.context?.() ?? {}, ended: (m) => { play("stop"); handlers.current.ended?.(m); } }, // read per call: a voice swap needs the latest
       { voice: sp.voice, style: sp.style, rate: sp.rate },
@@ -137,7 +135,7 @@ export default function Voice({ onTranscript, live, reveal }: { onTranscript: (t
         // with the panel closed, a press anywhere on the stage that isn't one of its own buttons brings the chat back
         <span className="vo-stage" ref={stage} aria-live="polite" data-reveal={reveal ? "" : undefined}
           onClick={reveal && ((e) => { if (!(e.target as Element).closest("button")) reveal(); })}>
-          <LiveStage voice={sp.voice} onTap={unmuteLive} />
+          <LiveStage />
           {lv.muted
             ? <button type="button" className="vo-unmute" onClick={unmuteLive}>Tap to hear RAG</button>
             : <>
@@ -156,7 +154,7 @@ export default function Voice({ onTranscript, live, reveal }: { onTranscript: (t
       <span className="vo-cap">
       <button type="button" ref={liveBtn} className="vo-btn vo-live" aria-pressed={on} onClick={toggleLive} disabled={lv.phase === "connecting"}
         aria-label={on ? "End voice mode" : "Voice mode"} data-tip={on ? "End voice (Esc)" : "Talk with RAG"}>
-        {on ? <Icon name="x" /> : <BlobSwatch voice={sp.voice} size={20} className="vo-seed" />}
+        {on ? <Icon name="x" /> : <i className="vo-seed" aria-hidden="true" />}
       </button>
       {!on && (
         <button type="button" className="vo-btn vo-mic" data-state={state} ref={(el) => { meterRef.current = el; }}

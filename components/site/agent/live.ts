@@ -10,7 +10,7 @@ import { SILENT, lag, lagLine, readBands, type Bands } from "@/lib/voice-audio";
 
 /** Voice mode: one live voice session over WebRTC (mic up, voice down, events on the "oai-events" data channel), as a
  *  module-level store like ./speech. /api/voice/live trades the browser's offer for OpenAI's answer, so the key never
- *  reaches the page. Transcripts go to the handler the agent registers; levels feed the orb. Sessions are billed by
+ *  reaches the page. Transcripts go to the handler the agent registers; liveAudio feeds the voice bars. Sessions are billed by
  *  the minute, so one ends itself after MAX_MS, or after a quiet stretch on both sides (lib/voice-idle). Settings can
  *  change mid-session (tuneLive): style and speed as an appended instruction, the voice by a quick reconnect that keeps
  *  the mic, the player and the time budget (lib/voice-live decides which). Between turns the server parks a session in standby
@@ -155,14 +155,14 @@ function rms(a: AnalyserNode): number {
   return Math.min(1, Math.sqrt(sum / TAIL) * 4);
 }
 
-/** The live levels for the orb: the visitor's mic and the voice, plus the phase they imply. Cheap; call per frame. */
+/** The live levels: the visitor's mic and the voice, plus the phase they imply. Cheap; call per frame. */
 export function liveLevels(): { mic: number; out: number } {
   return s ? { mic: rms(s.m.inA), out: rms(s.m.outA) } : { mic: 0, out: 0 };
 }
 
 const ragLag = lagLine();
-/** The audio itself, for the blob: RAG's output and the visitor's mic as loudness and speech bands (lib/voice-audio).
- *  Our analysers on the playing stream and the mic, RAG's read `outputLatency` late so the picture moves with what is
+/** The audio itself, for the voice bars: RAG's output and the visitor's mic as loudness and speech bands (lib/voice-audio).
+ *  Our analysers on the playing stream and the mic, RAG's read `outputLatency` late so the bars move with what is
  *  heard. Silence outside a session. Call per frame. */
 export function liveAudio(): { rag: Bands; you: Bands } {
   if (!s) { ragLag.at.length = ragLag.b.length = 0; return { rag: SILENT, you: SILENT }; } // the next session starts clean
@@ -228,12 +228,6 @@ function onStandby(e: StandbyEvent) {
 /** The last few wake latencies (newest last), for a later dashboard. `ms` runs from the wake to RAG's first output, so
  *  it includes the visitor's own words; `gapMs` runs from their last transcribed words to that output. */
 export const wakeLatencies = (): readonly WakeSample[] => wakes;
-
-/** The last few words RAG said (its output transcript, newest last): a small ring the living site reads its mood
- *  from (./pulse). It is only ever read on this page; nothing is stored or sent. */
-const SAID_MAX = 160;
-let said = "";
-export const liveSaid = (): string => said;
 
 type Item = { type?: string; call_id?: string; name?: string; arguments?: string };
 type Inner = { type?: string; item?: Item };
@@ -321,7 +315,6 @@ function heardOut(h: LiveHandlers, text: string, ms: Ms = {}) {
   if (s) s.thinking = false;
   if (s && text) { s.work.heard = false; s.work.txAt = performance.now(); } // a holding line too: the work stays pending
   if (text) h.transcript("agent", text);
-  if (text) said = (said + text).slice(-SAID_MAX);
   if (text) onStandby("output");
   touch();
   if (text) emit({ t: "out", text, ...ms });
@@ -381,7 +374,7 @@ export function livePhase(): Phase {
   return out > SPEAKING ? "speaking" : mic > 0.12 ? "listening" : s.sb.rest === "resting" ? "resting" : s.thinking ? "thinking" : "ready";
 }
 
-/** Opens the mic and the player (with analysers for the orb); `until` starts the session's time budget. If any step
+/** Opens the mic and the player (with analysers); `until` starts the session's time budget. If any step
  *  after the mic fails, it stops the mic and closes the AudioContext it made before rethrowing, so nothing leaks. */
 async function openMedia(): Promise<Media> {
   const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -393,7 +386,7 @@ async function openMedia(): Promise<Media> {
     void ac.resume();
     const inA = ac.createAnalyser(), outA = ac.createAnalyser();
     inA.fftSize = outA.fftSize = FFT;
-    inA.smoothingTimeConstant = outA.smoothingTimeConstant = 0.5; // spectra for the blob: follow syllables, not every frame's jitter
+    inA.smoothingTimeConstant = outA.smoothingTimeConstant = 0.5; // spectra for the bars: follow syllables, not every frame's jitter
     ac.createMediaStreamSource(mic).connect(inA);
     return { mic, audio, ac, inA, outA, until: Date.now() + MAX_MS, used: { thinking: 0, commentary: 0, instructions: 0 } };
   } catch (err) {
@@ -521,7 +514,6 @@ export function stopLive(message = "") {
   const x = close(false);
   if (spare) { release(spare); spare = null; } // stopped mid-swap
   clearTopics();
-  said = ""; // the words end with the conversation: the next one starts with no mood
   set({ phase: "off", message, muted: false, standby: undefined, warning: undefined });
   x?.h.turnEnd();
   if (message && x) x.h.ended?.(message); // a lasting row in the chat: the status line's few words are easy to miss

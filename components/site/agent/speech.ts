@@ -19,7 +19,7 @@ let audio: HTMLAudioElement | null = null;
 let ctl: AbortController | null = null;
 let url: string | null = null;
 let gen = 0; // bumps on every start/stop so a slow fetch can't play over a newer request
-/** The tap that lets the settings card's blob follow what plays: one AudioContext and analyser per page, made on the
+/** The tap that lets the settings card's bars follow what plays: one AudioContext and analyser per page, made on the
  *  first play, the playing element routed through them (to the speakers), suspended after IDLE_MS of nothing. */
 let ac: AudioContext | null = null, an: AnalyserNode | null = null, src: MediaElementAudioSourceNode | null = null;
 let idleT: ReturnType<typeof setTimeout> | undefined;
@@ -54,7 +54,7 @@ export function stopSpeaking() {
 
 /** Routes `el` through the analyser once the shared context runs. The context is made and resumed here, so call it
  *  before the first await of a click when it can be. If it isn't running within RESUME_MS (Safari without a gesture),
- *  `el` plays untapped and the blob stays calm: routing it through a suspended context would silence it. */
+ *  `el` plays untapped and the bars stay at rest: routing it through a suspended context would silence it. */
 async function tap(el: HTMLAudioElement, mine: number): Promise<void> {
   try {
     if (!ac) { ac = new AudioContext(); an = ac.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0.5; an.connect(ac.destination); }
@@ -66,7 +66,7 @@ async function tap(el: HTMLAudioElement, mine: number): Promise<void> {
   } catch { /* no Web Audio: it plays untapped */ }
 }
 
-/** What is playing right now as loudness and speech bands, read the context's output latency late so the blob moves
+/** What is playing right now as loudness and speech bands, read the context's output latency late so the bars move
  *  with what is heard; null when nothing tapped is playing. Call per frame. */
 export function speechAudio(): Bands | null {
   if (!src || !an || !ac) return null;
@@ -122,7 +122,7 @@ export async function speak(text: string, force = false) {
 }
 
 /** Plays a voice's stored preview clip (a static file: no TTS call), at the visitor's speed. Like speak(), it replaces
- *  whatever is playing and sets `speaking` while it plays, so the settings card's blob talks along. */
+ *  whatever is playing and sets `speaking` while it plays, so the settings card's bars follow it. */
 export async function previewVoice(voice: string) {
   load();
   stopSpeaking();

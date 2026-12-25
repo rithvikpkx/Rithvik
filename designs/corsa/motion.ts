@@ -1,11 +1,8 @@
 "use client";
 import { useEffect, type RefObject } from "react";
-import { IDLE_RPM, MAX_RPM, deltaText, lapClock, revLights, rpmUnit } from "./telemetry";
+import { MAX_RPM, deltaText, lapClock, revLights, rpmUnit } from "./telemetry";
 import type { Garage, Telemetry } from "./scene";
-import { release as releaseShaderContext, voiceLevel } from "@/lib/shader/runtime";
-
-/** The living site: at most this many revs are added by RAG's voice (15% of the gauge's working range). */
-const VOICE_REVS = 0.15 * (MAX_RPM - IDLE_RPM);
+import { release as releaseShaderContext } from "@/lib/shader/runtime";
 
 /** Calm = reduced motion or performance mode (`html.lite`); read live so toggling takes effect at once. */
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("lite");
@@ -28,8 +25,7 @@ export function useCorsaMotion(root: RefObject<HTMLElement | null>) {
     /** Writes one frame of telemetry: the needle and rev lights every frame (CSS vars on two small elements), the
      *  numbers at a dash-display rate. */
     const show = (t: Telemetry) => {
-      const rpm = Math.min(MAX_RPM, t.rpm + voiceLevel() * VOICE_REVS); // RAG's voice lifts the needle and the readout (never the rev lights); 0 outside voice mode
-      const u = rpmUnit(rpm);
+      const u = rpmUnit(t.rpm);
       if (Math.abs(u - lastU) > 0.002) {
         lastU = u;
         hud?.style.setProperty("--rpm", u.toFixed(3));
@@ -41,7 +37,7 @@ export function useCorsaMotion(root: RefObject<HTMLElement | null>) {
       if (now - lastTxt < 90) return;
       lastTxt = now;
       if (gearEl) gearEl.textContent = String(t.gear);
-      if (rpmEl) rpmEl.textContent = String(Math.round(rpm / 10) * 10);
+      if (rpmEl) rpmEl.textContent = String(Math.round(t.rpm / 10) * 10);
       if (lapEl) lapEl.textContent = lapClock(t.lap.t);
       if (nEl) nEl.textContent = String(t.lap.n + 1).padStart(2, "0");
       if (dEl && t.lap.n > 0) {
