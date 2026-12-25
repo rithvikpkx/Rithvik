@@ -15,7 +15,7 @@ deployments after 30 days, and on 2026-12-25 nothing older than 2026-11-14 was l
 | 2026-08-14 | `15c27eb` | Last version before the v7 redesign (chat actions, security hardening) |
 | 2026-11-13 | `4e12f6f` | v7: design systems, Play, voice mode, recruiter mode |
 | 2026-11-14 | `0051f66` | v7 after its first polish round |
-| 2026-12-25 | `54f3890` | Voice upgrade, visitor memory, Design Lab looks, pixel dashboard |
+| 2026-12-25 | `356e1fe` | Voice upgrade, visitor memory, Design Lab looks, pixel dashboard |
 
 Tags `v0`–`v2` predate a history rewrite, so they are not ancestors of `main`; they still check out.
 
