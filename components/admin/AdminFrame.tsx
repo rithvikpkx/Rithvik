@@ -6,8 +6,8 @@ import Mark from "@/components/site/mark/Mark";
 import { Wave } from "./Px";
 import { Ico } from "./ui";
 
-export type Tab = "overview" | "visitors" | "chats" | "music";
-const TABS: [Tab, string, string, string][] = [["overview", "Overview", "overview", ""], ["visitors", "Visitors", "people", "/visitors"], ["chats", "Chats", "chat", "/chats"], ["music", "Music", "music", "/music"]];
+export type Tab = "overview" | "visitors" | "chats" | "music" | "handbook";
+const TABS: [Tab, string, string, string][] = [["overview", "Overview", "overview", ""], ["visitors", "Visitors", "people", "/visitors"], ["chats", "Chats", "chat", "/chats"], ["music", "Music", "music", "/music"], ["handbook", "Handbook", "book", "/handbook"]];
 
 export default function AdminFrame({ tab, base = "/admin", alerts, children }: { tab: Tab; base?: string; /** known on the overview only */ alerts?: number; children: ReactNode }) {
   const views = <>
