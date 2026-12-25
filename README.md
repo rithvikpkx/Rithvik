@@ -85,7 +85,7 @@ The site is a **Next.js 16 App Router** application. Server components fetch con
 | **AI / LLM** | LangChain + OpenAI `gpt-4o-mini` (chat, HyDE, captioning) |
 | **Embeddings** | OpenAI `text-embedding-3-small` + pgvector (HNSW) |
 | **File parsing** | `unpdf` (PDF), `mammoth` (DOCX) |
-| **Hosting** | Vercel (`dev` → preview, `main` → production) |
+| **Hosting** | Vercel (a PR merged into `dev` → preview, into `main` → production) |
 
 ### System diagram
 
