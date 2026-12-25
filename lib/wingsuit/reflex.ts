@@ -1,6 +1,7 @@
 /** Wingsuit's reflex: plain, reversible commands that need no model ("open the resume", "scroll down", "press play").
  *  It acts only when the whole sentence is one command and names exactly one thing; anything else (several requests, a
  *  negation, a question, a name it isn't sure of) is left to the planner or the chat. Pure so node:test can load it. */
+import { besidesStop, stopIn } from "./stop.ts";
 import type { Control } from "./map.ts";
 import type { Step } from "./steps.ts";
 
@@ -33,7 +34,7 @@ const WINDOW: Record<string, string> = { resume: "resume", cv: "resume", chat: "
 /** The one step `text` means, or null when a model should decide. */
 export function reflex(text: string, k: Known): Reflex | null {
   const t = plain(text);
-  if (/^(?:stop|stop it|stop that|cancel|cancel that|never ?mind)$/.test(t)) return { do: "stop" };
+  if (stopIn(text) === "stop" && !besidesStop(text)) return { do: "stop" };
   if (/^undo(?: that| it| this)?$/.test(t)) return { do: "undo" };
   if (t.length > 60 || /\b(?:don't|dont|do not|never|not|no|without|instead|but|if|then|and|or|after|before|while|when|how|why|what|which|who)\b|,/.test(t)) return null;
   let m: RegExpMatchArray | null;

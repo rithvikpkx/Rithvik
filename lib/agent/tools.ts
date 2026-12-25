@@ -36,15 +36,10 @@ const MAX_ARTIFACTS = 1;
 /** At most this many calendar lookups per step; extras are rejected. */
 const MAX_CALENDAR = 4;
 const SIDE_EFFECTS = new Set(["open_project", "show_section", "open_resume", "start_game", "switch_design", "draft_email", "request_meeting", "open_recruiter_mode", "exit_recruiter_mode", "operate", "start_tour", "use_site"]);
-/** Never run without a click, even by voice or typed command: sending something, or leaving the page. */
-const ALWAYS_A_BUTTON = new Set(["request_meeting", "open_recruiter_mode", "exit_recruiter_mode"]);
-/** Waits for a click in this context. By voice, recruiter mode is the exception (Rithvik's call, Dec 3): RAG asks out
- *  loud first, and the visitor's spoken yes is the go-ahead, so the page switches over without a button. */
-const needsButton = (name: string, ctx: ToolCtx) => ALWAYS_A_BUTTON.has(name) && !(RECRUITER_SWITCH.has(name) && ctx.live);
-/** Moving into or out of recruiter mode: a button in typed chat, at once by voice (the visitor asked out loud). */
-const RECRUITER_SWITCH = new Set(["open_recruiter_mode", "exit_recruiter_mode"]);
-/** arrange_window opening or closing a window is a side effect (a button outside voice/cursor mode, counted against the
- *  per-step cap); moving, resizing or raising one is layout and applies at once. */
+/** Waits for the visitor's click however it was asked for: sending a meeting request, erasing their drawing, a download. */
+const needsButton = (v: { name: string; args: Record<string, string> }) => v.name === "request_meeting" || (v.name === "operate" && needsClick(v.args));
+/** arrange_window opening or closing a window is a side effect (counted against the per-step cap, a button when Wingsuit
+ *  is off); moving, resizing or raising one is layout and always applies at once. */
 const isWindowToggle = (v: { name: string; args: Record<string, string> }) => v.name === "arrange_window" && (v.args.action === "open" || v.args.action === "close");
 /** Stands in for the real session id when validating a meeting request's fields; the id is checked again at send time. */
 const NO_SESSION = "00000000-0000-4000-8000-000000000000";
@@ -150,13 +145,9 @@ export function toolDefs(a: Allowed, opts: { live?: boolean } = {}): ToolDef[] {
       job: { type: "string", description: "A job posting they shared: its link or its text" },
     }),
     fn("forget_me", "Forget this visitor: erase the conversation memory you keep between visits and the details they shared about themselves, and stop remembering them on this browser. Call it only when they clearly ask you to forget them or not to remember them.", {}),
-    fn("open_recruiter_mode", `Switch to recruiter mode: a minimal, content-first page with the resume, experience, projects and an email form all open. Offer it when the visitor says they are a recruiter, hiring manager or hiring, or asks for just the essentials. ${opts.live
-      ? "Ask out loud first and call it only after the visitor says yes: by voice the page switches over at once and the conversation carries on there."
-      : "It never opens by itself: the visitor gets an \"Open recruiter mode\" button."}`, {}),
-    fn("exit_recruiter_mode", `Leave recruiter mode and go back to the full site (the designs, the toys, the case sheets), when the visitor is in recruiter mode (Page context says so) and asks to exit it, leave it or go back to the normal or full site. ${opts.live
-      ? "By voice the page switches back at once and the conversation carries on there."
-      : "The visitor gets a \"Back to the full site\" button."}`, {}),
-    fn("arrange_window", "Open, close, move, resize or bring forward one of the site's floating windows: chat (this conversation, floated as a window), email (the composer), resume, play (the games), project (the open project; open one with open_project). Use it when the visitor asks to open, close, move, resize, tile or arrange windows, e.g. resume on the left and chat on the right. Moving, resizing and bringing forward apply at once; opening or closing follows the same rule as the other actions.", {
+    fn("open_recruiter_mode", `Switch to recruiter mode: a minimal, content-first page with the resume, experience, projects and an email form all open. Offer it when the visitor says they are a recruiter, hiring manager or hiring, or asks for just the essentials. Ask first and call it only after the visitor says yes: the page switches over and the conversation carries on there.`, {}),
+    fn("exit_recruiter_mode", `Leave recruiter mode and go back to the full site (the designs, the toys, the case sheets), when the visitor is in recruiter mode (Page context says so) and asks to exit it, leave it or go back to the normal or full site. The page switches back and the conversation carries on there.`, {}),
+    fn("arrange_window", "Open, close, move, resize or bring forward one of the site's floating windows: chat (this conversation, floated as a window), email (the composer), resume, play (the games), project (the open project; open one with open_project). Use it when the visitor asks to open, close, move, resize, tile or arrange windows, e.g. resume on the left and chat on the right.", {
       window: enumOf([...WINDOWS], "Which window"),
       action: enumOf([...WINDOW_ACTIONS], "open (also places it), close, move (and/or resize), or front"),
       spot: enumOf([...SPOTS], "Where on screen; optional"),
@@ -388,8 +379,10 @@ export function validateToolCall(call: ToolCall, a: Allowed, now = new Date()): 
  *  validated (validateToolCall stays sync and pure): add an optional member here, pass it from the routes that offer
  *  the tool, and use it in that tool's screenCalls branch, like readCode for read_code. */
 export type ToolCtx = {
-  /** Screen actions run at once (voice mode, a typed command) rather than becoming buttons; the replies say so. */
+  /** Screen actions run at once (voice mode, or Wingsuit on) rather than becoming buttons; the replies say so. */
   immediate?: boolean;
+  /** False when recruiter mode hasn't come up yet in a typed chat: switching pages needs the visitor's yes first. */
+  recruiterAsked?: boolean;
   /** The voice session's tool route (/api/voice/tool): the only caller allowed the LIVE_ONLY tools. */
   live?: boolean;
   remember?: (facts: Record<string, string>) => Promise<boolean>;
@@ -509,13 +502,12 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
         : "Nothing is remembered about this visitor between visits. Tell them so; conversation logs are kept as the privacy page says, and they can email Rithvik to delete everything." });
       continue;
     }
+    if (v.name === "open_recruiter_mode" && ctx.recruiterAsked === false) { replies.push({ id: c.id, content: "Rejected: ask first, in words, whether they'd like recruiter mode; call it only after they say yes." }); continue; }
     const toggle = isWindowToggle(v);
     if ((SIDE_EFFECTS.has(v.name) || toggle) && ++effects > MAX_SIDE_EFFECTS) { replies.push({ id: c.id, content: "Rejected: too many actions this step." }); continue; }
     kept.push(v);
-    // say what really happened: moving windows always applies at once; other screen actions (opening or closing a
-    // window too) do in voice/cursor mode; a meeting request always waits for the visitor's click, and recruiter mode does
-    // except by voice
-    const acted = (v.name === "arrange_window" && !toggle) || (ctx.immediate && !needsButton(v.name, ctx) && !(v.name === "operate" && needsClick(v.args)));
+    // say what really happened: everything runs at once, except what always waits for a click, or with Wingsuit off
+    const acted = (v.name === "arrange_window" && !toggle) || (ctx.immediate && !needsButton(v));
     if (v.name === "open_recruiter_mode" && acted) { replies.push({ id: c.id, content: "Switching to recruiter mode now. Say one short line like \"Switching you over now\"; the conversation carries on there." }); continue; }
     if (v.name === "exit_recruiter_mode" && acted) { replies.push({ id: c.id, content: "Going back to the full site now. Say one short line like \"Taking you back now\"; the conversation carries on there." }); continue; }
     if (v.name === "start_tour" && acted) { replies.push({ id: c.id, content: TOUR_STARTED }); continue; }

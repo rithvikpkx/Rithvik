@@ -25,7 +25,8 @@ const store = (k: string, v: string) => { try { localStorage.setItem(k, v); } ca
 const stored = (k: string) => { try { return typeof window === "undefined" ? null : localStorage.getItem(k); } catch { return null; } };
 let on: boolean | null = null, speed = 0, ready = false;
 
-/** Whether the clone is shown at all (on unless the visitor turned it off). Off, RAG still acts, without the show. */
+/** On unless the visitor turned it off. On is also their yes to RAG acting on the page; off, what RAG proposes in typed
+ *  chat waits for a click (an explicit command, or voice mode, still runs, without the clone). */
 export const wingOn = (): boolean => (on ??= stored(KEY) !== "0");
 export function setWing(v: boolean) { on = v; store(KEY, v ? "1" : "0"); if (!v) halt("Wingsuit was turned off"); outline(); subs.forEach((f) => f()); }
 /** How fast the clone moves: 1 is normal. */

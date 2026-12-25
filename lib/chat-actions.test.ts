@@ -31,88 +31,55 @@ const chunk = (
   similarity = 0.6,
 ): PrimaryChunkMeta => ({ source_table, source_id: "x", metadata, similarity });
 
-const NEUTRAL = "tell me about that";
-
-test("a project yields its link plus a scroll to that specific card", () => {
-  const a = deriveActions([chunk("projects", { slug: "boilerframe", title: "BoilerFrame" })], LINKS, NEUTRAL, 0.7);
-  assert.deepEqual(a[0], {
-    type: "open_link",
-    label: "View on GitHub",
-    url: "https://github.com/rithvikpkx/BoilerFrame",
-  });
-  assert.ok(a.some((x) => x.type === "scroll_to" && x.target === "project-boilerframe"));
-});
-
-test("a project with no links still offers the scroll", () => {
-  const a = deriveActions([chunk("projects", { slug: "no-links", title: "Thing" })], LINKS, NEUTRAL, 0.7);
-  assert.equal(a.length, 1);
-  assert.equal(a[0].type, "scroll_to");
+test("a project yields its link", () => {
+  const a = deriveActions([chunk("projects", { slug: "boilerframe", title: "BoilerFrame" })], LINKS, 0.7);
+  assert.deepEqual(a, [{ type: "open_link", label: "View on GitHub", url: "https://github.com/rithvikpkx/BoilerFrame" }]);
 });
 
 test("a javascript: URL in the database is dropped", () => {
-  const a = deriveActions([chunk("projects", { slug: "hostile", title: "Hostile" })], LINKS, NEUTRAL, 0.7);
-  assert.ok(!a.some((x) => x.type === "open_link"));
+  const a = deriveActions([chunk("projects", { slug: "hostile", title: "Hostile" })], LINKS, 0.7);
+  assert.deepEqual(a, []);
 });
 
-test("experience maps to its org link and its own anchor", () => {
-  const a = deriveActions([chunk("experience", { slug: "code-ninjas-ir", org: "Code Ninjas" })], LINKS, NEUTRAL, 0.7);
+test("experience maps to its org link", () => {
+  const a = deriveActions([chunk("experience", { slug: "code-ninjas-ir", org: "Code Ninjas" })], LINKS, 0.7);
   assert.ok(a.some((x) => x.type === "open_link" && x.url === "https://codeninjas.com/"));
-  assert.ok(a.some((x) => x.type === "scroll_to" && x.target === "experience-code-ninjas-ir"));
 });
 
-test("education maps to the education anchor", () => {
-  const a = deriveActions([chunk("education", { school: "Purdue University" })], LINKS, NEUTRAL, 0.7);
-  assert.ok(a.some((x) => x.type === "scroll_to" && x.target === "education"));
+test("education maps to the school link", () => {
+  const a = deriveActions([chunk("education", { school: "Purdue University" })], LINKS, 0.7);
+  assert.deepEqual(a.map((x) => x.url), ["https://purdue.edu/"]);
 });
 
-test("site_content keys map to their sections", () => {
-  const bento = deriveActions([chunk("site_content", { key: "bento.building" })], LINKS, NEUTRAL, 0.7);
-  assert.ok(bento.some((x) => x.type === "scroll_to" && x.target === "bento"));
-  const hero = deriveActions([chunk("site_content", { key: "hero.tagline" })], LINKS, NEUTRAL, 0.7);
-  assert.ok(hero.some((x) => x.type === "scroll_to" && x.target === "about"));
-});
-
-test("a contact chunk offers the composer", () => {
-  const a = deriveActions([chunk("site_content", { key: "contact.link.email" })], LINKS, NEUTRAL, 0.7);
-  assert.ok(a.some((x) => x.type === "open_composer"));
-});
-
-test("contact intent offers the composer even when retrieval points elsewhere", () => {
-  const a = deriveActions(
-    [chunk("projects", { slug: "boilerframe", title: "BoilerFrame" })],
-    LINKS,
-    "how can I get in touch with him?",
-    0.7,
-  );
-  assert.ok(a.some((x) => x.type === "open_composer"));
+test("site content offers nothing: on-page actions are not buttons", () => {
+  const a = deriveActions([chunk("site_content", { key: "contact.link.email" })], LINKS, 0.7);
+  assert.deepEqual(a, []);
 });
 
 test("no actions below the relevance floor", () => {
   const weak = ACTION_SIMILARITY_FLOOR - 0.01;
-  const a = deriveActions([chunk("projects", { slug: "boilerframe", title: "B" })], LINKS, NEUTRAL, weak);
+  const a = deriveActions([chunk("projects", { slug: "boilerframe", title: "B" })], LINKS, weak);
   assert.deepEqual(a, []);
 });
 
 test("the relevance gate is independent of the target chunk's own score", () => {
   // A strong target chunk must NOT rescue an off-topic question: the gate comes
   // from the bare-question retrieval, the target from the HyDE one.
-  const a = deriveActions([chunk("projects", { slug: "boilerframe", title: "B" }, 0.99)], LINKS, NEUTRAL, 0.1);
+  const a = deriveActions([chunk("projects", { slug: "boilerframe", title: "B" }, 0.99)], LINKS, 0.1);
   assert.deepEqual(a, []);
 });
 
 test("no chunks yields no actions", () => {
-  assert.deepEqual(deriveActions([], LINKS, NEUTRAL, 0.7), []);
+  assert.deepEqual(deriveActions([], LINKS, 0.7), []);
 });
 
-test("never exceeds the cap, and links outrank scrolls", () => {
+test("never exceeds the cap", () => {
   const a = deriveActions(
     [chunk("projects", { slug: "citizen-happiness", title: "Citizen Happiness" })],
     LINKS,
-    NEUTRAL,
     0.7,
   );
   assert.equal(a.length, MAX_ACTIONS);
-  assert.ok(a.every((x) => x.type === "open_link"), "both links should win over the scroll");
 });
 
 test("only the top-ranked chunk is used", () => {
@@ -122,15 +89,14 @@ test("only the top-ranked chunk is used", () => {
       chunk("projects", { slug: "boilerframe", title: "BoilerFrame" }, 0.8),
     ],
     LINKS,
-    NEUTRAL,
     0.7,
   );
-  assert.ok(!a.some((x) => x.type === "scroll_to" && x.target.startsWith("project-")));
+  assert.deepEqual(a.map((x) => x.url), ["https://purdue.edu/"]);
 });
 
 test("missing/!null metadata never throws", () => {
   assert.doesNotThrow(() =>
-    deriveActions([{ source_table: "projects", source_id: "x", metadata: null, similarity: 0.9 }], LINKS, NEUTRAL, 0.7),
+    deriveActions([{ source_table: "projects", source_id: "x", metadata: null, similarity: 0.9 }], LINKS, 0.7),
   );
 });
 
@@ -163,14 +129,8 @@ test("normalizeActions rejects malformed payloads", () => {
   assert.deepEqual(normalizeActions(null), []);
   assert.deepEqual(normalizeActions("nope"), []);
   assert.deepEqual(normalizeActions([{ type: "open_link", label: "x" }]), []); // no url
-  assert.deepEqual(normalizeActions([{ type: "made_up", label: "x" }]), []);
+  assert.deepEqual(normalizeActions([{ type: "scroll_to", label: "x", target: "about" }]), []); // answers cached before links-only
   assert.deepEqual(normalizeActions([{ type: "open_link", label: "", url: "https://a.com" }]), []);
-});
-
-test("normalizeActions rejects a scroll target that isn't a bare element id", () => {
-  assert.deepEqual(normalizeActions([{ type: "scroll_to", label: "go", target: "#a .b" }]), []);
-  assert.deepEqual(normalizeActions([{ type: "scroll_to", label: "go", target: "body > *" }]), []);
-  assert.equal(normalizeActions([{ type: "scroll_to", label: "go", target: "project-x" }]).length, 1);
 });
 
 test("normalizeActions strips a hostile url from an otherwise valid action", () => {
@@ -178,7 +138,7 @@ test("normalizeActions strips a hostile url from an otherwise valid action", () 
 });
 
 test("normalizeActions enforces the cap", () => {
-  const many = Array.from({ length: 6 }, () => ({ type: "open_composer", label: "Email" }));
+  const many = Array.from({ length: 6 }, () => ({ type: "open_link", label: "x", url: "https://a.com" }));
   assert.equal(normalizeActions(many).length, MAX_ACTIONS);
 });
 

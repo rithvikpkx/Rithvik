@@ -273,7 +273,7 @@ export default function AgentDock() {
           }}>
             <span className="agent-title"><span className="at-mark" aria-hidden="true">✻</span> RAG</span>
             <span className="agent-actions">
-              <button type="button" className="ag-btn ag-cursor" aria-pressed={wing} aria-label={wing ? "Wingsuit on: watch RAG work the page with a copy of your cursor" : "Wingsuit off: RAG works the page without showing a cursor"} onClick={() => setWing(!wing)}>
+              <button type="button" className="ag-btn ag-cursor" aria-pressed={wing} aria-label={wing ? "Wingsuit on: watch RAG work the page with a copy of your cursor" : "Wingsuit off: RAG asks with a button before it does anything"} onClick={() => setWing(!wing)}>
                 <Icon name="mouse-pointer-2" /><span>Wingsuit</span>
               </button>
               <button type="button" className="ag-btn" aria-label="Copy chat as Markdown" title="Copy chat" disabled={!agent.canExport} onClick={agent.copyChat}><Icon name="copy" /></button>

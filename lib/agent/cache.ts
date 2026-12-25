@@ -25,11 +25,11 @@ export const normalizeQuestion = normalizeForMatch;
 const DEICTIC = /\b(this|these|that|those|here|above|below|it|its|they|them|their|current|currently|today|tonight|tomorrow)\b/i;
 
 /** Whether this request may read or write the cache: a visitor's first turn, no quoted selection, no open case sheet,
- *  no page- or time-relative wording, no remembered visitor (their name and company are in the prompt), cursor mode off
- *  (the answer narrates on-screen actions), never the owner, and never an eval run unless it opted in (x-eval-cache: on). */
-export function cacheable(o: { evalRun: boolean; evalOptIn: boolean; owner: boolean; history: number; selection?: string; caseSlug?: string; knownVisitor?: boolean; cursor?: boolean; question: string }): boolean {
+ *  no page- or time-relative wording, no remembered visitor (their name and company are in the prompt), not a command
+ *  (its answer narrates what happens on screen), never the owner, and never an eval run unless it opted in (x-eval-cache: on). */
+export function cacheable(o: { evalRun: boolean; evalOptIn: boolean; owner: boolean; history: number; selection?: string; caseSlug?: string; knownVisitor?: boolean; command?: boolean; question: string }): boolean {
 	if (o.owner || (o.evalRun && !o.evalOptIn)) return false;
-	if (o.knownVisitor || o.cursor || o.caseSlug) return false;
+	if (o.knownVisitor || o.command || o.caseSlug) return false;
 	return o.history === 0 && !o.selection && !DEICTIC.test(o.question);
 }
 
