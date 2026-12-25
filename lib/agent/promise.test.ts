@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GRACE_MS, brokenPromise, claimOf } from "./promise.ts";
+import { GRACE_MS, brokenPromise, claimAfterCommand, claimOf } from "./promise.ts";
 
 test("claimOf: promises to act", () => {
   for (const s of ["I'll switch the theme now.", "Okay, I’ll go ahead and open the resume.", "Sure! Switching to Mercury.", "On it.", "Let me pull up BoilerFrame.", "Let me take you to his experience.", "I'm opening it."])
@@ -16,6 +16,11 @@ test("claimOf: offers, questions and plain talk are not claims", () => {
 test("claimOf: an unfinished sentence waits until it settles", () => {
   assert.equal(claimOf("I'll switch it"), null);
   assert.equal(claimOf("I'll switch it", true), "promise");
+});
+test("claimAfterCommand: any plain yes counts, a question or a refusal doesn't", () => {
+  for (const s of ["Sure — I’ll set that right up.", "You got it.", "Playing it now."]) assert.equal(claimAfterCommand(s), "promise", s);
+  for (const s of ["Which record would you like?", "Sorry, I can’t do that here.", "Sure", ""]) assert.equal(claimAfterCommand(s), null, s);
+  assert.equal(claimAfterCommand("Sure", true), "promise");
 });
 test("brokenPromise: only when nothing ran for this request, after the grace period", () => {
   const t = { now: 10_000, claimAt: 10_000 - GRACE_MS, askAt: 5000, toolAt: -Infinity };

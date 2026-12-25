@@ -13,6 +13,14 @@ const MAYBE = /\?\s*$|\bif you\b|\bif that\b|\bwant me\b/i;
 
 export type Claim = "promise" | "done";
 
+/** RAG answered a request to do something with words alone ("Sure, I'll set that right up"): whatever it said, unless it
+ *  asked something back or refused, the visitor now expects it to happen. */
+export function claimAfterCommand(text: string, settled = false): Claim | null {
+  const t = text.trim();
+  if (!t || (!settled && !/[.!?]["'”’]?$/.test(t)) || /\?["'”’]?\s*$/.test(t) || /\b(?:can['’]?t|cannot|unable|sorry|not able|isn['’]t|only rithvik)\b/i.test(t)) return null;
+  return "promise";
+}
+
 /** What the words claim about the page: something about to happen, something already done, or nothing. A last sentence
  *  still being spoken (no full stop yet) counts only once `settled`, since it may turn out to be a question. */
 export function claimOf(text: string, settled = false): Claim | null {

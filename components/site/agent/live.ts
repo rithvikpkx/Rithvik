@@ -6,7 +6,8 @@ import { MAX_APPEND, sayContent, spokenDone, type SaySample, type SpokenResult }
 import { IDLE_TICK_MS, idleTick } from "@/lib/voice-idle";
 import { openWindows, type PageContext } from "@/lib/agent/context";
 import { feedMeter } from "@/lib/agent/session-meter";
-import { brokenPromise, claimOf, type Claim } from "@/lib/agent/promise";
+import { brokenPromise, claimAfterCommand, claimOf, type Claim } from "@/lib/agent/promise";
+import { isCommand } from "@/lib/wingsuit/reflex";
 import { SILENT, lag, lagLine, readBands, type Bands } from "@/lib/voice-audio";
 
 /** Voice mode: one live voice session over WebRTC (mic up, voice down, events on the "oai-events" data channel), as a
@@ -36,6 +37,9 @@ export type LiveHandlers = {
   turnEnd: () => void;
   /** Runs one tool call on the page (validated by the server first) and resolves to the result text for the model. */
   tool: (name: string, args: string) => Promise<string>;
+  /** RAG agreed to `ask` but never handed it over: the page may do it itself (Wingsuit has usually planned it already).
+   *  Resolves to what happened, or null when it can't. */
+  rescue?: (ask: string) => Promise<string> | null;
   /** The conversation so far as plain text, so a new session (or one resumed after a page load) continues it. */
   history?: () => string;
   /** Called once a start attempt settles, so the status bar can show the voice window. */
@@ -280,11 +284,17 @@ async function onCall(h: LiveHandlers, it: Item) {
 function vowCheck(x: Session, now: number) {
   const v = x.vow;
   if (v.told || !v.said || !x.work.ask || pending(x) || narrating > 0 || x.sb.rest === "resting") return;
-  if (!v.claim && (v.claim = claimOf(v.said, now - v.saidAt > 800))) v.claimAt = now;
+  if (!v.claim && (v.claim = isCommand(x.work.ask) ? claimAfterCommand(v.said, now - v.saidAt > 800) : claimOf(v.said, now - v.saidAt > 800))) v.claimAt = now;
   if (!brokenPromise(v.claim, { now, claimAt: v.claimAt, askAt: v.askAt, toolAt: v.toolAt })) return;
   v.told = true;
   console.info("[live] RAG claimed an action that never ran:", v.said.slice(0, 200));
   emit({ t: "broken", said: v.said });
+  const saved = x.h.rescue?.(x.work.ask);
+  if (saved) {
+    x.work.tools++; v.toolAt = now; // pending work, like a tool call
+    void saved.then((r) => { x.work.tools--; if (s === x) append("instructions", `The page has now carried out the visitor's last request itself. Result: ${sayContent(r).slice(0, 500)} Say what happened in a few words; don't delegate it again.`, "vow"); });
+    return;
+  }
   append("instructions", `No action has run on the visitor's page since their last words ("${sayContent(x.work.ask).slice(0, 200)}"), but you spoke as if one had. If they asked for it, delegate it to the backend now, and say it worked only once the backend tells you so. If they didn't ask for anything on the page, carry on and don't mention this.`, "vow");
 }
 

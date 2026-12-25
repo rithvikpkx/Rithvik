@@ -35,8 +35,8 @@ export const SIZES = ["small", "medium", "large", "full"] as const;
 const MAX_ARTIFACTS = 1;
 /** At most this many calendar lookups per step; extras are rejected. */
 const MAX_CALENDAR = 4;
-const SIDE_EFFECTS = new Set(["open_project", "show_section", "open_resume", "start_game", "switch_design", "draft_email", "request_meeting", "open_recruiter_mode", "exit_recruiter_mode", "operate", "start_tour"]);
-/** Never run without a click, even in voice or cursor mode: sending something, or leaving the page. */
+const SIDE_EFFECTS = new Set(["open_project", "show_section", "open_resume", "start_game", "switch_design", "draft_email", "request_meeting", "open_recruiter_mode", "exit_recruiter_mode", "operate", "start_tour", "use_site"]);
+/** Never run without a click, even by voice or typed command: sending something, or leaving the page. */
 const ALWAYS_A_BUTTON = new Set(["request_meeting", "open_recruiter_mode", "exit_recruiter_mode"]);
 /** Waits for a click in this context. By voice, recruiter mode is the exception (Rithvik's call, Dec 3): RAG asks out
  *  loud first, and the visitor's spoken yes is the go-ahead, so the page switches over without a button. */
@@ -129,7 +129,7 @@ export function toolDefs(a: Allowed, opts: { live?: boolean } = {}): ToolDef[] {
   return [
     fn("open_project", "Open a project's case sheet on the page.", { slug: enumOf(a.projects.map((p) => p.slug), "Project slug") }, ["slug"]),
     fn("show_section", "Scroll the page to a section.", { id: enumOf(sections, "Section id") }, ["id"]),
-    fn("open_resume", "Open Rithvik's resume."),
+    fn("open_resume", "Open Rithvik's resume. For \"how do I open it\" or \"where is it\", call use_site instead: it points at the button."),
     fn("start_game", "Open one of the site's mini games.", { id: enumOf(a.games.map((g) => g.id), "Game id") }, ["id"]),
     fn("switch_design", "Switch the site's visual design or colour palette.", { id: enumOf(a.looks.map((l) => l.id), "Design id or palette slug") }, ["id"]),
     fn("draft_email", "Open the email composer to Rithvik, prefilled. It never sends; the visitor reviews and sends.", {
@@ -167,6 +167,9 @@ export function toolDefs(a: Allowed, opts: { live?: boolean } = {}): ToolDef[] {
       action: { type: "string", description: "One of that target's actions (SITE CONTROLS)" },
       args: { type: "object", description: "That action's arguments (SITE CONTROLS); omit when it takes none" },
     }, ["target", "action"]),
+    fn("use_site", "Work the page for the visitor with Wingsuit, which sees every button, link, slider, switch and field on it. Use it for (1) several things in one request (\"play a record and turn the volume down\"), (2) any control the other tools don't cover, (3) showing where something is (\"how do I open his resume?\": it outlines the button), (4) highlighting words on the page or resume. For one plain action another tool covers, use that tool. It never sends or signs in: it waits for the visitor there. The result says what really happened and what is on screen now.", {
+      goal: { type: "string", description: "What to do, in one plain sentence with every step, in order. Spell out what \"it\" or \"that\" means." },
+    }, ["goal"]),
     fn("local_time", "Current local time in one of Rithvik's places.", { place: enumOf(a.places.map((p) => p.city), "City") }, ["place"]),
     fn("render_artifact", `Show the visitor a small chart or table of facts that are in the Profile or Records, drawn by the site from your data. Use only when a visual genuinely beats prose: a timeline of roles, a comparison of projects, skills by area, a few headline stats. Never invent numbers or dates; if the facts aren't there, answer in text. It renders at once and nothing needs confirming. Limits: up to ${MAX_POINTS} points, ${MAX_SERIES} series, ${MAX_ROWS} rows x ${MAX_COLS} columns, text up to ${MAX_TEXT} chars, finite numbers, no links or markup. data shape by type: bar|line|area {labels:[..], series:[{name, values:[numbers, one per label]}]}; donut {slices:[{label, value}]} (up to 8); timeline {items:[{label, start:"2024" or "2024-06", end?:"2025-01" or "present", note?}]}; table {columns:[..], rows:[[cells..]]}; stats {items:[{label, value, note?}]} (up to 8); graph {nodes:[{id,label,group?}], edges:[{from,to}]}; html {html:"<markup>", height: px 120-640} — your own custom visual (see html below).
 html: for "make a visual / infographic / summary card / something cool", design a polished, self-contained visual: HTML with one inline <style> block and inline SVG, ~600px wide and responsive (flex/grid, wraps). Theme colours are CSS variables: var(--fg) text, var(--muted) secondary, var(--accent) highlight, var(--line) hairlines, var(--bg) background; mix them with color-mix() and gradients. CSS animations and transitions are welcome (subtle: fade/slide in, growing bars, a glowing timeline). NOT allowed and stripped: scripts, event handlers, links, images, iframes, forms, external fonts or any URL. Every fact, number and date must come from the Profile or Records. Keep it under ${MAX_HTML} characters.`, {
@@ -264,6 +267,7 @@ export function validateToolCall(call: ToolCall, a: Allowed, now = new Date()): 
   const s = (k: string) => (typeof raw[k] === "string" ? (raw[k] as string).trim().toLowerCase() : "");
   const id = call.id;
   switch (call.name) {
+    case "use_site": { const goal = plain(raw.goal, 500); return goal ? { id, name: call.name, args: { goal } } : null; }
     case "open_project": {
       const p = a.projects.find((x) => x.slug === s("slug") || x.title.toLowerCase() === s("slug"));
       return p ? { id, name: call.name, args: { slug: p.slug } } : null;
@@ -384,7 +388,7 @@ export function validateToolCall(call: ToolCall, a: Allowed, now = new Date()): 
  *  validated (validateToolCall stays sync and pure): add an optional member here, pass it from the routes that offer
  *  the tool, and use it in that tool's screenCalls branch, like readCode for read_code. */
 export type ToolCtx = {
-  /** Screen actions run at once (voice mode, cursor mode) rather than becoming buttons; the replies say so. */
+  /** Screen actions run at once (voice mode, a typed command) rather than becoming buttons; the replies say so. */
   immediate?: boolean;
   /** The voice session's tool route (/api/voice/tool): the only caller allowed the LIVE_ONLY tools. */
   live?: boolean;
