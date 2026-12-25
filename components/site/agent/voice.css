@@ -29,17 +29,17 @@
 @keyframes vo-morph { 50% { border-radius: 58% 42% 40% 60% / 44% 60% 40% 56%; } }
 @keyframes vo-spin { to { rotate: 1turn; } }
 /* thinking: the orb tightens and spins fast; ready: a slow idle breath */
-.agent-bar[data-live="thinking"] .vo-orb i { animation-duration: 1.2s, 1.1s; }
-.agent-bar[data-live="thinking"] .vo-orb { scale: .9; }
-.agent-bar[data-live="ready"] .vo-orb, .agent-bar[data-live="connecting"] .vo-orb, .agent-bar[data-live="switching"] .vo-orb { animation: vo-idle 2.6s ease-in-out infinite; }
+.live-host[data-live="thinking"] .vo-orb i { animation-duration: 1.2s, 1.1s; }
+.live-host[data-live="thinking"] .vo-orb { scale: .9; }
+.live-host[data-live="ready"] .vo-orb, .live-host[data-live="connecting"] .vo-orb, .live-host[data-live="switching"] .vo-orb { animation: vo-idle 2.6s ease-in-out infinite; }
 @keyframes vo-idle { 50% { scale: 1.12; } }
-.agent-bar[data-live="connecting"] .vo-orb, .agent-bar[data-live="switching"] .vo-orb, .agent-bar[data-live="resting"] .vo-orb { opacity: .5; }
+.live-host[data-live="connecting"] .vo-orb, .live-host[data-live="switching"] .vo-orb, .live-host[data-live="resting"] .vo-orb { opacity: .5; }
 .ls { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; }
 .ls .vb { color: color-mix(in srgb, var(--a-fg) 58%, var(--a-bg)); } /* the visitor in grey, RAG in the accent colour */
-.agent-bar:is([data-live="speaking"], [data-live="thinking"]) .ls .vb { color: var(--a-accent); }
+.live-host:is([data-live="speaking"], [data-live="thinking"]) .ls .vb { color: var(--a-accent); }
 .ls-word { flex: none; width: 80px; font: 400 13.5px/1 var(--a-text); color: var(--a-fg); }
 .ls .vb { flex: 1; }
-.agent-bar:is([data-live="resting"], [data-live="connecting"]) .vb { opacity: .5; }
+.live-host:is([data-live="resting"], [data-live="connecting"]) .vb { opacity: .5; }
 @media (prefers-reduced-motion: reduce) { .vo-orb { transition: none; } .vo-orb, .vo-orb i { animation: none !important; } }
 html.lite .vo-orb, html.lite .vo-orb i { animation: none !important; }
 /* the voice bars (VoiceBars.tsx): full height, scaled by the frame loop */
