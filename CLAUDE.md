@@ -262,6 +262,7 @@ RLS: content tables are `SELECT`-public (each gated on `published` where the col
 - `rate_limit_rpc_migration.sql` — `rate_limit_hits` + atomic `rate_limit_hit()` RPC (per-bucket advisory lock, per-key + global caps; execute revoked from anon/authenticated); prunes `chat_requests`
 - `v7_content_migration.sql` — v7 columns (projects headline/kind/icon/ctx/v7_order, experience period, education focus/grad) + `v7.*` site_content seeds; seed-only, never overwrites edits
 - `v7_faq_refresh_migration.sql` — owner's general FAQ, no graduation/start-date placeholders, `profile.work_authorization`
+- `private_cost_settings_migration.sql` — **security**: hides `costs.*` rows of the public `site_content` table (the OpenAI balance) from anon/authenticated reads; apply before a balance is saved
 - `agent_cache_purge_migration.sql` — one-time delete of every `agent_cache` row (answers cached before the personalisation fix); apply after deploying it
 - `uptime_cron_migration.sql` — schedules the `rithvik-uptime` pg_cron job (unschedules first, idempotent); needs `agent_cache_metrics_migration.sql`
 
