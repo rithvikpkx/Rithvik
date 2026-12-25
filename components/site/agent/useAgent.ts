@@ -1,9 +1,11 @@
 "use client";
 import { speak, stopSpeaking } from "./speech";
-import { cursorOn, perform } from "./cursor";
-import { RESUME_KEY, comment, liveActive, liveId, liveQuiet } from "./live";
+import { cursorOn, perform, performAsync } from "./cursor";
+import { windowEl } from "../windows/stack";
+import { outcomeReply, refusal, settled, windowOpen, type Check } from "./outcome";
+import { RESUME_KEY, comment, liveActive, liveId, liveQuiet, onLive } from "./live";
 import { play } from "./sfx";
-import { LOOK_WAIT, lookAllowed, operate } from "../play/bus";
+import { LOOK_WAIT, lookTurn, operate } from "../play/bus";
 import { needsClick, operateLabel } from "@/lib/agent/operate";
 import { adminHeaders } from "@/lib/admin-tab";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -11,7 +13,7 @@ import { historyMessages, loadHistory, pushHistory, saveHistory, stepHistory } f
 import { IGNORE_SELECTOR } from "@/lib/agent/ask";
 import { isTyping } from "./keys";
 import { panelCoversPage } from "./highlight";
-import { lookPoint, reveal } from "./visible";
+import { lookPoint, reveal, spotOf } from "./visible";
 import { resolveTarget } from "@/lib/agent/targets";
 import { parseArtifact } from "@/lib/agent/artifacts";
 import { parseDiagram } from "@/lib/agent/diagram";
@@ -36,6 +38,7 @@ import { buildTranscriptMarkdown, transcriptFilename } from "@/lib/transcript";
 import { feedDelta, flushTurns, liveTurns, type TurnOp, type Who } from "@/lib/voice-turns";
 import { runSlash } from "./slash";
 import { answerStarter } from "./starters";
+import type { LookOutcome } from "../DesignProvider";
 import type { Design, Item, NewItem, Turn } from "./types";
 import { markActing, startTour, tourControl } from "./tour";
 import { setCopilot } from "./copilot";
@@ -73,6 +76,12 @@ type Offer = { key: string; label: string; go: () => void | Promise<boolean>; de
 
 /** A page selection older than this is no longer what the next question is about (ms). */
 const SELECTION_TTL = 2 * 60_000;
+/** The longest a voice action may take before the model is told it may not have happened (a toy's own limit is 10 s). */
+const ACTION_MS = 15_000;
+/** Why a look switch did not happen, worded for the visitor; the outcomes left out are fine. */
+const LOOK_WHY: Partial<Record<LookOutcome, string>> = {
+  unknown: "that look isn't on this page", failed: "the look didn't load", replaced: "another look was picked meanwhile",
+};
 /** What the opening and closing buttons of arrange_window call each window. */
 const WINDOW_NAMES: Record<string, string> = { chat: "the chat", email: "the email window", resume: "the resume", play: "Play", project: "the project", code: "the code window" };
 /** arrange_window "open" keys match the other tools' keys for the same window, so one button covers both. */
@@ -320,8 +329,25 @@ export function useAgent(host: Host) {
       if (!(now || cursor) || extra?.once) return offer(key, label, go, extra);
       const mine = () => { markActing(); return go(); }; // what RAG opens itself never prompts a co-pilot remark
       if (cursor) perform(e.name, a, mine); else mine();
-      if (!key.startsWith("design:")) add({ kind: "tool", name: tool.name, args: tool.args, result: label.replace(/^[↗↓]\s*/, "") }); // a design switch logs its own row, with undo
+      add({ kind: "tool", name: tool.name, args: tool.args, result: label.replace(/^[↗↓]\s*/, "") });
     };
+    /** Adds an action's row once its outcome is known, says so in a toast when typed (the answer text is already out),
+     *  and returns the reply for the voice model. `why` is "" when it worked. */
+    const report = (did: string, why: string): string => {
+      add({ kind: "tool", name: tool.name, args: tool.args, result: why ? `Didn't happen: ${why}` : did });
+      if (why && !now) host.toast(`${did}: ${why}`);
+      return outcomeReply(did, why);
+    };
+    /** act() for something the page can check: at once, it resolves only after `check` sees the effect (or gives up), so
+     *  neither the row nor RAG claims an action that didn't happen. */
+    const actChecked = (key: string, label: string, go: () => void, check: Check): void | Promise<string> => {
+      if (!(now || cursor)) return offer(key, label, go);
+      const mine = () => { markActing(); go(); };
+      const ran = cursor ? performAsync(e.name, a, mine) : Promise.resolve(mine());
+      return ran.then(() => settled(check)).then((why) => report(label.replace(/^[↗↓]\s*/, ""), why));
+    };
+    /** Nothing to act on here: the voice hears why (never the server's "done"); typed chat just offers nothing. */
+    const cannot = (why: string) => (now ? `Rejected: ${why}` : undefined);
     switch (e.name) {
       case "read_code":
         add({ kind: "tool", name: "ReadCode", args: [a.repo, a.path].filter(Boolean).join(", ") || "repos", result: e.result ?? "read" });
@@ -353,12 +379,18 @@ export function useAgent(host: Host) {
         // opening or closing a window is a side effect like the others: a button (at once in voice/cursor mode)
         if (a.action === "open" || a.action === "close") {
           const key = a.action === "close" ? `close:${a.window}` : OPEN_KEYS[a.window] ?? `open:${a.window}`;
-          act(key, `${a.action === "open" ? "Open" : "Close"} ${WINDOW_NAMES[a.window] ?? a.window}`, () => { host.arrange?.(a); });
-          return;
+          let why = "";
+          return actChecked(key, `${a.action === "open" ? "Open" : "Close"} ${WINDOW_NAMES[a.window] ?? a.window}`,
+            () => { why = refusal(host.arrange?.(a) ?? "Rejected: windows can't be arranged on this page."); },
+            () => why || windowOpen(a.window) === (a.action === "open"));
         }
-        // moving, resizing or raising what is already open is layout only: no navigation or data, so it applies at once
-        add({ kind: "tool", name: tool.name, args: tool.args, result: host.arrange?.(a) ?? "Not available here" });
-        return;
+        // moving, resizing or raising what is already open is layout only: no navigation or data, so it applies at once.
+        // A window opened a moment ago may still be mounting, so it is waited for; one that isn't open can't be moved.
+        return settled(() => windowOpen(a.window), 1500).then((shut) => {
+          const r = shut ? "" : host.arrange?.(a) ?? "Rejected: windows can't be arranged on this page.", name = WINDOW_NAMES[a.window] ?? a.window;
+          const why = shut ? `${name} isn't open` : refusal(r);
+          return report(why ? `Arrange ${name}` : r, why);
+        });
       case "local_time":
         add({ kind: "tool", name: tool.name, args: tool.args, result: e.result ?? "time unavailable" });
         return;
@@ -371,27 +403,43 @@ export function useAgent(host: Host) {
         const d = host.design;
         const entry = d?.entries.find((x) => x.id === a.id);
         // no design engine on this page (recruiter mode) or a look it doesn't list: never let the server's "done" stand
-        if (!d || !entry) return now ? "Rejected: the look can't be changed on this page." : undefined;
+        if (!d || !entry) return cannot("the look can't be changed on this page.");
         const name = entry.kind === "design" ? entry.meta.name : entry.name;
-        // acting at once, the agent may not flash the page: one look change per 3 s, three per 10 s
-        if ((now || cursor) && !lookAllowed()) { if (now) return LOOK_WAIT; host.toast("The look just changed. Ask again in a moment."); return; }
-        act(`design:${a.id}`, `Switch to ${name}`, () => {
-          const prev = d.current;
-          d.setDesign(a.id);
-          add({ kind: "tool", name: "SwitchDesign", args: a.id, result: `Applied ${name}` }, () => d.setDesign(prev));
-        });
-        return;
+        /** Switches, then logs and answers with how it ended; the row's Undo goes back to the look before. */
+        const change = async (): Promise<string> => {
+          const prev = hostRef.current.design?.current ?? d.current;
+          const out = await d.setDesign(a.id), why = LOOK_WHY[out] ?? "";
+          if (why) return report(`Switch to ${name}`, why);
+          if (out === "same") return `Nothing to change: ${name} is already the look on screen. Tell the visitor.`;
+          add({ kind: "tool", name: tool.name, args: a.id, result: `Applied ${name}` }, () => { void d.setDesign(prev); });
+          return outcomeReply(`switched to ${name}`, "");
+        };
+        if (!(now || cursor)) { offer(`design:${a.id}`, `Switch to ${name}`, () => { void change(); }); return; }
+        return (async () => {
+          // acting at once, the agent may not flash the page (one look change per 3 s, three per 10 s): wait the turn
+          if (hostRef.current.design?.current !== a.id && !(await lookTurn())) {
+            if (!now) host.toast("The look just changed. Ask again in a moment.");
+            return LOOK_WAIT;
+          }
+          let done: Promise<string> | undefined;
+          const go = () => { markActing(); done = change(); };
+          if (cursor) await performAsync(e.name, a, go); else go();
+          return done ?? outcomeReply(`Switch to ${name}`, "the action was dropped");
+        })();
       }
       case "open_project": {
         const p = host.content.projects.find((x) => x.slug === a.slug);
-        if (p) act(`case:${p.slug}`, `↗ Open ${p.title}`, () => host.openCase(p.slug));
-        return;
+        if (!p) return cannot("that project isn't on this page.");
+        return actChecked(`case:${p.slug}`, `↗ Open ${p.title}`, () => host.openCase(p.slug),
+          () => windowEl("project")?.getAttribute("aria-label") === `Project: ${p.title}`);
       }
       case "show_section": {
-        if (!/^[a-z0-9-]+$/.test(a.id ?? "")) return;
-        const r = resolveTarget(a.id);
-        act(`scroll:${a.id}`, `↓ Go to ${sectionName(a.id)}`, () => (r.kind === "case" ? scroll([a.id, "work"]) : scroll(r.ids)));
-        return;
+        if (!/^[a-z0-9-]+$/.test(a.id ?? "")) return cannot("there is no such section.");
+        const r = resolveTarget(a.id), ids = r.kind === "case" ? [a.id, "work"] : r.ids;
+        const el = ids.map((id) => document.getElementById(id)).find(Boolean);
+        // every target falls back to the top of the page: going there instead is not going to the section
+        if (!el || (el.id === "top" && a.id !== "top")) return cannot("this page has no such section.");
+        return actChecked(`scroll:${a.id}`, `↓ Go to ${sectionName(a.id)}`, () => scroll(ids), () => spotOf(el) !== null);
       }
       case "request_meeting": {
         if (!a.name || !a.email || !a.times) return;
@@ -400,7 +448,10 @@ export function useAgent(host: Host) {
         act("meeting", "Send meeting request", () => sendMeeting(a), { detail, once: true });
         return;
       }
-      case "open_resume": act("resume", "Open resume", host.openResume); return;
+      case "open_resume": { // recruiter mode shows it inline and scrolls there instead of opening a window
+        const inline = () => { const el = location.pathname === "/recruiter" && document.getElementById("resume"); return !!el && spotOf(el) !== null; };
+        return actChecked("resume", "Open resume", () => host.openResume(), () => windowOpen("resume") || inline());
+      }
       case "open_recruiter_mode": {
         // already there: say so, or the voice would announce a switch that never comes
         if (location.pathname === "/recruiter") return now ? "Rejected: the visitor is already in recruiter mode." : undefined;
@@ -458,17 +509,15 @@ export function useAgent(host: Host) {
       }
       case "start_game": {
         const g = GAMES.find((x) => x.id === a.id);
-        if (g) act(`game:${g.id}`, `Play ${g.name}`, () => host.openPlay(g.id));
-        return;
+        if (!g) return cannot("there is no such game.");
+        return actChecked(`game:${g.id}`, `Play ${g.name}`, () => host.openPlay(g.id), () => document.getElementById(`play-tab-${g.id}`)?.getAttribute("aria-selected") === "true");
       }
       case "draft_email":
         if (cursor) { // the cursor opens an empty draft and types it in front of the visitor
-          perform(e.name, a, () => {}, { open: () => compose("", ""), subject: a.subject ?? "", body: a.body ?? "" });
-          add({ kind: "tool", name: tool.name, args: tool.args, result: "Typing it into the email window" });
-          return;
+          return performAsync(e.name, a, () => {}, { open: () => compose("", ""), subject: a.subject ?? "", body: a.body ?? "" })
+            .then(() => settled(() => windowOpen("email"))).then((why) => report("Typed the draft into the email window (not sent)", why));
         }
-        act("compose", "Draft email", () => compose(a.subject ?? "", a.body ?? ""));
-        return;
+        return actChecked("compose", "Draft email", () => compose(a.subject ?? "", a.body ?? ""), () => windowOpen("email"));
       case "start_tour": { // typed: a "Start the tour" button; voice: at once, and the voice hears the tour's own reply
         if (!isTourKind(a.kind)) return;
         const kind = a.kind, focus = a.focus;
@@ -873,10 +922,15 @@ export function useAgent(host: Host) {
       else own = runTool({ t: "tool", id: c.id, name: c.name, args: c.args, result: c.result, ...(c.payload !== undefined ? { payload: c.payload } : {}) }, true);
       flushOffers();
     }
-    const reply = typeof own === "string" || own instanceof Promise ? await Promise.resolve(own).catch(() => "Rejected: the action failed.") : j.reply ?? "Rejected.";
+    // nothing may leave the voice waiting: past the limit it hears that the action can't be confirmed
+    const late = new Promise<string>((r) => { setTimeout(() => r("Rejected: the page took too long, so it can't be confirmed. Tell the visitor it may not have worked."), ACTION_MS); });
+    const reply = typeof own === "string" || own instanceof Promise ? await Promise.race([Promise.resolve(own).catch(() => "Rejected: the action failed."), late]) : j.reply ?? "Rejected.";
     liveTools.current.push({ name, result: reply });
     return reply;
   }, [add, runTool, flushOffers]);
+
+  // RAG said it would act and nothing ran (./live tells it so): kept in the voice log, so the dashboard shows how often
+  useEffect(() => onLive((e) => { if (e.t === "broken") liveTools.current.push({ name: "no_action", result: `Said "${e.said.slice(0, 160)}" but nothing ran` }); }), []);
 
   /** What the visitor is looking at (design, open case sheet, section in view), without a selection: voice mode's start
    *  context and its page feed. */

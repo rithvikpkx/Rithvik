@@ -7,7 +7,7 @@ import { WHITEBOARD_LIMIT } from "@/lib/agent/diagram";
 import { XRAY_NAMES, clampMeter } from "@/lib/agent/xray";
 import { LIVE_BACKEND_MODEL, LIVE_MODEL } from "@/lib/openai";
 import { cleanTimeZone } from "@/lib/agent/context";
-import { BUDGET_REFUSAL, LID_BUCKET, SESSION_WINDOW_S, budgetChecks, budgetClass, isLiveId, type BudgetClass } from "@/lib/agent/voice-budget";
+import { BUDGET_REFUSAL, BURST_REFUSAL, BURST_WINDOW_S, LID_BUCKET, SESSION_WINDOW_S, budgetChecks, budgetClass, isLiveId, type BudgetClass } from "@/lib/agent/voice-budget";
 import { getPalettes } from "@/lib/designs/server";
 import { getResumeText } from "@/lib/resume/sync";
 import { isOwner } from "@/lib/track/owner";
@@ -30,6 +30,7 @@ async function spend(req: Request, cls: BudgetClass, lid: string | null, ip: str
     if (r.ok) continue;
     console.info(`[voice] budget ${cls} refused (${c.bucket}, ${r.scope})`);
     if (r.status !== 429) return "Rejected: that isn't available right now. Answer in words.";
+    if (c.windowS === BURST_WINDOW_S) return BURST_REFUSAL;
     return cls === "draw" ? WHITEBOARD_LIMIT : BUDGET_REFUSAL;
   }
   return null;

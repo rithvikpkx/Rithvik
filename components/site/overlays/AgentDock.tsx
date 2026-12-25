@@ -85,10 +85,10 @@ export default function AgentDock() {
       close, toggleFull: () => setFull((f) => !f), toast: (m: string) => site.toast(m),
       arrange: (a: Record<string, string>) => {
         const name = a.window, kind = ({ chat: "agent", email: "composer", resume: "resume", play: "play", project: "case", code: "code" } as const)[name as "chat"];
-        if (!kind) return "Unknown window";
+        if (!kind) return "Rejected: unknown window";
         if (a.action === "close") { if (name === "chat") close(); else site.close(kind); return `Closed ${name}`; }
-        if (name === "project" && !site.layers.case) return "No project is open (open one with open_project)";
-        if (name === "code" && !site.layers.code) return "No code is open (show a file with show_code)";
+        if (name === "project" && !site.layers.case) return "Rejected: no project is open (open one with open_project)";
+        if (name === "code" && !site.layers.code) return "Rejected: no code is open (show a file with show_code)";
         if (a.action === "open" && !site.layers[kind]) {
           inputRef.current?.blur();
           if (name === "email") site.openComposer(); else if (name === "resume") site.openResume(); else if (name === "play") site.openPlay();
@@ -251,7 +251,7 @@ export default function AgentDock() {
 
   return (
     <div className="agent" ref={dock} data-win="chat" data-open={open} data-full={open && full && !detached} data-detached={open && detached} data-voice-fresh={voiceFresh || undefined}
-      onPointerDownCapture={(e) => { if (detached) raise(e.currentTarget); }}>
+      onPointerDownCapture={(e) => { if (open) raise(e.currentTarget); }}>
       {open && (
         <section className="agent-panel" aria-label="RAG, Rithvik's agent">
           <header className="agent-head" onPointerDown={(e) => {

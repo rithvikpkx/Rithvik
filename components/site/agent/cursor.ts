@@ -64,8 +64,10 @@ async function moveTo(target: Element): Promise<boolean> {
   clearTimeout(hideT);
   const d = Math.hypot(to.x - at.x, to.y - at.y);
   if (d > 300) play("whoosh"); // long glides only (moveTo never runs in performance mode or reduced motion)
-  await c.animate([{ translate: `${at.x}px ${at.y}px` }, { translate: `${to.x}px ${to.y}px` }],
-    { duration: Math.min(900, 280 + d * 0.6), easing: "cubic-bezier(.3,.9,.3,1)", fill: "forwards" }).finished.catch(() => {});
+  const duration = Math.min(900, 280 + d * 0.6);
+  const glide = c.animate([{ translate: `${at.x}px ${at.y}px` }, { translate: `${to.x}px ${to.y}px` }], { duration, easing: "cubic-bezier(.3,.9,.3,1)", fill: "forwards" });
+  // `finished` never settles in a hidden tab, and every later action waits in this queue: the timer lets it move on
+  await Promise.race([glide.finished.catch(() => {}), wait(duration + 200)]);
   c.style.translate = `${to.x}px ${to.y}px`;
   at = to;
   return true;

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { alignLines, checkResumeSteps, hasPrivate, lineKey, neverGlow, numberResume, parseResumeWalk, resumeLines, screenResumeWalk, sectionOf, MAX_RESUME_LINE, MAX_RESUME_LINES, MAX_RESUME_RANGE, RESUME_SHOWN, RESUME_STEPS_HELP, type ResumeWalk } from "./resume-walk.ts";
 import { LIVE_ONLY, screenCalls, toolDefs, validateToolCall, type Allowed, type ToolCtx } from "./tools.ts";
-import { budgetChecks, budgetClass } from "./voice-budget.ts";
+import { BURST_CAP, budgetChecks, budgetClass } from "./voice-budget.ts";
 
 // A resume as the Google Doc's text export gives it (tab stops, bullets, blank lines), after the sync's redaction.
 const RESUME = [
@@ -199,7 +199,7 @@ test("show_resume: voice-only, defined with the walk's limits, budgeted in its o
   const steps = (def.function.parameters as { properties: { steps: { maxItems: number; items: { required: string[] } } } }).properties.steps;
   assert.deepEqual([steps.maxItems, steps.items.required], [6, ["from", "to", "say"]]);
   assert.equal(budgetClass("show_resume"), "resume");
-  assert.deepEqual(budgetChecks("resume", true).map((c) => [c.bucket, c.cap]), [["vt-burst", 4], ["vt-resume", 6]]); // no hourly IP cap: no outside API
+  assert.deepEqual(budgetChecks("resume", true).map((c) => [c.bucket, c.cap]), [["vt-burst", BURST_CAP], ["vt-resume", 6]]); // no hourly IP cap: no outside API
 });
 
 test("show_resume: the validator rebuilds the steps and takes nothing else from the model", () => {

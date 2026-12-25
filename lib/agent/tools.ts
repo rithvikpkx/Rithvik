@@ -520,7 +520,7 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
       ? "Offered as an \"Open recruiter mode\" button in the chat; it has not opened. Tell the visitor they can tap it."
       : v.name === "exit_recruiter_mode" ? "Offered as a \"Back to the full site\" button in the chat; the page hasn't changed. Tell the visitor they can tap it."
       : "Offered as a button the visitor may click. Do not claim it already happened.";
-    replies.push({ id: c.id, content: v.result ?? (acted ? "Done: it happened on the visitor's screen just now. Say what you did; never mention a button." : button) });
+    replies.push({ id: c.id, content: v.result ?? (acted ? "Sent to the visitor's page, which carries it out as you answer. Say you're doing it (\"Opening it now\"), not that it is done; never mention a button." : button) });
   }
   return { kept, replies };
 }

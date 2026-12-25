@@ -9,6 +9,9 @@
 .win-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--ui-line, rgba(255,255,255,.14)); cursor: grab; user-select: none; touch-action: none; }
 .win-bar:active { cursor: grabbing; }
 .win-title { display: inline-flex; align-items: center; gap: 8px; font: 500 13px/1 var(--ui-font, "Geist",-apple-system,"Segoe UI",system-ui,sans-serif); color: var(--ui-muted, #a1a1aa); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* a window behind another: its bar rests (windows/stack marks it), so the one in use stands out */
+.win-bar > * { transition: opacity 140ms ease; }
+.win[data-back] .win-bar:not(:hover) > * { opacity: .5; }
 .win-actions { display: flex; align-items: center; gap: 6px; flex: none; }
 .resume-win { width: min(760px, calc(100vw - 32px)); height: min(860px, calc(100dvh - 120px)); }
 .pdf-viewport { flex: 1; overflow: auto; padding: clamp(12px, 3vw, 28px); background: color-mix(in srgb, var(--ui-fg, #f4f4f5) 8%, var(--ui-bg, #0f0f12)); }

@@ -28,6 +28,15 @@ const lookGate = rateGate();
 
 /** Whether the agent may change the look or performance mode right now (records the change when it may). */
 export const lookAllowed = () => lookGate(Date.now());
+/** Waits (at most `ms`) for the agent's next allowed look change and takes it; false when it stays too soon. A visitor who
+ *  asks for two looks in a row gets both, a beat apart, instead of a refusal. */
+export async function lookTurn(ms = 3500): Promise<boolean> {
+  for (const end = Date.now() + ms; ;) {
+    if (lookAllowed()) return true;
+    if (Date.now() >= end) return false;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+}
 /** The refusal for a look change that came too soon, worded for the agent to relay. */
 export const LOOK_WAIT = "Rejected: the look just changed. Wait a few seconds before changing it again.";
 
