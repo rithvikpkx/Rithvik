@@ -17,6 +17,7 @@ test("timeChart: a week of hours becomes two-hour columns, a day keeps hours, no
   assert.equal(d.cols, 72);
   assert.deepEqual(d.ticks, ["00:00", "06:00", "12:00", "18:00", "Now"]);
   assert.deepEqual(timeChart({ times: [], now: [] }).ticks, ["Now"]);
+  assert.deepEqual(timeChart({ times: times.slice(0, 2), now: [0, 1] }).axis, ["1", "", "0"]);
 });
 
 test("lastFailure says when and for how long, or that it is still failing", () => {

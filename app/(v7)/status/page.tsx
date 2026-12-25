@@ -84,7 +84,7 @@ export default async function StatusPage({ searchParams }: { searchParams: Promi
             <Card icon="ask" title="Agent requests" span={6} aside={w.requests > 0 && <span className="end mut sm"><span className={w.errors ? "bad" : undefined}>{fmtRate(w.errorRate)} failed</span> · {fmtRate(w.cacheHitRate)} cached</span>}>
               {w.requests ? <>
                 <Plot c={timeChart({ times: w.series.map((b) => toMs(b.t)), now: w.series.map((b) => b.requests), ...bars })} label={`Requests, ${span}: ${fmtInt(w.requests)}`} />
-                <p className="mut sm">{fmtInt(w.requests)} requests · {fmtMs(w.ttfbMs.p50)} to the first word · {fmtInt(w.tokens)} tokens · {fmtUsd(w.estCostUsd)}</p>
+                <p className="mut sm">{fmtInt(w.requests)} request{w.requests === 1 ? "" : "s"} · {fmtMs(w.ttfbMs.p50)} to the first word · {fmtInt(w.tokens)} tokens · {fmtUsd(w.estCostUsd)}</p>
               </> : <Empty>No chat requests in the {span}.</Empty>}
             </Card>
           </div>
