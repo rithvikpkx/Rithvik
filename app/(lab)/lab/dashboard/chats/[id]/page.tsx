@@ -14,7 +14,7 @@ export default function ChatLab() {
   };
   return (
     <div className={fontVars}>
-      <AdminFrame tab="chats" base="/lab/dashboard" live={false}>
+      <AdminFrame tab="chats" base="/lab/dashboard">
         <ChatView s={s} messages={fixtureMessages} base="/lab/dashboard" visitorId={fixtureVisitor.id} />
       </AdminFrame>
     </div>

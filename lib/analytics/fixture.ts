@@ -1,6 +1,6 @@
 /** A realistic, deterministic Dashboard for the /lab/dashboard harness (the real page needs a login and live data).
  *  Built through the same shaping helpers as production, so the lab exercises them too. Never served by /admin. */
-import { toPoints, countryName } from "./geo.ts";
+import { countryName, markToday, toPoints } from "./geo.ts";
 import { clusterQuestions, fillSeries, headline, periodRange, rankFeatures, rankLeads, shapeKpis } from "./shape.ts";
 import type { Dashboard, Period } from "./types";
 import type { MessageRow } from "../agent/chats";
@@ -28,7 +28,7 @@ export function dashboardFixture(period: Period = "7d", now = Date.UTC(2026, 10,
   const series = fillSeries([], since ?? new Date(now - 60 * 86400_000), until, bucket, ["visits", "visitors"]).map((s, i, a) => {
     const h = new Date(s.t).getUTCHours();
     const wave = bucket === "hour" ? 0.3 + 0.7 * Math.max(0, Math.sin(((h - 13) / 24) * Math.PI * 2 + 1.2)) : 0.55 + 0.45 * Math.sin(i / 2.1) + (i === a.length - 3 ? 1.1 : 0);
-    const visits = Math.round((bucket === "hour" ? 9 : 52) * wave * (0.75 + r() * 0.5));
+    const visits = Math.round((bucket === "hour" ? 6 : 52) * wave * (0.75 + r() * 0.5));
     return { ...s, visits, visitors: Math.round(visits * (0.68 + r() * 0.12)) };
   });
   const visits = series.reduce((s, x) => s + x.visits, 0);
@@ -50,7 +50,7 @@ export function dashboardFixture(period: Period = "7d", now = Date.UTC(2026, 10,
     sections: [["top", 1, 14], ["work", 0.78, 52], ["experience", 0.61, 33], ["about", 0.48, 21], ["play", 0.36, 46], ["questions", 0.29, 18], ["contact", 0.24, 12]].map(([l, s, dw]) => ({ label: l as string, value: Math.round(visits * 0.92 * (s as number)), dwell: dw as number })),
     scroll: [[25, 0.82], [50, 0.61], [75, 0.42], [100, 0.27]].map(([pct, s]) => ({ pct, visits: Math.round(visits * s) })),
     countries: [...byCountry].sort((a, b) => b[1] - a[1]).map(([c, v]) => ({ label: countryName(c), value: v })),
-    points: toPoints(cityRows),
+    points: markToday(toPoints(cityRows), toPoints(period === "24h" ? cityRows : cityRows.filter((_, i) => [0, 1, 3, 8, 10, 12].includes(i)))),
     ipTypes: [["isp", 0.52], ["business", 0.21], ["edu", 0.17], ["hosting", 0.1]].map(([l, s]) => ({ label: l as string, value: Math.round(visitors * (s as number)) })),
     orgs: [["Purdue University", "edu", 31], ["Google", "business", 9], ["Anduril Industries", "business", 6], ["Meta", "business", 5], ["Massachusetts Institute of Technology", "edu", 4], ["Stripe", "business", 3], ["Jane Street", "business", 2], ["Neuralink", "business", 2]].map(([l, t, v]) => ({ label: l as string, sub: t as string, value: f(v as number) })),
     networks: [["Comcast Cable", "isp", 41], ["AT&T Services", "isp", 22], ["Purdue University", "edu", 31], ["Google LLC", "business", 9], ["Amazon.com", "hosting", 8], ["Reliance Jio", "isp", 12]].map(([l, t, v]) => ({ label: l as string, sub: t as string, value: f(v as number) })).sort((a, b) => b.value - a.value),

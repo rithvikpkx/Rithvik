@@ -29,7 +29,7 @@ export default function ChatsLab() {
   labGuard();
   return (
     <div className={fontVars}>
-      <AdminFrame tab="chats" base="/lab/dashboard" live={false}>
+      <AdminFrame tab="chats" base="/lab/dashboard">
         <ChatsView rows={rows} f={{ q: "", email: false, followUp: false, from: null, to: null }} base="/lab/dashboard" now={NOW} strips={strips} />
       </AdminFrame>
     </div>

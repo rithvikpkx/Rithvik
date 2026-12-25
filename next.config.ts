@@ -28,7 +28,7 @@ function contentSecurityPolicy(): string {
     // motion/framer and next/font write inline styles. Google Fonts: each v7 design loads its own
     // families at runtime (DesignMeta.fonts), which next/font can't self-host.
     "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", ...vercelLive],
-    // next/image serves from /_next/image (same origin); data:/blob: for canvas + cobe; DuckDuckGo's favicon service
+    // next/image serves from /_next/image (same origin); data:/blob: for canvas; DuckDuckGo's favicon service
     // for referrer and company logos on the admin dashboard.
     // rithvik.ai too: session replays recorded on production reference its images, and a preview or local dashboard
     // replaying them is a different origin

@@ -20,12 +20,13 @@ export function parsePeriod(v: unknown): Period {
   return PERIODS.includes(v as Period) ? (v as Period) : "7d";
 }
 
-/** The window for a period, aligned to bucket boundaries, plus the equal-length window before it (null for "all"). */
+/** The window for a period, aligned to whole hours (24h) or days, plus the equal-length window before it (null for
+ *  "all"). A week starts on a day but is counted by the hour, so its chart shows each day's shape. */
 export function periodRange(p: Period, now: number): { since: Date | null; until: Date; prevSince: Date | null; bucket: Bucket } {
   const until = new Date(now);
   if (p === "all") return { since: null, until, prevSince: null, bucket: "day" };
-  const bucket: Bucket = p === "24h" ? "hour" : "day";
-  const unit = bucket === "hour" ? HOUR : DAY;
+  const bucket: Bucket = p === "30d" ? "day" : "hour";
+  const unit = p === "24h" ? HOUR : DAY;
   const n = p === "24h" ? 24 : p === "7d" ? 7 : 30;
   const since = Math.floor(now / unit) * unit - (n - 1) * unit;
   return { since: new Date(since), until, prevSince: new Date(since - n * unit), bucket };

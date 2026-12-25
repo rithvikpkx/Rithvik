@@ -1,64 +1,30 @@
 "use client";
-/** The dashboard's small client islands: the live clock + self-refresh, counting numbers, keyboard list navigation,
- *  and remote logos with a fallback. */
+/** The dashboard's small client islands: the self-refreshing status line, keyboard list navigation, and remote logos with
+ *  a fallback. */
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { fmtInt, fmtMs, fmtRate, fmtUsd } from "@/lib/status/format";
-import { duration } from "@/lib/track/views";
+import { calm } from "./Px";
+import { Sq } from "./ui";
 
-const still = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/** A UTC clock with a pulse dot; every `every` seconds it re-fetches the server data (router.refresh) unless the tab
- *  is hidden or the owner is typing, and the dot flashes when fresh numbers land. */
-export function Live({ every = 60 }: { every?: number }) {
+/** The line under a page title: a square, what is going on, and how fresh it is. Every `every` seconds the server data is
+ *  fetched again unless the tab is hidden or the owner is typing. `at` is the server's stamp, which resets the count. */
+export function Live({ at, tone = "6", every = 60, children }: { at: number; tone?: string; every?: number; children: ReactNode }) {
   const router = useRouter();
-  const [t, setT] = useState<string>("");
-  const [beat, setBeat] = useState(0);
+  const [age, setAge] = useState(0);
   useEffect(() => {
-    const tick = () => setT(new Date().toISOString().slice(11, 16));
-    tick();
-    const c = setInterval(tick, 10_000);
+    const born = Date.now(); // this browser's clock, so a skewed one never shows a negative age
+    const reset = setTimeout(() => setAge(0), 0);
+    const tick = setInterval(() => setAge(Math.round((Date.now() - born) / 1000)), 1000);
+    return () => { clearTimeout(reset); clearInterval(tick); };
+  }, [at]);
+  useEffect(() => {
     const r = setInterval(() => {
-      const el = document.activeElement;
-      if (document.visibilityState !== "visible" || (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      if (document.visibilityState !== "visible" || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "")) return;
       router.refresh();
-      setBeat((b) => b + 1);
     }, every * 1000);
-    return () => { clearInterval(c); clearInterval(r); };
+    return () => clearInterval(r);
   }, [router, every]);
-  return (
-    <span className="d-live" title={`Refreshes every ${every}s`}>
-      <i key={beat} aria-hidden="true" />live<b suppressHydrationWarning>{t ? `${t} utc` : ""}</b>
-    </span>
-  );
-}
-
-type Kind = "int" | "ms" | "pct" | "usd" | "dur";
-const FMT: Record<Kind, (n: number) => string> = { int: fmtInt, ms: fmtMs, pct: fmtRate, usd: fmtUsd, dur: (n) => duration(n) };
-
-/** A number that counts up to its value on mount and glides to new values on refresh (instant under reduced motion).
- *  The server renders the final value, so there is no flash without JS. */
-export function Num({ value, kind = "int" }: { value: number | null; kind?: Kind }) {
-  const [shown, setShown] = useState(value);
-  const from = useRef<number | null>(null);
-  useEffect(() => {
-    if (value === null || still()) {
-      from.current = value;
-      const r = requestAnimationFrame(() => setShown(value)); // jump straight to the value, outside the effect body
-      return () => cancelAnimationFrame(r);
-    }
-    const a = from.current ?? 0, b = value, t0 = performance.now(), D = from.current === null ? 900 : 600;
-    let raf = 0;
-    const step = (t: number) => {
-      const k = Math.min(1, (t - t0) / D), e = 1 - Math.pow(1 - k, 3);
-      setShown(a + (b - a) * e);
-      if (k < 1) raf = requestAnimationFrame(step); else from.current = b;
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [value]);
-  if (shown === null || value === null) return <>–</>;
-  return <>{FMT[kind](kind === "int" ? Math.round(shown) : shown)}</>;
+  return <p className="st"><Sq t={tone} />{children} · updated {age < 60 ? `${age}s` : `${Math.floor(age / 60)}m`} ago</p>;
 }
 
 /** Wraps a list: j/k or the arrow keys move focus between its rows (`a[data-row]`), Enter opens (native link),
@@ -78,7 +44,7 @@ export function KeyNav({ children, className }: { children: ReactNode; className
       const i = rows.indexOf(document.activeElement as HTMLAnchorElement);
       const next = rows[i < 0 ? (dir > 0 ? 0 : rows.length - 1) : Math.min(rows.length - 1, Math.max(0, i + dir))];
       next.focus();
-      next.scrollIntoView({ block: "nearest", behavior: still() ? "auto" : "smooth" });
+      next.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" });
     };
     document.addEventListener("keydown", on);
     return () => document.removeEventListener("keydown", on);
@@ -96,6 +62,6 @@ export function Logo({ host, fallback, size = 16 }: { host: string | null | unde
   if (bad || !HOST.test(h)) return <>{fallback}</>;
   return (
     // eslint-disable-next-line @next/next/no-img-element -- a 16px remote favicon; next/image would proxy it for nothing
-    <img className="d-logo" src={`https://icons.duckduckgo.com/ip3/${h}.ico`} width={size} height={size} alt="" loading="lazy" onError={() => setBad(true)} />
+    <img className="logo" src={`https://icons.duckduckgo.com/ip3/${h}.ico`} width={size} height={size} alt="" loading="lazy" onError={() => setBad(true)} />
   );
 }
