@@ -1,6 +1,6 @@
 # Voice upgrade + costs dashboard
 
-Status: **Part 1 (costs) built**, uncommitted: exact per-call usage, live billing reads, run-out dates, dashboard section 06. Part 2 not started. Two parts, shipped together:
+Status: **Part 1 (costs) is live on dev. Part 2 (ElevenLabs) was built, then removed on 2026-12-25**: the owner prefers the GPT-Live voices. Kept for history.
 
 1. **Costs and APIs on the admin dashboard**: what text chat, voice mode, read-aloud and everything else cost, from both the site's own estimates and the providers' real bills.
 2. **ElevenLabs voices** in voice mode and read-aloud (v4 Turbo), using the voices picked in `scripts/voice-lab.html`.

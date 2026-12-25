@@ -29,14 +29,14 @@ export type Rag = {
 export type AnswerSample = { t: string; ttfb: number | null; total: number | null; cached: boolean; err: boolean };
 
 /** One provider's balance and when it runs out (lib/usage/runway.ts). OpenAI: dollars left from the balance the owner
- *  entered minus exact spend since; ElevenLabs: exact credits left in the billing cycle. */
+ *  entered minus exact spend since. */
 export type Funds = {
-  provider: "openai" | "elevenlabs"; unit: "usd" | "credits";
-  /** What `remaining` is out of: the balance entered (OpenAI) or the cycle's credit limit (ElevenLabs). */
+  provider: "openai";
+  /** What `remaining` is out of: the balance entered. */
   total: number | null;
   remaining: number | null; perDay: number | null; days: number | null; runOut: string | null; topUpBy: string | null;
-  status: "ok" | "soon" | "urgent" | "out" | "unknown"; lastsToReset: boolean | null;
-  resetAt: string | null; anchorAt: string | null; note: string | null;
+  status: "ok" | "soon" | "urgent" | "out" | "unknown";
+  anchorAt: string | null; note: string | null;
 };
 /** Calls and exact token / character counts for one provider + feature + model, with list-price $ where priced. */
 export type UsageRow = {
@@ -45,8 +45,8 @@ export type UsageRow = {
 };
 export type ProviderHealth = { provider: string; key: boolean; calls: number; errors: number; p50Ms: number | null; lastOk: string | null; lastErr: string | null };
 export type Costs = {
-  /** Which billing reads are possible: the Costs API needs OPENAI_ADMIN_KEY, credits need ELEVENLABS_API_KEY. */
-  configured: { openaiBilling: boolean; elevenlabs: boolean };
+  /** Which billing reads are possible: the Costs API needs OPENAI_ADMIN_KEY. */
+  configured: { openaiBilling: boolean };
   /** Exact OpenAI spend from the Costs API: the period total, per UTC day, and per line item. Null without the admin key. */
   billed: number | null; series: { t: string; usd: number }[]; items: Ranked[];
   month: { toDate: number | null; projected: number | null };

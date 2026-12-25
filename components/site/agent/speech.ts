@@ -18,7 +18,6 @@ let loaded = false;
 let audio: HTMLAudioElement | null = null;
 let ctl: AbortController | null = null;
 let url: string | null = null;
-let served = 1; // the native speed the playing clip was spoken at (X-Speech-Speed); playbackRate makes up the rest
 let gen = 0; // bumps on every start/stop so a slow fetch can't play over a newer request
 /** The tap that lets the settings card's blob follow what plays: one AudioContext and analyser per page, made on the
  *  first play, the playing element routed through them (to the speakers), suspended after IDLE_MS of nothing. */
@@ -86,7 +85,7 @@ export function setSpeaker(on: boolean) {
 export function setVoicePrefs(p: Partial<Pick<Snap, "voice" | "style" | "rate">>) {
   load();
   set({ voice: pickVoice(p.voice ?? snap.voice), style: pickStyle(p.style ?? snap.style), rate: clampRate(p.rate ?? snap.rate) });
-  if (audio) audio.playbackRate = (snap.rate * BASE_RATE) / served;
+  if (audio) audio.playbackRate = snap.rate * BASE_RATE;
   try { localStorage.setItem(PREFS, JSON.stringify({ voice: snap.voice, style: snap.style, rate: snap.rate })); } catch { /* not persisted */ }
 }
 
@@ -105,15 +104,14 @@ export async function speak(text: string, force = false) {
   try {
     const res = await fetch("/api/speak", {
       method: "POST", headers: { "Content-Type": "application/json", ...adminHeaders() },
-      body: JSON.stringify({ text: input, voice: snap.voice, style: snap.style, rate: snap.rate }), signal: ctl.signal,
+      body: JSON.stringify({ text: input, voice: snap.voice, style: snap.style }), signal: ctl.signal,
     });
     if (!res.ok) throw new Error(String(res.status));
     const blob = await res.blob(); // a few KB of mp3; simpler than MediaSource streaming
     if (mine !== gen) return;
-    served = Number(res.headers.get("X-Speech-Speed")) || 1;
     url = URL.createObjectURL(blob);
     audio = new Audio(url);
-    audio.playbackRate = (snap.rate * BASE_RATE) / served; // the rest of the speed, applied here (pitch is preserved): a slider move costs no extra TTS call
+    audio.playbackRate = snap.rate * BASE_RATE; // speed is applied here (pitch is preserved): a slider move costs no extra TTS call
     audio.onended = stopSpeaking;
     await tap(audio, mine); // after a fetch there is no gesture to keep, so tap first and play through it
     if (mine !== gen) return;
@@ -131,7 +129,6 @@ export async function previewVoice(voice: string) {
   const mine = ++gen;
   set({ speaking: true });
   try {
-    served = 1; // recorded at native speed: all of the visitor's rate is playbackRate
     audio = new Audio(previewUrl(voice));
     audio.playbackRate = snap.rate * BASE_RATE;
     audio.onended = stopSpeaking;

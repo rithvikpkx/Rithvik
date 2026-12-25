@@ -6,8 +6,6 @@ export type RunwayStatus = "ok" | "soon" | "urgent" | "out" | "unknown";
 export type Runway = {
   remaining: number | null; perDay: number | null; days: number | null;
   runOut: string | null; topUpBy: string | null; status: RunwayStatus;
-  /** Credits that reset (ElevenLabs): true when they last until the reset, so no top-up is needed. */
-  lastsToReset: boolean | null;
 };
 
 const dayStart = (ms: number) => Math.floor(ms / DAY) * DAY;
@@ -33,19 +31,16 @@ export function balanceSince(balance: number, at: number, daily: Daily[]): numbe
   return balance - spent;
 }
 
-/** When `remaining` runs out at `perDay`, and the date to top up by (`bufferDays` earlier). With `resetAt`, credits
- *  that last until the reset need no top-up. */
-export function runway(remaining: number | null, perDay: number | null, now: number, opts: { resetAt?: number | null; bufferDays?: number } = {}): Runway {
-  const buffer = opts.bufferDays ?? 3;
-  const base: Runway = { remaining, perDay, days: null, runOut: null, topUpBy: null, status: "unknown", lastsToReset: null };
+/** When `remaining` runs out at `perDay`, and the date to top up by (`buffer` days earlier). */
+export function runway(remaining: number | null, perDay: number | null, now: number, buffer = 3): Runway {
+  const base: Runway = { remaining, perDay, days: null, runOut: null, topUpBy: null, status: "unknown" };
   if (remaining === null) return base;
   if (remaining <= 0) return { ...base, days: 0, runOut: new Date(now).toISOString(), topUpBy: new Date(now).toISOString(), status: "out" };
-  if (!perDay || perDay <= 0) return { ...base, lastsToReset: opts.resetAt ? true : null };
+  if (!perDay || perDay <= 0) return base;
   const days = remaining / perDay;
   const out = now + days * DAY;
-  const lastsToReset = opts.resetAt ? out >= opts.resetAt : null;
-  const status: RunwayStatus = lastsToReset ? "ok" : days <= buffer ? "urgent" : days <= 14 ? "soon" : "ok";
-  return { ...base, days, runOut: new Date(out).toISOString(), topUpBy: new Date(Math.max(now, out - buffer * DAY)).toISOString(), status, lastsToReset };
+  const status: RunwayStatus = days <= buffer ? "urgent" : days <= 14 ? "soon" : "ok";
+  return { ...base, days, runOut: new Date(out).toISOString(), topUpBy: new Date(Math.max(now, out - buffer * DAY)).toISOString(), status };
 }
 
 /** Spend so far this UTC month, and the month-end total if the recent daily rate holds. */

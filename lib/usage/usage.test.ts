@@ -30,13 +30,6 @@ test("runway dates the run-out and the top-up, and flags urgency", () => {
   assert.equal(runway(null, 1, NOW).status, "unknown");
 });
 
-test("credits that outlast their reset need no top-up", () => {
-  const r = runway(100, 1, NOW, { resetAt: NOW + 10 * DAY });
-  assert.equal(r.lastsToReset, true);
-  assert.equal(r.status, "ok");
-  assert.equal(runway(5, 1, NOW, { resetAt: NOW + 10 * DAY }).lastsToReset, false);
-});
-
 test("monthProjection sums this month and extends the daily rate to month end", () => {
   const m = monthProjection([{ t: "2026-11-30T00:00:00.000Z", v: 99 }, day(-1, 3), day(0, 2)], NOW, 1);
   assert.equal(m.toDate, 5);

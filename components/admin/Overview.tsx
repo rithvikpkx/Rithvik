@@ -1,6 +1,6 @@
 "use client";
 /** The /admin overview: four numbers that drive one chart, then graphic tiles (sources donut, country bubbles, read
- *  funnel, agent ring, lead rings, uptime strip, fund gauges, spend bars). Every tile opens a drawer with the full
+ *  funnel, agent ring, lead rings, uptime strip, fund gauge, spend bars). Every tile opens a drawer with the full
  *  detail, so the page shows little text at a glance. All data comes pre-shaped from lib/analytics/overview.ts. */
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { linePath, ringDash, type Overview as O, type Tone } from "@/lib/analytics/overview";
@@ -145,17 +145,15 @@ export default function Overview({ o, write, sample, setBalance }: {
           </div>
         </Tile>
 
-        {o.gauges.map((g) => (
-          <Tile key={g.key} label={g.label} open={open(g.key)}>
-            <div className="o-gauge">
-              <svg viewBox="0 0 120 66" aria-hidden="true">
-                <path d="M 10 60 A 50 50 0 0 1 110 60" className="track" />
-                <path d="M 10 60 A 50 50 0 0 1 110 60" pathLength={100} strokeDasharray={`${(g.pct * 100).toFixed(1)} 100`} style={{ stroke: TONE[g.tone] }} />
-              </svg>
-              <span><b className="o-mid">{g.value}</b><em style={{ color: TONE[g.tone] }}>{g.note}</em></span>
-            </div>
-          </Tile>
-        ))}
+        <Tile label={o.gauge.label} open={open(o.gauge.key)}>
+          <div className="o-gauge">
+            <svg viewBox="0 0 120 66" aria-hidden="true">
+              <path d="M 10 60 A 50 50 0 0 1 110 60" className="track" />
+              <path d="M 10 60 A 50 50 0 0 1 110 60" pathLength={100} strokeDasharray={`${(o.gauge.pct * 100).toFixed(1)} 100`} style={{ stroke: TONE[o.gauge.tone] }} />
+            </svg>
+            <span><b className="o-mid">{o.gauge.value}</b><em style={{ color: TONE[o.gauge.tone] }}>{o.gauge.note}</em></span>
+          </div>
+        </Tile>
 
         <Tile label="Spent this month" open={open("spend")}>
           <div className="o-spend">

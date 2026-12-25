@@ -97,13 +97,12 @@ export function dashboardFixture(period: Period = "7d", now = Date.UTC(2026, 10,
       turnsTotal: Math.round(k.chats * 2.8),
     },
     costs: {
-      configured: { openaiBilling: true, elevenlabs: true },
+      configured: { openaiBilling: true },
       billed: 4.86, items: [{ label: "gpt-6-luna, input", value: 2.41 }, { label: "gpt-live-1, audio output", value: 1.12 }, { label: "gpt-6-luna, output", value: 0.63 }, { label: "gpt-live-1, audio input", value: 0.38 }, { label: "gpt-4o-mini-tts", value: 0.19 }, { label: "gpt-5-nano, input", value: 0.09 }, { label: "text-embedding-3-small", value: 0.04 }],
       series: Array.from({ length: 7 }, (_, i) => ({ t: new Date(Math.floor(now / 86400_000) * 86400_000 - (6 - i) * 86400_000).toISOString(), usd: [0.52, 0.61, 0.48, 0.93, 0.71, 0.88, 0.73][i] })),
       month: { toDate: 6.12, projected: 21.4 },
       funds: [
-        { provider: "openai", unit: "usd", total: 21.5, remaining: 13.4, perDay: 0.69, days: 19.4, runOut: new Date(now + 19.4 * 86400_000).toISOString(), topUpBy: new Date(now + 16.4 * 86400_000).toISOString(), status: "ok", lastsToReset: null, resetAt: null, anchorAt: new Date(now - 9 * 86400_000).toISOString(), note: null },
-        { provider: "elevenlabs", unit: "credits", total: 100_000, remaining: 41_200, perDay: 3_900, days: 10.6, runOut: new Date(now + 10.6 * 86400_000).toISOString(), topUpBy: new Date(now + 7.6 * 86400_000).toISOString(), status: "soon", lastsToReset: false, resetAt: new Date(now + 18 * 86400_000).toISOString(), anchorAt: null, note: "creator plan" },
+        { provider: "openai", total: 21.5, remaining: 13.4, perDay: 0.69, days: 19.4, runOut: new Date(now + 19.4 * 86400_000).toISOString(), topUpBy: new Date(now + 16.4 * 86400_000).toISOString(), status: "ok", anchorAt: new Date(now - 9 * 86400_000).toISOString(), note: null },
       ],
       usage: [
         { provider: "openai", feature: "chat", model: "gpt-6-luna", owner: false, calls: 412, errors: 2, tokensIn: 3_110_000, tokensOut: 162_000, tokensCached: 2_480_000, chars: 0, usd: 0.39 },
@@ -119,7 +118,6 @@ export function dashboardFixture(period: Period = "7d", now = Date.UTC(2026, 10,
       errors: [],
       providers: [
         { provider: "openai", key: true, calls: 2116, errors: 3, p50Ms: 840, lastOk: new Date(now - 240_000).toISOString(), lastErr: new Date(now - 2 * 86400_000).toISOString() },
-        { provider: "elevenlabs", key: true, calls: 0, errors: 0, p50Ms: null, lastOk: null, lastErr: null },
         { provider: "resend", key: true, calls: 9, errors: 0, p50Ms: null, lastOk: new Date(now - 3 * 3600_000).toISOString(), lastErr: null },
       ],
     },

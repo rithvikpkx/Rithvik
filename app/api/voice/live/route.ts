@@ -9,10 +9,8 @@ import { knownVisitor } from "@/lib/track/store";
 import { catchUpRecap } from "@/lib/track/recap";
 import { visitorIdFromCookie } from "@/lib/track/schema";
 import { recordUsage } from "@/lib/usage/record";
-import { clampRate, elevenTune, openaiVoice, pickStyle, pickVoice, splitRate, voiceOf } from "@/lib/voice";
+import { pickVoice } from "@/lib/voice";
 import { standbySession } from "@/lib/voice-standby";
-import { providerOf } from "@/lib/tts";
-import { CTX_TTL_MS, SITE_ACTION, signCtx } from "@/lib/voice-eleven";
 
 const PER_KEY = LIVE_PER_KEY; // voice sessions per IP (IPv6: per /64) per hour: each is billed by the minute
 const GLOBAL = 30;      // all visitors per hour: worst case ~$15/hr at the 10-minute cap
@@ -55,34 +53,16 @@ async function liveIdFor(swap: boolean, prev: unknown): Promise<string> {
   return lid;
 }
 
-/** Mints an ElevenLabs conversation token for the voice agent (ELEVENLABS_AGENT_ID); the key stays here. */
-async function elevenToken(): Promise<string> {
-  const res = await fetch(`https://api.elevenlabs.io/v1/convai/conversation/token?agent_id=${encodeURIComponent(process.env.ELEVENLABS_AGENT_ID!)}`, {
-    headers: { "xi-api-key": process.env.ELEVENLABS_API_KEY! }, signal: AbortSignal.timeout(10_000),
-  });
-  const data = (await res.json().catch(() => ({}))) as { token?: string; detail?: unknown };
-  if (!res.ok || !data.token) throw new Error(`token ${res.status}: ${JSON.stringify(data.detail ?? "").slice(0, 200)}`);
-  return data.token;
-}
-
-/** POST { sdp?, voice?, style?, rate?, history?, swap?, wake?, context?, lid? } starts a voice-mode session on the provider of the picked voice.
- *  - openai: trades the browser's WebRTC offer for GPT-Live's answer -> { provider, sdp, lid, idleS }. The backend model
- *    gets the published profile, the grounding rules and the site's tools; the browser runs each call through /api/voice/tool.
- *  - elevenlabs: -> { provider, token, ctx, voiceId, tts, tool, lid, maxS }: a conversation token for the ElevenLabs agent, the
- *    per-conversation voice settings, and `ctx`, the signed visitor context the page hands to ElevenLabs as the custom
- *    LLM's extra body, so /api/voice/llm can rebuild this session's prompt on every turn.
- *  A request without an offer for a GPT-Live session is a probe: it answers { provider } and spends nothing.
- *  The live id keys this conversation's tool budgets (a swap passes the old one back). Voice and style are allow-listed
- *  ids; the speed slider becomes a spoken-pace instruction (and, on ElevenLabs, the voice's native speed). */
+/** POST { sdp, voice?, style?, rate?, history?, swap?, wake?, context?, lid? } -> { sdp, lid, idleS }: trades the
+ *  browser's WebRTC offer for GPT-Live's answer; the API key stays here. The backend model gets the published profile,
+ *  the grounding rules and the site's tools (the same definitions as /api/chat); the browser runs each call through
+ *  /api/voice/tool. The live id keys this conversation's tool budgets (a swap passes the old one back). Voice and style
+ *  are allow-listed ids; the speed slider becomes a spoken-pace instruction. */
 export async function POST(req: Request) {
+  if (!process.env.OPENAI_API_KEY) return Response.json({ error: "Voice is not configured." }, { status: 503 });
   let sdp: unknown, voice: unknown, style: unknown, rate: unknown, history: unknown, swap: unknown, wake: unknown, context: unknown, lid: unknown;
   try { ({ sdp, voice, style, rate, history, swap, wake, context, lid } = (await req.json()) as { sdp?: unknown; voice?: unknown; style?: unknown; rate?: unknown; history?: unknown; swap?: unknown; wake?: unknown; context?: unknown; lid?: unknown }); } catch { return Response.json({ error: "Invalid request." }, { status: 400 }); }
-  // an ElevenLabs pick talks to the ElevenLabs agent; until it is set up (scripts/eleven-agent.mjs), or for an OpenAI
-  // pick, voice mode is GPT-Live (an ElevenLabs pick then speaks in its OpenAI fallback)
-  const eleven = providerOf(pickVoice(voice)) === "elevenlabs" && !!process.env.ELEVENLABS_AGENT_ID && !!process.env.VOICE_LLM_SECRET;
-  if (!eleven && !process.env.OPENAI_API_KEY) return Response.json({ error: "Voice is not configured." }, { status: 503 });
-  if (!eleven && sdp === undefined) return Response.json({ provider: "openai" }, { headers: { "Cache-Control": "no-store" } });
-  if (!eleven && (typeof sdp !== "string" || !sdp.startsWith("v=0") || sdp.length > MAX_SDP)) return Response.json({ error: "Invalid offer." }, { status: 400 });
+  if (typeof sdp !== "string" || !sdp.startsWith("v=0") || sdp.length > MAX_SDP) return Response.json({ error: "Invalid offer." }, { status: 400 });
 
   const limited = await limitStart(req, clientKey(req), swap === true);
   if (!limited.ok) {
@@ -100,25 +80,6 @@ export async function POST(req: Request) {
   const visitorId = isOwner(req) ? null : visitorIdFromCookie(req.headers.get("cookie"));
   const [known, liveId] = await Promise.all([knownVisitor(visitorId), liveIdFor(limited.swap, lid)]);
   const p = await voicePrompts({ style, rate, swapped, known, carry, context });
-  const done = (body: Record<string, unknown>) => {
-    // a voice start (not a swap) is a first turn: fold the visitor's last quiet conversation into memory for their next one
-    if (swap !== true) after(() => catchUpRecap(req, visitorId));
-    return Response.json({ ...body, lid: liveId }, { headers: { "Cache-Control": "no-store", ...rateHeaders(limited.info) } });
-  };
-
-  if (eleven) {
-    let token: string;
-    try { token = await elevenToken(); } catch (e) {
-      console.error("[voice] eleven token failed:", (e as Error).message);
-      return Response.json({ error: "Voice mode could not start." }, { status: 502 });
-    }
-    // minutes and credits are recorded per conversation by the post-call webhook; the model's tokens by /api/voice/llm
-    const ctx = await signCtx({ lid: liveId, style: pickStyle(style), rate: clampRate(rate), known: known ?? "", carry, onScreen: p.onScreen, swapped, exp: Date.now() + CTX_TTL_MS }, process.env.VOICE_LLM_SECRET!);
-    const t = elevenTune(voice, pickStyle(style));
-    return done({ provider: "elevenlabs", token, ctx, voiceId: voiceOf(voice).el, tool: SITE_ACTION, maxS: 600,
-      tts: { speed: splitRate(rate).speed, stability: t.stability, similarityBoost: t.similarity_boost } });
-  }
-
   const tools = p.tools.map((t) => ({ type: "function", name: t.function.name, description: t.function.description, parameters: t.function.parameters, strict: false })); // Responses-style; strict off, since several parameters are optional
   let res: Response;
   try {
@@ -129,7 +90,7 @@ export async function POST(req: Request) {
         session: {
           model: LIVE_MODEL,
           instructions: p.instructions,
-          audio: { output: { voice: openaiVoice(voice) } },
+          audio: { output: { voice: pickVoice(voice) } },
           // a woken reconnect starts talking at once (no wake-on-speech: nobody may speak), then rests as usual
           ...(woken ? { idle_timeout_s: STANDBY.idle_timeout_s } : STANDBY),
           delegation: { type: "responses", responses: { model: BACKEND, instructions: p.backend, tools, tool_choice: "auto" } },
@@ -148,5 +109,7 @@ export async function POST(req: Request) {
     console.error("[voice] live session failed:", res.status, data.error?.message?.slice(0, 200));
     return Response.json({ error: "Voice mode could not start." }, { status: 502 });
   }
-  return done({ provider: "openai", sdp: data.transport.sdp, idleS: STANDBY.idle_timeout_s });
+  // a voice start (not a swap) is a first turn: fold the visitor's last quiet conversation into memory for their next one
+  if (swap !== true) after(() => catchUpRecap(req, visitorId));
+  return Response.json({ sdp: data.transport.sdp, lid: liveId, idleS: STANDBY.idle_timeout_s }, { headers: { "Cache-Control": "no-store", ...rateHeaders(limited.info) } });
 }

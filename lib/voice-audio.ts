@@ -44,8 +44,7 @@ export const FINE_EDGES: [number, number][] = Array.from({ length: FINE }, (_, i
   return [a * r ** (i / FINE), a * r ** ((i + 1) / FINE)];
 });
 
-/** Loudness and bands from a byte spectrum whose bins span fromHz..toHz evenly (an analyser: 0..sampleRate/2; the
- *  ElevenLabs SDK's voice-range arrays: 100..8000). Empty or degenerate input is silence. */
+/** Loudness and bands from a byte spectrum whose bins span fromHz..toHz evenly (an analyser: 0..sampleRate/2). Empty or degenerate input is silence. */
 export function bandsOf(spec: ArrayLike<number>, fromHz: number, toHz: number): Bands {
   const n = spec?.length ?? 0;
   if (!n || !(toHz > fromHz)) return SILENT;

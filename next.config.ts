@@ -40,8 +40,6 @@ function contentSecurityPolicy(): string {
       // Supabase auth/PostgREST from the browser client (wss for realtime).
       ...(supabase ? [supabase, supabaseWs!] : ["https://*.supabase.co", "wss://*.supabase.co"]),
       ...(isDev ? ["ws:", "http://localhost:*"] : []),
-      // ElevenLabs voice mode (VOICE_PROVIDER=elevenlabs): its API and LiveKit signaling (wss://livekit.rtc.elevenlabs.io)
-      "https://*.elevenlabs.io", "wss://*.elevenlabs.io",
       ...(isProdDeploy ? [] : ["https://vercel.live", "wss://ws-us3.pusher.com"]),
     ],
     // Spoken replies play from a blob: URL built from /api/speak's mp3; the admin music page previews songs from Storage.
@@ -87,8 +85,6 @@ const nextConfig: NextConfig = {
   // The agent header shows the answer model this deployment actually uses (set via CHAT_MODEL).
   env: {
     NEXT_PUBLIC_CHAT_MODEL: process.env.CHAT_MODEL ?? "gpt-6-luna",
-    // ElevenLabs voices join the picker next to OpenAI's (lib/voice elevenOn); the server routes each pick by its provider
-    NEXT_PUBLIC_ELEVEN_VOICES: process.env.VOICE_PROVIDER === "elevenlabs" && process.env.ELEVENLABS_API_KEY ? "1" : "",
   },
   images: {
     // Serve modern formats; AVIF first (smaller), WebP fallback. The browser

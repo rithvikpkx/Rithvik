@@ -40,8 +40,8 @@ test("toOverview shapes the fixture into tiles and drawers", () => {
   assert.equal(o.kpis[0].now.length, o.kpis[0].prev?.length);
   assert.ok(o.bubbles.length > 0 && o.funnel.length > 0 && o.leads.length > 0);
   assert.ok(Math.abs(o.sources.reduce((s, x) => s + x.pct, 0) - 1) < 1e-9);
-  for (const key of ["attention", "sources", "where", "depth", "agent", "leads", "system", "openai", "elevenlabs", "spend"]) assert.ok(o.drawers[key], key);
-  assert.equal(o.gauges.find((g) => g.key === "elevenlabs")?.tone, "warn"); // fixture credits are "soon"
+  for (const key of ["attention", "sources", "where", "depth", "agent", "leads", "system", "openai", "spend"]) assert.ok(o.drawers[key], key);
+  assert.equal(o.gauge.tone, "good");
 });
 
 test("a billing error becomes an alert that opens the OpenAI drawer", () => {

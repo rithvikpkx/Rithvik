@@ -16,7 +16,7 @@ import { fixture } from "@/lib/content/fixture";
 import { setVoice as setShaderVoice } from "@/lib/shader/runtime";
 import { META as lumen } from "@/designs/lumen/meta";
 import { META as lucid } from "@/designs/lucid/meta";
-import { VOICES, VOICE_GROUPS, previewUrl, type Voice, type VoiceGroup } from "@/lib/voice";
+import { VOICES, VOICE_GROUPS, previewUrl, voiceOf, type VoiceGroup } from "@/lib/voice";
 import { SILENT, follow, follower, lag, lagLine, readBands } from "@/lib/voice-audio";
 import type { Phase } from "@/components/site/agent/live";
 import { VIZ, type Draw, type OnFrame, type VizFrame, type VizKind } from "./viz";
@@ -31,7 +31,6 @@ type Look = keyof typeof LOOKS;
 const SPECS = { classic: undefined, lumen: { ...lumen.shader!, host: undefined }, lucid: lucid.shader };
 type Breath = "off" | "today" | "strong";
 const WORD: Record<Phase, string> = { off: "", connecting: "Connecting", switching: "One moment", ready: "Ready", listening: "Listening", thinking: "Thinking", speaking: "Speaking", resting: "Resting", error: "" };
-const GPT_VOICES = (VOICES as readonly Voice[]).filter((v) => v.provider === "openai");
 const HEARD = 0.05; // above this loudness someone is talking
 
 /** The page's audio, outside React: one context, an analyser per side, and the clip or mic feeding each. */
@@ -182,7 +181,7 @@ export default function VoiceLab() {
   }, []);
   useEffect(() => () => { halt(); void rig.current?.ac.close(); rig.current = null; }, [halt]);
 
-  const picked = GPT_VOICES.find((v) => v.id === voice) ?? GPT_VOICES[0];
+  const picked = voiceOf(voice);
   const busy = mode !== "idle";
   return (
     <SiteProvider content={fixture} overlays={null}>
@@ -227,7 +226,7 @@ export default function VoiceLab() {
                 {[{ id: "all" as const, label: "All" }, ...VOICE_GROUPS].map((g) => <button key={g.id} type="button" aria-pressed={group === g.id} onClick={() => setGroup(g.id)}>{g.label}</button>)}
               </div>
               <div className="vc-list" role="radiogroup" aria-label="Voice">
-                {GPT_VOICES.filter((v) => group === "all" || v.group === group).map((v) => (
+                {VOICES.filter((v) => group === "all" || v.group === group).map((v) => (
                   <button key={v.id} type="button" role="radio" aria-checked={v.id === voice} onClick={() => { setVoice(v.id); if (!busy || mode === "clip") void preview(v.id); }}><span>{v.id}</span><span>{v.note}</span></button>
                 ))}
               </div>

@@ -6,7 +6,7 @@
 create table if not exists public.api_usage (
   id            bigint generated always as identity primary key,
   created_at    timestamptz not null default now(),
-  provider      text not null,          -- openai | elevenlabs | resend
+  provider      text not null,          -- openai | resend
   feature       text not null,          -- chat | rewrite | hyde | suggestions | embed | caption | summary | transcribe | read-aloud | voice | email
   model         text,
   tokens_in     int,                    -- input tokens, including the cached ones

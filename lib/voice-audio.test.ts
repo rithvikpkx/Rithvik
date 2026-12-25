@@ -32,7 +32,7 @@ test("bandsOf: loud everywhere is full, and each band hears only its own range",
   assert.ok(hiss.high > 0.9 && hiss.low === 0 && hiss.mid < 0.05, JSON.stringify(hiss));
   const hum = bandsOf(spec(220, 100, 500), 0, 24000);
   assert.ok(hum.low > 0.9 && hum.high === 0 && hum.level < 0.4, JSON.stringify(hum));
-  // the ElevenLabs SDK's arrays span 100..8000 Hz: the same edges still land in the right place
+  // a spectrum that starts above 0 Hz: the same edges still land in the right place
   const el = new Uint8Array(1024).fill(0);
   for (let i = 0; i < Math.round((400 / 7900) * 1024); i++) el[i] = 230;
   const b = bandsOf(el, 100, 8000);

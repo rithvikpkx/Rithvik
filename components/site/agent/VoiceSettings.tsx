@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyEvent } from "react";
-import { RATE_MAX, RATE_MIN, VOICES, VOICE_GROUPS, VOICE_PROVIDERS, elevenOn, ttsVoice, voiceOf, type Voice as VoiceInfo, type VoiceGroup, type VoiceProvider } from "@/lib/voice";
+import { RATE_MAX, RATE_MIN, VOICES, VOICE_GROUPS, ttsVoice, voiceOf, type VoiceGroup } from "@/lib/voice";
 import { previewVoice, setSpeaker, setVoicePrefs, speechAudio, stopSpeaking, useSpeaker } from "./speech";
 import { setSfx, useSfx } from "./sfx";
 import { setCopilot, useCopilot } from "./copilot";
@@ -9,7 +9,6 @@ import { MATERIALS, blobOf, spring, type BlobFrame } from "@/lib/voice-blob";
 import { SILENT, TUNE, follow, follower } from "@/lib/voice-audio";
 
 const COLS = 5;
-const PROVIDER_LABEL: Record<VoiceProvider, string> = { openai: "GPT-Live 1.1", elevenlabs: "ElevenLabs v4" };
 
 /** The header blob's motion, from the clip or read-aloud actually playing (speechAudio, mapped by lib/voice-audio
  *  follow, then soft springs): still through a clip's leading silence, swelling with its loudness, a gentle lift per
@@ -38,18 +37,16 @@ function Toggle({ on, label, title, className, flip }: { on: boolean; label: str
   );
 }
 
-/** The voice settings card: the picked voice large and alive (with a preview), a provider switch (when ElevenLabs is
- *  on), presentation filters, and every voice as a grid of its shape (a radiogroup with arrow keys: left/right by one,
+/** The voice settings card: the picked voice large and alive (with a preview), presentation
+ *  filters, and every voice as a grid of its shape (a radiogroup with arrow keys: left/right by one,
  *  up/down by a row), then speed and the switches. `live`: voice mode is on, so the live voice is the preview. */
 export default function VoiceSettings({ live }: { live: boolean }) {
   const sp = useSpeaker();
   const sfx = useSfx();
   const copilot = useCopilot();
-  const picked: VoiceInfo = voiceOf(sp.voice);
-  const both = elevenOn();
-  const [provider, setProvider] = useState<VoiceProvider>(both ? picked.provider : "openai");
+  const picked = voiceOf(sp.voice);
   const [group, setGroup] = useState<VoiceGroup | "all">("all");
-  const shown = (VOICES as readonly VoiceInfo[]).filter((v) => v.provider === provider && (group === "all" || v.group === group));
+  const shown = VOICES.filter((v) => group === "all" || v.group === group);
   const grid = useRef<HTMLDivElement>(null);
   const drive = useHeroDrive(picked.id);
 
@@ -82,7 +79,6 @@ export default function VoiceSettings({ live }: { live: boolean }) {
           <span className="vs-note">{picked.note}</span>
           <span className="vs-meta">
             <span className="vs-badge">{MATERIALS[blobOf(picked.id).mat]}</span>
-            <span className="vs-badge vs-dim">{PROVIDER_LABEL[picked.provider]}</span>
             {/* during voice mode the live voice is the preview; read-aloud would talk over it */}
             <button type="button" className="vs-play" disabled={live} aria-label={live ? "Voice mode is on" : sp.speaking ? "Stop the preview" : "Preview this voice"}
               onClick={() => (sp.speaking ? stopSpeaking() : void previewVoice(picked.id))}>
@@ -91,16 +87,6 @@ export default function VoiceSettings({ live }: { live: boolean }) {
           </span>
         </div>
       </div>
-
-      {both && (
-        <div className="vs-seg" role="group" aria-label="Voice provider">
-          {VOICE_PROVIDERS.map((p) => (
-            <button key={p.id} type="button" aria-pressed={provider === p.id} onClick={() => setProvider(p.id)}>
-              {PROVIDER_LABEL[p.id].replace(/ v4$/, "")}<span>{VOICES.filter((v) => v.provider === p.id).length}</span>
-            </button>
-          ))}
-        </div>
-      )}
 
       <div className="vs-pills" role="group" aria-label="Filter voices">
         {[{ id: "all" as const, label: "All" }, ...VOICE_GROUPS].map((g) => (
@@ -118,7 +104,7 @@ export default function VoiceSettings({ live }: { live: boolean }) {
         ))}
       </div>
 
-      {picked.provider === "openai" && !picked.tts && <span className="vs-fine">Read-aloud uses <span className="vo-cap">{ttsVoice(picked.id)}</span> for this voice</span>}
+      {!picked.tts && <span className="vs-fine">Read-aloud uses <span className="vo-cap">{ttsVoice(picked.id)}</span> for this voice</span>}
       {live && <span className="vs-fine">Switching voice reconnects for a second</span>}
 
       <label className="vs-rate">

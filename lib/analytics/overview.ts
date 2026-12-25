@@ -16,7 +16,7 @@ export type Overview = {
   span: string; ticks: string[]; kpis: Kpi[];
   sources: Seg[]; bubbles: Bubble[]; funnel: { label: string; pct: number; drop: boolean }[];
   ring: (Seg & { color: Tone })[]; chats: number; leads: { ini: string; score: number; tone: Tone; who: string }[];
-  uptime: { pct: string; cells: ("ok" | "bad" | "none")[] }; gauges: Gauge[];
+  uptime: { pct: string; cells: ("ok" | "bad" | "none")[] }; gauge: Gauge;
   spend: { toDate: string; projected: string | null; bars: { v: number; label: string }[] };
   alerts: Alert[]; drawers: Record<string, Drawer>;
 };
@@ -139,22 +139,18 @@ export function toOverview(d: Dashboard, base = "/admin"): Overview {
   const upRecent = d.system.uptime.recent;
   const fails24 = upRecent.filter((u) => !u.ok && now - Date.parse(u.t) < 86_400_000).length;
 
-  const gauges: Gauge[] = (["openai", "elevenlabs"] as const).map((prov) => {
-    const f = c.funds.find((x) => x.provider === prov);
-    const label = prov === "openai" ? "OpenAI balance" : "ElevenLabs credits";
-    if (!f) return { key: prov, label, value: "–", note: prov === "openai" ? (c.configured.openaiBilling ? "billing read failed" : "needs admin key") : "needs API key", pct: 0, tone: "dim" };
-    const share = f.total && f.remaining !== null ? Math.max(0, Math.min(1, f.remaining / f.total)) : 0;
-    const note = f.status === "out" ? "out of funds" : f.lastsToReset ? "lasts until reset" : f.days !== null ? `${Math.round(f.days)} days left` : f.remaining === null ? "enter your balance" : "no spend yet";
-    return { key: prov, label, value: f.remaining === null ? "–" : f.unit === "usd" ? usd(f.remaining) : int(f.remaining), note, pct: share, tone: fundTone(f) };
-  });
+  const fund = c.funds[0], share = fund?.total && fund.remaining !== null ? Math.max(0, Math.min(1, fund.remaining / fund.total)) : 0;
+  const gauge: Gauge = !fund ? { key: "openai", label: "OpenAI balance", value: "–", note: c.configured.openaiBilling ? "billing read failed" : "needs admin key", pct: 0, tone: "dim" }
+    : { key: "openai", label: "OpenAI balance", value: fund.remaining === null ? "–" : usd(fund.remaining), pct: share, tone: fundTone(fund),
+      note: fund.status === "out" ? "out of funds" : fund.days !== null ? `${Math.round(fund.days)} days left` : fund.remaining === null ? "enter your balance" : "no spend yet" };
 
   const alerts: Alert[] = [
-    ...c.errors.map((e) => ({ tone: "bad" as Tone, text: e, drawer: e.startsWith("ElevenLabs") ? "elevenlabs" : "openai" })),
+    ...c.errors.map((e) => ({ tone: "bad" as Tone, text: e, drawer: "openai" })),
     ...c.funds.filter((f) => f.status !== "ok" && f.status !== "unknown").map((f) => ({
       tone: (f.status === "soon" ? "warn" : "bad") as Tone, drawer: f.provider,
-      text: `${f.provider === "openai" ? "OpenAI balance" : "ElevenLabs credits"} ${f.status === "out" ? "ran out" : `run out ${f.runOut ? day(f.runOut) : "soon"}`}${f.topUpBy && f.status !== "out" ? `; top up by ${day(f.topUpBy)}` : ""}`,
+      text: `OpenAI balance ${f.status === "out" ? "ran out" : `run out ${f.runOut ? day(f.runOut) : "soon"}`}${f.topUpBy && f.status !== "out" ? `; top up by ${day(f.topUpBy)}` : ""}`,
     })),
-    ...c.providers.filter((x) => !x.key && x.provider !== "elevenlabs").map((x) => ({ tone: "warn" as Tone, text: `${x.provider} API key is not set`, drawer: "spend" })),
+    ...c.providers.filter((x) => !x.key).map((x) => ({ tone: "warn" as Tone, text: `${x.provider} API key is not set`, drawer: "spend" })),
     ...(fails24 ? [{ tone: "bad" as Tone, text: `${fails24} failed health check${fails24 > 1 ? "s" : ""} in the last 24 hours`, drawer: "system" }] : []),
     ...d.leads.filter((l) => l.signals.includes("Requested a meeting")).slice(0, 3).map((l) => ({ tone: "accent" as Tone, text: `${l.who} requested a meeting`, drawer: "leads" })),
   ];
@@ -163,11 +159,10 @@ export function toOverview(d: Dashboard, base = "/admin"): Overview {
     label: `${u.feature}${u.owner ? " (you)" : ""}`, value: u.usd ?? u.calls, shown: u.usd !== null ? usd(u.usd) : `${int(u.calls)} calls`,
     sub: [u.model, u.tokensIn ? `${int(u.tokensIn)} in · ${int(u.tokensOut)} out` : "", u.chars ? `${int(u.chars)} chars` : "", u.errors ? `${u.errors} failed` : ""].filter(Boolean).join(" · "),
   })));
-  const fundPara = (prov: string) => {
-    const f = c.funds.find((x) => x.provider === prov);
-    if (!f) return c.errors.find((e) => e.toLowerCase().startsWith(prov === "openai" ? "openai" : "elevenlabs")) ?? (prov === "openai" ? "Add OPENAI_ADMIN_KEY (with Usage read) to see billed spend and a run-out date." : "Add ELEVENLABS_API_KEY to track credits.");
-    const amt = (v: number | null) => (v === null ? "–" : f.unit === "usd" ? usd(v) : `${int(v)} credits`);
-    return [f.note, `${amt(f.remaining)} left`, f.perDay !== null ? `spending ${amt(f.perDay)} a day` : "", f.lastsToReset && f.resetAt ? `lasts until the reset on ${day(f.resetAt)}` : f.runOut ? `runs out ${day(f.runOut)}, top up by ${f.topUpBy ? day(f.topUpBy) : "then"}` : "", f.resetAt && !f.lastsToReset ? `resets ${day(f.resetAt)}` : ""].filter(Boolean).join(". ") + ".";
+  const fundPara = () => {
+    if (!fund) return c.errors.find((e) => e.startsWith("OpenAI")) ?? "Add OPENAI_ADMIN_KEY (with Usage read) to see billed spend and a run-out date.";
+    const amt = (v: number | null) => (v === null ? "–" : usd(v));
+    return [fund.note, `${amt(fund.remaining)} left`, fund.perDay !== null ? `spending ${amt(fund.perDay)} a day` : "", fund.runOut ? `runs out ${day(fund.runOut)}, top up by ${fund.topUpBy ? day(fund.topUpBy) : "then"}` : ""].filter(Boolean).join(". ") + ".";
   };
   const untouched = d.features.filter((f) => f.visitors === 0).map((f) => f.label);
   const devTotal = d.devices.reduce((s, x) => s + x.value, 0);
@@ -206,8 +201,7 @@ export function toOverview(d: Dashboard, base = "/admin"): Overview {
       ] },
       { title: "Browser errors", rows: rows(d.system.jsErrors.slice(0, 6).map((e) => ({ ...e, tone: "warn" as Tone }))) },
     ] },
-    openai: { title: "OpenAI balance", balance: true, sections: [{ para: fundPara("openai"), rows: [] }, { title: "Where it goes", rows: usageRows("openai") }] },
-    elevenlabs: { title: "ElevenLabs credits", sections: [{ para: fundPara("elevenlabs"), rows: [] }, { title: "Where it goes", rows: usageRows("elevenlabs") }] },
+    openai: { title: "OpenAI balance", balance: true, sections: [{ para: fundPara(), rows: [] }, { title: "Where it goes", rows: usageRows("openai") }] },
     spend: { title: "Spend", sections: [
       { para: c.billed === null ? (c.errors[0] ?? "Add OPENAI_ADMIN_KEY for exact billed spend.") : `${usd(c.billed)} billed in ${PERIOD_LABEL[d.period].toLowerCase()}. Features at list price: ${usd(c.listUsd)}; voice and read-aloud bill per audio, so they show only in the line items.`, rows: [] },
       { title: "Billed by line item", rows: rows(c.items.slice(0, 10).map((x) => ({ label: x.label, value: x.value, shown: usd(x.value) }))) },
@@ -220,7 +214,7 @@ export function toOverview(d: Dashboard, base = "/admin"): Overview {
     ring: ringParts.map(([label, v, color], i) => ({ label, pct: v / ringTotal, tone: i, color })), chats: r.conversations,
     leads: d.leads.slice(0, 5).map((l) => ({ ini: initials(l.who), score: l.score, tone: leadTone(l), who: l.who })),
     uptime: { pct: d.system.uptime["7d"] !== null ? `${(d.system.uptime["7d"] * 100).toFixed(2)}%` : "–", cells: uptimeCells(upRecent) },
-    gauges,
+    gauge,
     spend: { toDate: usd(c.month.toDate), projected: c.month.projected !== null ? usd(c.month.projected) : null, bars: c.series.slice(-14).map((s) => ({ v: s.usd, label: `${day(s.t)} ${usd(s.usd)}` })) },
     alerts, drawers,
   };
