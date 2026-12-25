@@ -7,7 +7,7 @@ import { sayOutcome } from "@/lib/wingsuit/say";
 import { keepSeen } from "../wingsuit/windows";
 import { windowEl } from "../windows/stack";
 import { outcomeReply, refusal, settled, windowOpen, type Check } from "./outcome";
-import { RESUME_KEY, comment, liveActive, liveId, liveQuiet, onLive } from "./live";
+import { RESUME_KEY, SAME_REQUEST_MS, comment, liveActive, liveId, liveQuiet, onLive } from "./live";
 import { play } from "./sfx";
 import { LOOK_WAIT, lookTurn, operate } from "../play/bus";
 import { needsClick, operateLabel } from "@/lib/agent/operate";
@@ -388,6 +388,7 @@ export function useAgent(host: Host) {
         // opening or closing a window is a side effect like the others: a button (at once in voice/cursor mode)
         if (a.action === "open" || a.action === "close") {
           const key = a.action === "close" ? `close:${a.window}` : OPEN_KEYS[a.window] ?? `open:${a.window}`;
+          if (a.action === "close" && (now || cursor) && !windowOpen(a.window)) return report(`Close ${WINDOW_NAMES[a.window] ?? a.window}`, "it isn't open");
           let why = "";
           return actChecked(key, `${a.action === "open" ? "Open" : "Close"} ${WINDOW_NAMES[a.window] ?? a.window}`,
             () => { why = refusal(host.arrange?.(a) ?? "Rejected: windows can't be arranged on this page."); },
@@ -915,7 +916,7 @@ export function useAgent(host: Host) {
         looks: host.design?.entries.map((e) => ({ id: e.id, name: e.kind === "design" ? e.meta.name : e.name })) ?? [],
         toys: PLAY.map((p) => ({ id: p.id, name: p.name })), windows: [],
       }),
-      aside: () => { host.arrange?.({ window: "chat", spot: "right", size: "small" }); },
+      aside: (side) => { host.arrange?.({ window: "chat", spot: side, size: "small" }); },
       row: (name, args, result) => { add({ kind: "tool", name, args, result }); },
       undo: () => { const last = [...undos.current.keys()].at(-1); if (last === undefined) return false; undo(last); return true; },
     });
@@ -1009,11 +1010,11 @@ export function useAgent(host: Host) {
   // RAG said it would act and nothing ran (./live tells it so): kept in the voice log, so the dashboard shows how often
   useEffect(() => {
     // while the visitor speaks a command, its plan is fetched already: by the time GPT-Live hands it over it is ready
-    let heard = "", t: ReturnType<typeof setTimeout> | undefined;
+    let heard = "", at = 0, t: ReturnType<typeof setTimeout> | undefined;
     const off = onLive((e) => {
-      if (e.t === "out") heard = "";
       if (e.t !== "in") return;
-      heard = (heard + e.text).slice(-300);
+      heard = (performance.now() - at > SAME_REQUEST_MS ? e.text : heard + e.text).slice(-300);
+      at = performance.now();
       clearTimeout(t);
       t = setTimeout(() => { if (isCommand(heard)) planAhead(heard.trim()); }, 350);
     });

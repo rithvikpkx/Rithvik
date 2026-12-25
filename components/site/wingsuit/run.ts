@@ -19,7 +19,7 @@ export type Kit = {
   tool: (name: string, args: Record<string, string>) => Promise<string>;
   known: () => Omit<Known, "controls">;
   /** Floats the docked chat to the side, out of the way of what is being shown. */
-  aside: () => void;
+  aside: (side: "left" | "right") => void;
   /** Adds a row to the chat log. */
   row: (name: string, args: string, result: string) => void;
   /** Takes back the newest undoable action in the chat log (a look switch); false when there is none. */
@@ -61,13 +61,15 @@ async function bring(el: Element, kit: Kit): Promise<boolean> {
     if (w.el.contains(el)) continue;
     // on a phone every sheet covers the page; elsewhere the window moves to the side the control isn't on
     if (phone) await kit.tool("arrange_window", { window: w.name, action: "close" });
-    else if (w.name === "chat") kit.aside();
-    else { const r = el.getBoundingClientRect(); place(w.el, r.left + r.width / 2 > innerWidth / 2 ? "left" : "right", "medium"); }
+    else if (w.name === "chat") kit.aside(away(el));
+    else place(w.el, away(el), "medium");
     await new Promise((f) => setTimeout(f, 150));
     if (await reveal(el)) return true;
   }
   return spotOf(el) !== null;
 }
+/** The side of the screen `el` isn't on. */
+const away = (el: Element) => { const r = el.getBoundingClientRect(); return r.left + r.width / 2 > innerWidth / 2 ? "left" as const : "right" as const; };
 let wheelAt = 0;
 /** Never fights the visitor for the page: waits (at most 3 s) until they stop scrolling. */
 async function scrolled() { for (let i = 0; i < 30 && performance.now() - wheelAt < 400; i++) await new Promise((r) => setTimeout(r, 100)); }
@@ -100,7 +102,7 @@ async function exec(s: Step, kit: Kit, early: (text: string) => void): Promise<s
   const target = "ref" in s ? resolve(s.ref) : null;
   if ("ref" in s && !target) return no(`${s.ref} isn't on the page right now`);
   const el = target?.el, c = target?.c;
-  if ((s.do === "point" || s.do === "mark") && panelInTheWay()) { kit.aside(); await new Promise((r) => setTimeout(r, 120)); }
+  if ((s.do === "point" || s.do === "mark") && panelInTheWay()) { const t = s.do === "point" ? resolve(s.refs[0])?.el : null; kit.aside(t ? away(t) : "right"); await new Promise((r) => setTimeout(r, 120)); }
   if (el) await bring(el, kit);
   for (let i = 0; el && (el as HTMLButtonElement).disabled && i < 20; i++) await new Promise((r) => setTimeout(r, 50)); // a button may wake once its form is filled
   if (el && (el as HTMLButtonElement).disabled) return no(`"${c!.label}" can't be used right now`);
