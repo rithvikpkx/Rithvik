@@ -191,11 +191,18 @@ Eight features on top of voice mode (GPT-Live). Plan: the "Implementation plan" 
 - **Read-aloud** (`/api/speak`, `lib/tts.ts` `synthesize`): the speech model has no speed setting, so the visitor's speed (slider × `BASE_RATE`) is applied with `playbackRate`. Usage is recorded in characters.
 - **Voice mode** (`/api/voice/live`, `components/site/agent/live.ts`): trades the browser's WebRTC offer for GPT-Live's answer; prompts and tools come from `lib/agent/voice-session.ts`. A style or speed change is an appended instruction, a voice change a quick reconnect.
 
-### Admin overview (`/admin`)
+### Pixel dashboards (`/admin`, `/status`)
 
-Graphic tiles at a glance, every detail in a drawer: `lib/analytics/overview.ts` (pure, tested) turns the `Dashboard` into tile data + drawer rows (bubble packing, ring dashes, uptime cells, alerts); `components/admin/Overview.tsx` (client: KPI → chart switch, drawers, Esc) + `overview.css` (`o-*`). The header's "N need you" pill (`NeedPill`, via `AdminFrame`'s `actions` slot) opens the attention drawer with the AI read. The previous period's series come from a second `admin_analytics` read (`prevSeries`). Lab harness: `/lab/dashboard` (fixture).
+Approved mockup: `docs/mockups/pixel/index.html`. Everything except the recruiter, privacy, shared-chat and Buffett pages that is not the main site wears this one dark theme (`components/admin/admin.css`, all under `.dash`, element rules in `:where()` so the embedded agent window and replay player keep theirs).
 
-### Costs & APIs (balance gauge, Spend tile and drawers on `/admin`)
+- **Every figure is squares.** `lib/pixel.ts` (pure, tested) turns data into a string of tone digits (`columns`, `checkGrid`, `waffle`, `answerGrid`, `mapGrid`, `sigilCells`, `markCells`), so server components build figures; `components/admin/Px.tsx` paints one on a canvas (flip on change, tooltip by pointer or arrow keys). List rows use `Mini` (SVG) and `Bar` (CSS) from `ui.tsx`, never a canvas per row. New figure = a function in `lib/pixel.ts` + `<Px>`.
+- **Three colours, always meaning something**: lime = live or good, orange = needs attention, teal = map only ("earlier" visits). Everything else is grey. Never a fourth.
+- **Map** (`PixelMap.tsx`): 144 x 54 land bitmap (`lib/pixel-art.ts`), one solid square per place, no glow; trails run to West Lafayette on a second canvas so the land never changes. "Last 24 h" comes from `visitors.last_seen` (`placesSince`). `/status` marks countries at their centre only, no trails.
+- **Overview**: `lib/analytics/overview.ts` (pure, tested) shapes the `Dashboard`; time charts go through `lib/analytics/chart.ts` (7d is read by the hour and merged to two-hour columns). The open drawer is the URL's `#hash` (`#attention`, `#brief`, `#where`, …), so the sidebar's Alerts and Brief are plain links from any page. The previous period's series come from a second `admin_analytics` read (`prevSeries`).
+- **A visit** (`Visit.tsx`): five lanes (read, open, ask, email, error); a square or an event jumps the rrweb replay there (`ReplayPlayer` `ref.jump` / `onTime`).
+- Harness: `/lab/dashboard` (+ `/visitors`, `/visitors/x`, `/chats`, `/chats/x`, `/music`) on fixtures; `STATUS_FIXTURE=1` for `/status`.
+
+### Costs & APIs (the Funds card, spend chart and drawers on `/admin`)
 
 - **Exact usage per call** → `api_usage` (`supabase/api_usage_migration.sql`, service role only, 400-day prune in the `agent-prune` cron). `recordUsage()` (`lib/usage/record.ts`, fire-and-forget via `after()`) copies the provider's own `usage` numbers: `lib/openai.ts` reports every `complete`/`streamChat` call itself (tag it with `feature`), plus embeddings, captions, dictation, read-aloud (characters), voice sessions and Resend emails. Owner and local-dev calls are flagged `owner`, not skipped: they cost money too.
 - **Exact $** comes from the **OpenAI Costs API** (`OPENAI_ADMIN_KEY`, read live and cached 15 min in `lib/usage/billing.ts`). The per-feature $ is exact tokens × `PRICES` in `lib/agent/pricing.ts` (cached input at the cached rate); voice (gpt-live) and read-aloud bill per audio, so their $ is only in the billed line items.

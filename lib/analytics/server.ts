@@ -9,11 +9,11 @@ import { getCosts } from "@/lib/usage/billing";
 import { escapeLike } from "@/lib/agent/chats";
 import { isUuid } from "@/lib/track/schema";
 import type { VisitorRow } from "@/lib/track/views";
-import { countryName, toPoints } from "./geo";
+import { countryName, markToday, toPoints } from "./geo";
 import { readPaged } from "./paging";
 import { clusterQuestions, fillSeries, foldCountries, headline, periodRange, rankFeatures, rankLeads, ranked, rows, shapeKpis } from "./shape";
 import { countsAsActivity, hourRhythm, sessionStrip, visitorActivity, type Activity, type ActivityEvent, type Strip, type StripRow } from "./strips";
-import type { AnswerSample, Dashboard, Period, PublicTraffic } from "./types";
+import type { AnswerSample, Dashboard, GeoPoint, Period, PublicTraffic } from "./types";
 
 /* Dashboard reads. Every aggregate runs in SQL (supabase/analytics_migration.sql); this module only calls the RPCs in
  * parallel and shapes them with the pure helpers. A missing RPC (migration not applied) degrades to empty data. */
@@ -41,7 +41,7 @@ const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : v =
 export async function getDashboard(period: Period, now = Date.now()): Promise<Dashboard> {
   const { since, until, prevSince, bucket } = periodRange(period, now);
   const iso = (d: Date | null) => d?.toISOString() ?? null;
-  const [kpis, prev, an, out, status, rhythm, samples, costs, prevAn] = await Promise.all([
+  const [kpis, prev, an, out, status, rhythm, samples, costs, today, prevAn] = await Promise.all([
     rpc("admin_kpis", { p_since: iso(since), p_until: until.toISOString() }),
     prevSince ? rpc("admin_kpis", { p_since: iso(prevSince), p_until: iso(since) }) : Promise.resolve(null),
     rpc("admin_analytics", { p_since: iso(since), p_until: until.toISOString(), p_bucket: bucket, p_decline: DECLINE_MARKERS }),
@@ -50,7 +50,8 @@ export async function getDashboard(period: Period, now = Date.now()): Promise<Da
     visitRhythm(since, until),
     answerSamples(since, until),
     getCosts(since, until, now),
-    // the same aggregates one period back, for the overview chart's dashed comparison line
+    placesSince(new Date(now - 86_400_000)),
+    // the same aggregates one period back, for the overview chart's comparison
     prevSince && since ? rpc("admin_analytics", { p_since: prevSince.toISOString(), p_until: since.toISOString(), p_bucket: bucket, p_decline: DECLINE_MARKERS }) : Promise.resolve(null),
   ]);
   // the answer path's exact tokens at list price, once api_usage has rows; before that, the old blended estimate
@@ -70,7 +71,7 @@ export async function getDashboard(period: Period, now = Date.now()): Promise<Da
     sections: rows(a.sections).map((s) => ({ label: String(s.label ?? "?"), value: n(s.value) ?? 0, dwell: n(s.dwell) })),
     scroll: [25, 50, 75, 100].map((pct) => ({ pct, visits: n(rows(a.scroll).find((s) => n(s.pct) === pct)?.visits) ?? 0 })),
     countries: ranked(a.countries, countryName),
-    points: toPoints(rows(a.cities).map((c) => ({ city: (c.city as string) ?? null, region: (c.region as string) ?? null, country: (c.country as string) ?? null, lat: n(c.lat), lng: n(c.lng), value: n(c.value) ?? 0 }))),
+    points: markToday(toPoints(rows(a.cities).map((c) => ({ city: (c.city as string) ?? null, region: (c.region as string) ?? null, country: (c.country as string) ?? null, lat: n(c.lat), lng: n(c.lng), value: n(c.value) ?? 0 }))), today),
     ipTypes: ranked(a.ipTypes), orgs: ranked(a.orgs), networks: ranked(a.networks),
     devices: ranked(a.devices), browsers: ranked(a.browsers), os: ranked(a.os), referrers: ranked(a.referrers), campaigns: ranked(a.campaigns),
     features: rankFeatures(a.features),
@@ -108,7 +109,15 @@ function prevSeriesOf(raw: unknown, since: Date, until: Date, bucket: "hour" | "
   };
 }
 
-/** Visits per UTC hour of day in the window (bots excluded): the day ring. Capped rows, so "all" stays cheap. */
+/** Where people (bots excluded) were seen from since `since`: the map's "last 24 hours" squares. Best effort. */
+async function placesSince(since: Date): Promise<GeoPoint[]> {
+  const { data, error } = await adminClient().from("visitors").select("city,region,country,lat,lng").eq("is_bot", false)
+    .gte("last_seen", since.toISOString()).order("last_seen", { ascending: false }).limit(1000);
+  if (error) console.warn("[analytics] recent places unavailable:", error.message);
+  return toPoints(rows(data).map((c) => ({ city: (c.city as string) ?? null, region: (c.region as string) ?? null, country: (c.country as string) ?? null, lat: n(c.lat), lng: n(c.lng), value: 1 })));
+}
+
+/** Visits per UTC hour of day in the window (bots excluded). Capped rows, so "all" stays cheap. */
 async function visitRhythm(since: Date | null, until: Date): Promise<number[]> {
   try {
     const data = await readPaged<{ started_at: string }>((a, b) => {

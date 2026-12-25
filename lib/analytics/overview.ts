@@ -1,93 +1,46 @@
-/** Pure shaping for the /admin overview (components/admin/Overview.tsx): a few graphic tiles at a glance, every
+/** Pure shaping for the /admin overview (components/admin/Overview.tsx): a few pixel figures at a glance, every
  *  detail one click away in a drawer. Turns one Dashboard into plain serializable data. No server imports (node:test). */
+import { answerGrid, checkGrid, columns, merge, waffle, type Pixels, type Place } from "../pixel.ts";
+import { healthState } from "../status/format.ts";
+import { clock, day, int, timeChart, type Chart } from "./chart.ts";
 import { delta, PERIOD_LABEL } from "./shape.ts";
 import type { Dashboard, Funds, Lead } from "./types";
 
 export type Tone = "accent" | "good" | "warn" | "bad" | "dim";
 export type Row = { label: string; value: string; sub?: string; w: number; tone?: Tone; href?: string };
 export type Section = { title?: string; para?: string; rows: Row[] };
-export type Drawer = { title: string; sections: Section[]; balance?: boolean; summary?: boolean };
-export type Kpi = { key: string; label: string; value: string; delta: string | null; good: boolean | null; now: number[]; prev: number[] | null; title: string };
-export type Seg = { label: string; pct: number; tone: number };
-export type Bubble = { code: string; label: string; value: number; x: number; y: number; r: number };
-export type Gauge = { key: string; label: string; value: string; note: string; pct: number; tone: Tone };
+export type Drawer = { title: string; sections: Section[]; balance?: boolean };
+export type Kpi = { key: string; label: string; title: string; value: string; note: string; delta: string | null; good: boolean; spark: Pixels; chart: Chart; compare: boolean };
 export type Alert = { tone: Tone; text: string; drawer: string };
 export type Overview = {
-  span: string; ticks: string[]; kpis: Kpi[];
-  sources: Seg[]; bubbles: Bubble[]; funnel: { label: string; pct: number; drop: boolean }[];
-  ring: (Seg & { color: Tone })[]; chats: number; leads: { ini: string; score: number; tone: Tone; who: string }[];
-  uptime: { pct: string; cells: ("ok" | "bad" | "none")[] }; gauge: Gauge;
-  spend: { toDate: string; projected: string | null; bars: { v: number; label: string }[] };
+  state: { tone: "none" | "bad" | "good"; text: string }; span: string; before: string; kpis: Kpi[];
+  uptime: { pct: string; pixels: Pixels; ticks: string[]; last: { text: string; sub: string } | null };
+  places: Place[];
+  leads: { id: string; who: string; why: string; score: number; hot: boolean; lastSeen: string; href: string }[];
+  answers: { total: string; firstWord: string; failed: number; pixels: Pixels; shown: number; more: boolean };
+  sources: { label: string; pct: number }[]; sourcePixels: Pixels;
+  depth: { label: string; pct: number }[];
+  fund: { value: string; note: string; tone: Tone; /** 0-1 of the 30-square bar */ bar: number };
+  spend: { toDate: string; projected: string | null };
   alerts: Alert[]; drawers: Record<string, Drawer>;
 };
 
-const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const int = (n: number) => Math.round(n).toLocaleString("en-US");
 const pct = (n: number | null) => (n === null ? "–" : `${Math.round(n * 100)}%`);
 /** Exact dollars: cents, "<$0.01" for dust, a dash for unknown. */
 export const usd = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? "–" : n > 0 && n < 0.01 ? "<$0.01" : `$${n.toFixed(2)}`);
-const day = (iso: string) => { const d = new Date(iso); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}`; };
 const signed = (d: number | null) => (d === null ? null : `${d >= 0 ? "+" : "−"}${Math.abs(Math.round(d * 100))}%`);
 
-/** An SVG path through `vals` scaled to `max`, inside w×h with `pad` top and bottom; `close` fills down to the base. */
-export function linePath(vals: number[], max: number, w: number, h: number, pad: number, close = false): string {
-  if (!vals.length) return "";
-  const m = max > 0 ? max : 1;
-  const pts = vals.map((v, i) => `${(vals.length === 1 ? w / 2 : (i * w) / (vals.length - 1)).toFixed(1)} ${(h - pad - (v / m) * (h - pad * 2)).toFixed(1)}`);
-  return `M ${pts.join(" L ")}${close ? ` L ${w} ${h} L 0 ${h} Z` : ""}`;
-}
+const HOUR = 3_600_000;
 
-/** Ring segments as `pathLength=100` dash pairs (`dash`, `offset`), with a small gap between them. */
-export function ringDash(parts: number[], gap = 1): { dash: string; offset: string }[] {
-  const total = parts.reduce((s, p) => s + p, 0) || 1;
-  let acc = 0;
-  return parts.map((p) => {
-    const len = (p / total) * 100, on = Math.max(0, len - (p ? gap : 0));
-    const out = { dash: `${on.toFixed(2)} ${(100 - on).toFixed(2)}`, offset: (-acc).toFixed(2) };
-    acc += len;
-    return out;
-  });
+/** The newest failure in the last day's checks, in words: when it started and how long it lasted. */
+export function lastFailure(recent: { t: string | number; ok: boolean }[]): { text: string; sub: string } | null {
+  const end = recent.findLastIndex((c) => !c.ok);
+  if (end < 0) return null;
+  let start = end;
+  while (start > 0 && !recent[start - 1].ok) start--;
+  const back = recent[end + 1], from = +new Date(recent[start].t);
+  return { text: `Failed at ${clock(from)} UTC`, sub: back ? `back in ${Math.max(1, Math.round((+new Date(back.t) - from) / 60_000))} min` : "still failing" };
 }
-
-/** Packs circles (area ∝ value) into w×h around the largest one: each next circle takes the free spot nearest the
- *  first circle's centre, tried at 24 angles around every placed circle. Deterministic; circles that fit nowhere are left out. */
-export function packBubbles(items: { code: string; label: string; value: number }[], w: number, h: number, gap = 4): Bubble[] {
-  const sorted = [...items].filter((i) => i.value > 0).sort((a, b) => b.value - a.value);
-  if (!sorted.length) return [];
-  const k = (Math.min(w, h) * 0.42) / Math.sqrt(sorted[0].value);
-  const placed: Bubble[] = [];
-  const c0 = { x: w * 0.36, y: h / 2 };
-  for (const it of sorted) {
-    const r = Math.max(5, k * Math.sqrt(it.value));
-    if (!placed.length) { placed.push({ ...it, x: c0.x, y: c0.y, r }); continue; }
-    let best: { x: number; y: number; d: number } | null = null;
-    for (const p of placed) {
-      for (let a = 0; a < 24; a++) {
-        const t = (a / 24) * Math.PI * 2, dist = p.r + r + gap;
-        const x = p.x + Math.cos(t) * dist, y = p.y + Math.sin(t) * dist;
-        if (x - r < 0 || x + r > w || y - r < 0 || y + r > h) continue;
-        if (placed.some((q) => Math.hypot(q.x - x, q.y - y) < q.r + r + gap - 0.01)) continue;
-        const d = Math.hypot(x - c0.x, y - c0.y);
-        if (!best || d < best.d) best = { x, y, d };
-      }
-    }
-    if (best) placed.push({ ...it, x: best.x, y: best.y, r });
-  }
-  return placed;
-}
-
-/** `n` cells over the recent health checks: a cell is bad if any check in it failed. */
-export function uptimeCells(recent: { ok: boolean }[], n = 42): ("ok" | "bad" | "none")[] {
-  if (!recent.length) return Array<"none">(n).fill("none");
-  const per = recent.length / n;
-  return Array.from({ length: n }, (_, i) => {
-    const chunk = recent.slice(Math.floor(i * per), Math.floor((i + 1) * per));
-    return chunk.length ? (chunk.every((c) => c.ok) ? "ok" : "bad") : "none";
-  });
-}
-
-/** Two-letter initials for a lead's ring. */
-export const initials = (who: string) => who.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
 
 const leadTone = (l: Lead): Tone => (l.tier === "hot" ? "accent" : l.tier === "warm" ? "warn" : "dim");
 const fundTone = (f: Funds): Tone => (f.status === "ok" ? "good" : f.status === "soon" ? "warn" : f.status === "unknown" ? "dim" : "bad");
@@ -100,10 +53,6 @@ function rows(list: { label: string; value: number; shown?: string; sub?: string
 /** Everything the overview draws for one Dashboard. `base` prefixes links (the lab harness uses its own). */
 export function toOverview(d: Dashboard, base = "/admin"): Overview {
   const k = d.kpis, p = d.prev, r = d.rag, c = d.costs, now = Date.parse(d.generatedAt);
-  const hour = d.bucket === "hour";
-  const tick = (iso: string) => { const t = new Date(iso); return hour ? `${String(t.getUTCHours()).padStart(2, "0")}:00` : day(iso); };
-  const step = Math.max(1, Math.floor(d.series.length / 4));
-  const ticks = d.series.filter((_, i) => i % step === 0 || i === d.series.length - 1).map((s) => tick(s.t)).slice(-5);
   const warm = d.leads.filter((l) => l.tier !== "cool");
   const leadSeries = d.series.map((s, i) => {
     const from = Date.parse(s.t), to = i + 1 < d.series.length ? Date.parse(d.series[i + 1].t) : Infinity;
@@ -111,38 +60,38 @@ export function toOverview(d: Dashboard, base = "/admin"): Overview {
   });
   const spendNow = c.billed ?? (c.usage.length ? c.listUsd : null);
 
+  const times = d.series.map((x) => x.t);
+  const kpi = (key: string, label: string, title: string, value: string, note: string, now: number[], prev: number[] | null, change: number | null, at: string[] = times, fmt = int): Kpi => ({
+    key, label, title, value, note, delta: signed(change), good: change === null || change >= 0,
+    spark: columns({ now: merge(now, Math.ceil(now.length / 28) || 1), rows: 5, width: 28 }),
+    chart: timeChart({ times: at, now, prev, fmt }), compare: !!prev,
+  });
+  const peak = d.rhythm.indexOf(Math.max(...d.rhythm)), spendDays = Math.max(1, c.series.length);
   const kpis: Kpi[] = [
-    { key: "people", label: "People", value: int(k.visitors), delta: signed(delta(k.visitors, p?.visitors)), good: true, now: d.series.map((s) => s.visitors), prev: d.prevSeries?.visitors ?? null, title: "People" },
-    { key: "questions", label: "Questions", value: int(r.turns), delta: signed(d.prevSeries ? delta(r.turns, d.prevSeries.turnsTotal) : null), good: true, now: r.series.map((s) => s.turns), prev: d.prevSeries?.turns ?? null, title: "Questions to the agent" },
-    { key: "leads", label: "Warm leads", value: int(warm.length), delta: null, good: true, now: leadSeries, prev: null, title: "Warm leads, by last visit" },
-    { key: "spend", label: "API spend", value: usd(spendNow), delta: null, good: false, now: c.series.map((s) => s.usd), prev: null, title: c.billed === null ? "API spend (needs the OpenAI admin key)" : "API spend, billed per day" },
+    kpi("people", "People", "People", int(k.visitors), d.rhythm.some(Boolean) ? `Busiest at ${String(peak).padStart(2, "0")}:00 UTC` : "No visits yet", d.series.map((x) => x.visitors), d.prevSeries?.visitors ?? null, delta(k.visitors, p?.visitors)),
+    kpi("questions", "Questions", "Questions to the agent", int(r.turns), `${int(r.conversations)} conversations`, r.series.map((x) => x.turns), d.prevSeries?.turns ?? null, d.prevSeries ? delta(r.turns, d.prevSeries.turnsTotal) : null),
+    kpi("leads", "Warm leads", "Warm leads, by last visit", int(warm.length), warm[0] ? `${warm[0].who} on top` : "None yet", leadSeries, null, null),
+    kpi("spend", "API spend", c.billed === null ? "API spend (needs the OpenAI admin key)" : "API spend, billed per day", usd(spendNow), spendNow === null ? "Not connected" : c.billed === null ? "At list price" : `${usd(c.billed / spendDays)} a day`, c.series.map((x) => x.usd), null, null, c.series.map((x) => x.t), usd),
   ];
-  for (const x of kpis) if (x.delta && x.delta.startsWith("−")) x.good = x.key === "spend"; // less spend is good, less of anything else is not
 
   const refTotal = d.referrers.reduce((s, x) => s + x.value, 0);
-  const top3 = d.referrers.slice(0, 3), rest = refTotal - top3.reduce((s, x) => s + x.value, 0);
-  const sources: Seg[] = [...top3.map((x, i) => ({ label: x.label, pct: refTotal ? x.value / refTotal : 0, tone: i })), ...(rest > 0 ? [{ label: "Other", pct: rest / refTotal, tone: 3 }] : [])];
+  const top = refTotal ? d.referrers.slice(0, 4) : [], rest = refTotal - top.reduce((s, x) => s + x.value, 0);
+  const sources = [...top.map((x) => ({ label: x.label === "direct" ? "Direct" : x.label, pct: x.value / refTotal })), ...(rest > 0 ? [{ label: "Other", pct: rest / refTotal }] : [])];
 
   const countryTotal = d.countries.reduce((s, x) => s + x.value, 0);
-  const bubbles = packBubbles(d.countries.slice(0, 8).map((x) => ({ code: x.label.length <= 3 ? x.label : x.label.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase(), label: x.label, value: x.value })), 240, 132);
 
   const sec = d.sections.length ? d.sections : d.scroll.map((s) => ({ label: `${s.pct}% down`, value: s.visits, dwell: null }));
-  const top = Math.max(1, ...sec.map((s) => s.value));
+  const most = Math.max(1, ...sec.map((s) => s.value));
   let dropAt = -1, dropBy = 0;
   sec.forEach((s, i) => { if (i && sec[i - 1].value - s.value > dropBy) { dropBy = sec[i - 1].value - s.value; dropAt = i; } });
-  const funnel = sec.slice(0, 6).map((s, i) => ({ label: s.label, pct: s.value / top, drop: i === dropAt }));
-
-  const answered = Math.max(0, r.answers - r.cached - r.declines - r.errors);
-  const ringParts: [string, number, Tone][] = [["answered", answered, "accent"], ["from cache", r.cached, "dim"], ["declined", r.declines, "warn"], ["failed", r.errors, "bad"]];
-  const ringTotal = ringParts.reduce((s, x) => s + x[1], 0) || 1;
-
   const upRecent = d.system.uptime.recent;
   const fails24 = upRecent.filter((u) => !u.ok && now - Date.parse(u.t) < 86_400_000).length;
 
-  const fund = c.funds[0], share = fund?.total && fund.remaining !== null ? Math.max(0, Math.min(1, fund.remaining / fund.total)) : 0;
-  const gauge: Gauge = !fund ? { key: "openai", label: "OpenAI balance", value: "–", note: c.configured.openaiBilling ? "billing read failed" : "needs admin key", pct: 0, tone: "dim" }
-    : { key: "openai", label: "OpenAI balance", value: fund.remaining === null ? "–" : usd(fund.remaining), pct: share, tone: fundTone(fund),
-      note: fund.status === "out" ? "out of funds" : fund.days !== null ? `${Math.round(fund.days)} days left` : fund.remaining === null ? "enter your balance" : "no spend yet" };
+  const fund = c.funds[0];
+  const fundView = !fund ? { value: "–", note: c.configured.openaiBilling ? "Billing read failed" : "Needs the admin key", tone: "dim" as Tone, bar: 0 }
+    : { value: fund.remaining === null ? "–" : usd(fund.remaining), tone: fundTone(fund),
+      bar: Math.max(0, Math.min(1, fund.days !== null ? fund.days / 30 : fund.total && fund.remaining !== null ? fund.remaining / fund.total : 0)),
+      note: fund.status === "out" ? "Out of funds" : fund.days !== null ? `${Math.round(fund.days)} days left` : fund.remaining === null ? "Enter your balance" : "No spend yet" };
 
   const alerts: Alert[] = [
     ...c.errors.map((e) => ({ tone: "bad" as Tone, text: e, drawer: "openai" })),
@@ -168,7 +117,7 @@ export function toOverview(d: Dashboard, base = "/admin"): Overview {
   const devTotal = d.devices.reduce((s, x) => s + x.value, 0);
 
   const drawers: Record<string, Drawer> = {
-    attention: { title: alerts.length ? "Needs you" : "All clear", summary: true, sections: [{ rows: alerts.map((a) => ({ label: a.text, value: "", w: 0, tone: a.tone, href: `#${a.drawer}` })) }] },
+    attention: { title: alerts.length ? "Alerts" : "All clear", sections: [{ rows: alerts.map((a) => ({ label: a.text, value: "", w: 0, tone: a.tone, href: `#${a.drawer}` })) }] },
     sources: { title: "Sources", sections: [
       { rows: rows(d.referrers.slice(0, 10), refTotal) },
       { title: "Landed on", rows: rows(d.entries.slice(0, 6)) },
@@ -181,7 +130,7 @@ export function toOverview(d: Dashboard, base = "/admin"): Overview {
       { title: "Devices", rows: rows(d.devices.map((x) => ({ ...x, shown: pct(devTotal ? x.value / devTotal : null) }))) },
     ] },
     depth: { title: "How far they read", sections: [
-      { rows: rows(sec.map((s) => ({ label: s.label, value: s.value, shown: pct(s.value / top), sub: s.dwell ? `${Math.round(s.dwell / 1000)} s on average` : undefined, tone: s === sec[dropAt] ? "accent" as Tone : undefined }))) },
+      { rows: rows(sec.map((s) => ({ label: s.label, value: s.value, shown: pct(s.value / most), sub: s.dwell ? `${Math.round(s.dwell / 1000)} s on average` : undefined, tone: s === sec[dropAt] ? "accent" as Tone : undefined }))) },
       { title: "Features used", rows: rows(d.features.filter((f) => f.visitors > 0).slice(0, 12).map((f) => ({ label: f.label, value: f.visitors, sub: f.group.toLowerCase() }))) },
       ...(untouched.length ? [{ title: "Not used yet", para: untouched.join(", "), rows: [] }] : []),
     ] },
@@ -210,12 +159,20 @@ export function toOverview(d: Dashboard, base = "/admin"): Overview {
   };
 
   return {
-    span: PERIOD_LABEL[d.period].toLowerCase(), ticks, kpis, sources, bubbles, funnel,
-    ring: ringParts.map(([label, v, color], i) => ({ label, pct: v / ringTotal, tone: i, color })), chats: r.conversations,
-    leads: d.leads.slice(0, 5).map((l) => ({ ini: initials(l.who), score: l.score, tone: leadTone(l), who: l.who })),
-    uptime: { pct: d.system.uptime["7d"] !== null ? `${(d.system.uptime["7d"] * 100).toFixed(2)}%` : "–", cells: uptimeCells(upRecent) },
-    gauge,
-    spend: { toDate: usd(c.month.toDate), projected: c.month.projected !== null ? usd(c.month.projected) : null, bars: c.series.slice(-14).map((s) => ({ v: s.usd, label: `${day(s.t)} ${usd(s.usd)}` })) },
+    state: healthState(upRecent.map((u) => ({ ...u, ms: u.ms ?? null })), now), span: PERIOD_LABEL[d.period].toLowerCase(),
+    before: { "24h": "Day before", "7d": "Week before", "30d": "30 days before", all: "" }[d.period], kpis,
+    uptime: {
+      pct: d.system.uptime["7d"] !== null ? (Math.floor(d.system.uptime["7d"] * 10_000) / 100).toFixed(2) : "–", // truncated: 99.996% must not read as 100
+      pixels: checkGrid(upRecent, now, 24, (t) => `${clock(t)} UTC`), ticks: [clock(now - 24 * HOUR), clock(now - 12 * HOUR), "Now"],
+      last: lastFailure(upRecent.filter((u) => now - Date.parse(u.t) < 24 * HOUR)),
+    },
+    places: d.points,
+    leads: d.leads.slice(0, 5).map((l) => ({ id: l.id, who: l.who, why: l.signals[0] ?? "", score: l.score, hot: l.tier === "hot", lastSeen: l.lastSeen, href: `${base}/visitors/${l.id}` })),
+    answers: { total: int(r.answers), firstWord: r.ttfbP50 === null ? "–" : int(r.ttfbP50), failed: r.errors, pixels: answerGrid(r.samples), shown: Math.min(180, r.samples.length), more: r.answers > Math.min(180, r.samples.length) },
+    sources, sourcePixels: waffle(sources),
+    depth: sec.slice(0, 7).map((x) => ({ label: x.label, pct: x.value / most })),
+    fund: fundView,
+    spend: { toDate: usd(c.month.toDate), projected: c.month.projected !== null ? usd(c.month.projected) : null },
     alerts, drawers,
   };
 }

@@ -19,7 +19,7 @@ function isStatus(v: unknown): v is StatusData {
  *  null when the DB is unreachable or the payload is malformed, so the page can say so honestly instead of showing
  *  zeros. STATUS_FIXTURE=1 serves sample data for design work only. */
 export async function loadStatus(): Promise<StatusData | null> {
-  if (process.env.STATUS_FIXTURE === "1") return statusFixture(Date.now() - (Date.now() % 3_600_000));
+  if (process.env.STATUS_FIXTURE === "1") return statusFixture(Date.now() - (Date.now() % 300_000));
   try {
     let data: unknown = await getStatus();
     if (isStatus(data) && isStale(data.generatedAt, Date.now(), MAX_AGE_MS)) data = await buildStatus();

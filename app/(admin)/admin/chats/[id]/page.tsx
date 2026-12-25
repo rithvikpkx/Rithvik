@@ -14,7 +14,7 @@ export default async function ChatPage({ params }: { params: Promise<{ id: strin
   if (!found) notFound();
   const visitorId = (found.session as { visitor_id?: string | null }).visitor_id ?? null;
   return (
-    <AdminFrame tab="chats" live={false}>
+    <AdminFrame tab="chats">
       <ChatView s={found.session} messages={found.messages} base="/admin" visitorId={visitorId} actions={{ setFollowUp, saveNotes }} />
     </AdminFrame>
   );

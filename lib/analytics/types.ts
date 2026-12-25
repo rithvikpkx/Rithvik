@@ -11,7 +11,8 @@ export type Kpis = {
 
 export type Feature = { key: string; label: string; group: string; uses: number; visitors: number };
 export type Question = { text: string; count: number; declined: number; sid: string | null };
-export type GeoPoint = { lat: number; lng: number; value: number; label: string };
+/** `today`: someone from here was on the site in the last 24 hours. */
+export type GeoPoint = { lat: number; lng: number; value: number; label: string; today?: boolean };
 
 export type Lead = {
   id: string; who: string; email: string | null; company: string | null; place: string; ipType: string | null; lastSeen: string;
@@ -63,7 +64,7 @@ export type Dashboard = {
   period: Period; generatedAt: string; bucket: Bucket;
   kpis: Kpis; prev: Kpis | null; headline: string;
   series: { t: string; visits: number; visitors: number }[];
-  /** Visits by UTC hour of day (24 values) over the period: the day ring. */
+  /** Visits by UTC hour of day (24 values) over the period: names the busiest hour. */
   rhythm: number[];
   entries: Ranked[]; sections: (Ranked & { dwell: number | null })[]; scroll: { pct: number; visits: number }[];
   countries: Ranked[]; points: GeoPoint[]; ipTypes: Ranked[]; orgs: Ranked[]; networks: Ranked[];
