@@ -83,6 +83,8 @@ const SWAP_WAIT_MS = 8000; // say() waits this long at most for a voice swap's n
  *  or backend step longer than that would leave its answer waiting until the visitor talks. While work is pending, a
  *  short holding line goes out this long before the cutoff (its transcript restarts the server's clock)... */
 const HOLD_LEAD_MS = 6000;
+/** Words of the visitor's this close together belong to one request, whatever RAG said in between. */
+export const SAME_REQUEST_MS = 2500;
 const MAX_HOLDS = 3; // ...at most this many per request
 const HOLDS = ["One sec, still on it.", "Still working on that.", "Almost there."];
 const IDLE_S_DEFAULT = 15; // lib/voice-standby IDLE_S, until the server says otherwise
@@ -339,7 +341,8 @@ function heardIn(h: LiveHandlers, text: string, ms: Ms = {}) {
   if (s) s.thinking = true; // the deltas carry no turn boundaries; the agent's transcript groups them (lib/voice-turns)
   if (s && text) {
     const w = s.work;
-    if (!w.heard) { w.ask = ""; w.holds = 0; w.rewoke = false; Object.assign(s.vow, { askAt: performance.now(), said: "", claim: null, told: false }); } // a new request: its own holds and pick-up
+    // full duplex: RAG often starts answering before the last words are transcribed, so only a gap starts a new request
+    if (!w.heard && performance.now() - s.vow.lastAt > SAME_REQUEST_MS) { w.ask = ""; w.holds = 0; w.rewoke = false; Object.assign(s.vow, { askAt: performance.now(), said: "", claim: null, told: false }); } // a new request: its own holds and pick-up
     w.heard = true; w.ask = (w.ask + text).slice(-300); w.txAt = s.vow.lastAt = performance.now();
   }
   if (text) h.transcript("user", text);
