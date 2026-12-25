@@ -77,7 +77,7 @@ const RECOVER_MS = 5000;
 const OFF: LiveSnap = { phase: "off", message: "" };
 /** The three mid-session append kinds (session.<kind>.append), and how many of each one voice conversation may send. */
 export type AppendKind = "thinking" | "commentary" | "instructions";
-const APPEND_BUDGET: Record<AppendKind, number> = { thinking: 60, commentary: 6, instructions: 40 };
+const APPEND_BUDGET: Record<AppendKind, number> = { thinking: 60, commentary: 6, instructions: 100 }; // each narrated line is one instruction: a walk over every look takes ~25
 const THINK_QUIET_MS = 1500; // a topic's newest text goes out after this much quiet...
 const THINK_EVERY_MS = 4000; // ...and at most once per topic in this long
 const SWAP_WAIT_MS = 8000; // say() waits this long at most for a voice swap's new session
@@ -702,7 +702,7 @@ export function comment(text: string): boolean {
  *  sent: false while the data channel is still opening. */
 export const direct = (text: string): boolean => append("instructions", text, "direct");
 
-/** Has the voice speak `text` (session.instructions.append with <say>…</say>; 40 per conversation, shared with style
+/** Has the voice speak `text` (session.instructions.append with <say>…</say>; 100 per conversation, shared with style
  *  changes). Unless `interrupt`, it first waits for the voice to go quiet (liveQuiet, bounded), so a line never cuts
  *  RAG off mid-sentence; a `signal` aborted during that wait cancels the line. A voice swap during the wait is waited
  *  out (the line goes to the new voice); voice mode ending, or a new conversation starting, drops it. Angle brackets

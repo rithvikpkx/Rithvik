@@ -2,7 +2,7 @@
 import { speak, stopSpeaking } from "./speech";
 import { performAsync } from "./cursor";
 import { fly, forThePage, planAhead, planned, quickStep, setKit, stopFlying, undoFlight, type Outcome } from "../wingsuit/run";
-import { isCommand, type Reflex } from "@/lib/wingsuit/reflex";
+import { isCommand, isCorrection, walkWord, type Reflex } from "@/lib/wingsuit/reflex";
 import { sayOutcome } from "@/lib/wingsuit/say";
 import { keepSeen } from "../wingsuit/windows";
 import { windowEl } from "../windows/stack";
@@ -46,9 +46,12 @@ import type { LookOutcome } from "../DesignProvider";
 import type { Design, Item, NewItem, Turn } from "./types";
 import { stopAll } from "./stop";
 import { wingOn } from "../wingsuit/flight";
-import { markActing, startTour, tourControl } from "./tour";
+import { showEach, startTour, type TourHost } from "./tour";
+import { markActing, walkControl, walkPlaying, walkRunning } from "./walk";
+import { makeRoom, putAside } from "./room";
 import { setCopilot } from "./copilot";
 import { isTourKind, type TourKind } from "@/lib/agent/tour";
+import { SHOW_KINDS, parseItems } from "@/lib/agent/show-each";
 import { tourChip } from "@/lib/agent/starters";
 
 /** What the agent needs from the surrounding site. */
@@ -88,6 +91,8 @@ const ACTION_MS = 15_000;
 const LOOK_WHY: Partial<Record<LookOutcome, string>> = {
   unknown: "that look isn't on this page", failed: "the look didn't load", replaced: "another look was picked meanwhile",
 };
+/** Voice tools that show one more thing: a third in one request is a walk done by hand, ahead of the voice. */
+const SHOWS = new Set(["switch_design", "open_project", "show_section"]);
 const shortOutcome = (o: Outcome) => clip(sayOutcome(o.text), 160);
 /** What the opening and closing buttons of arrange_window call each window. */
 const WINDOW_NAMES: Record<string, string> = { chat: "the chat", email: "the email window", resume: "the resume", play: "Play", project: "the project", code: "the code window" };
@@ -164,6 +169,7 @@ export function useAgent(host: Host) {
   const hIdx = useRef(-1);
   const direct = useRef(false); // the typed message being answered is a command: its actions run at once, Wingsuit on or off
   const leaving = useRef<"/recruiter" | "/" | null>(null); // the page to cross to once the answer being written is out
+  const lastDone = useRef<{ q: string; at: number } | null>(null); // the last typed request Wingsuit carried out
   const flying = useRef(false); // Wingsuit is carrying out a typed request
   const offers = useRef<Offer[]>([]); // this turn's proposals, turned into one row of buttons when the turn ends
   const presses = useRef(new Map<number, Offer["go"]>()); // button id → its action (held here so rows stay plain data)
@@ -257,8 +263,9 @@ export function useAgent(host: Host) {
    *  chat, never behind it). On a phone the open panel covers the page, so it closes first. */
   const scroll = useCallback((ids: string[]) => {
     const el = ids.map((id) => document.getElementById(id)).find(Boolean);
-    if (el && panelCoversPage()) host.close();
-    if (el) void reveal(el, "start");
+    if (!el) return;
+    if (panelCoversPage()) host.close();
+    void makeRoom(el, true).then(() => reveal(el, "start"));
   }, [host]);
 
   /** A scroll target's display name for its button. */
@@ -294,15 +301,14 @@ export function useAgent(host: Host) {
     }
   }, [add, patch]);
 
-  // A tour outlives the render that started it, so it reads the newest host when it acts.
+  // A walk outlives the render that started it, so it reads the newest host when it acts.
   const hostRef = useRef(host);
   useEffect(() => { hostRef.current = host; });
-  /** Starts a tour on the page; typed chat captions each stop in the log. `ok` false: it didn't start, `reply` says why. */
-  const beginTour = useCallback((kind: TourKind, focus?: string) => startTour(kind, {
+  /** What tours and one-by-one walks use of the page. */
+  const walkHost = useCallback((): TourHost => ({
     content: hostRef.current.content, openCase: (s) => hostRef.current.openCase(s), openResume: () => hostRef.current.openResume(),
     closeLayer: (k) => { hostRef.current.arrange?.({ window: k === "case" ? "project" : k, action: "close" }); },
     hidePanel: () => hostRef.current.close(),
-    asidePanel: () => { hostRef.current.arrange?.({ window: "chat", spot: "right", size: "small" }); },
     openPlay: (id) => hostRef.current.openPlay(id), setLite: (on) => hostRef.current.setLite(on),
     looks: () => {
       const d = hostRef.current.design;
@@ -310,7 +316,11 @@ export function useAgent(host: Host) {
       return { current: d.current, set: (id) => d.setDesign(id, undefined, { silent: true }), // the tour's line names it; no toast
         offered: d.entries.flatMap((x) => (x.kind === "design" ? [{ id: x.id, name: x.meta.name }] : [])) };
     },
-  }, { focus, caption: (text) => add({ kind: "answer", text, streaming: false }) }), [add]);
+  }), []);
+  /** Typed chat keeps each line of a walk in the log. */
+  const caption = useCallback((text: string) => { add({ kind: "answer", text, streaming: false }); }, [add]);
+  /** Starts a tour on the page. `ok` false: it didn't start, `reply` says why. */
+  const beginTour = useCallback((kind: TourKind, focus?: string) => startTour(kind, walkHost(), { focus, caption }), [walkHost, caption]);
   /** A tour the visitor asked for directly (/tour, the starter chip): it starts at once, logged as a row. */
   const tourNow = useCallback((kind: TourKind) => {
     const r = beginTour(kind);
@@ -541,8 +551,15 @@ export function useAgent(host: Host) {
         add({ kind: "tool", name: tool.name, args: tool.args, result: r.ok ? `Narrating the ${kind} tour` : r.reply });
         return r.reply;
       }
-      case "tour_control": { // steering a tour already on screen: applies at once
-        const r = tourControl(a.action ?? "");
+      case "show_each": { // looks, projects or roles one by one, each with its line (./tour)
+        const what = SHOW_KINDS.find((k) => k === a.what), items = parseItems(e.payload) ?? undefined; // the page trusts no frame
+        if (!what) return cannot("that can't be shown one by one.");
+        const start = () => { const r = showEach(what, items, walkHost(), caption); add({ kind: "tool", name: tool.name, args: tool.args, result: r.ok ? `Showing ${what} one by one` : r.reply }); return r.reply; };
+        if (!acts) { offer(`show:${what}`, `Show the ${what} one by one`, () => { start(); }); return; }
+        return start();
+      }
+      case "tour_control": { // steering a walk already on screen: applies at once
+        const r = walkControl(a.action ?? "");
         add({ kind: "tool", name: tool.name, args: tool.args, result: r });
         return r;
       }
@@ -553,7 +570,7 @@ export function useAgent(host: Host) {
         return on ? "Co-pilot remarks are on." : "Co-pilot remarks are off: no more unprompted remarks. Say so in a few words.";
       }
     }
-  }, [add, offer, compose, host, scroll, sectionName, sendMeeting, beginTour]);
+  }, [add, offer, compose, host, scroll, sectionName, sendMeeting, beginTour, walkHost, caption]);
 
   /** Copies text and says how it went (a toast either way). Resolves to whether the clipboard took it. */
   const copy = useCallback(async (text: string, msg: string): Promise<boolean> => {
@@ -820,6 +837,8 @@ export function useAgent(host: Host) {
   /** A typed command: the reflex or the planner carries it out on the page. When it turns out not to be something to do
    *  there, the chat answers it as usual. */
   const command = useCallback(async (q: string, quick?: Reflex) => {
+    const before = lastDone.current; // a correction ("you didn't pick the song") needs the request it is about
+    const goal = !quick && before && isCorrection(q) ? `${q} (they are correcting this earlier request: "${before.q}")` : q;
     const at = Date.now();
     const say = (a: string) => { add({ kind: "answer", text: a, streaming: false }); void speak(a); setTurns((p) => [...p, { q, a, suggestions: [], at }]); };
     if (quick?.do === "stop") { say(stopAll() ? "Stopped." : "Nothing is running."); return; }
@@ -829,11 +848,12 @@ export function useAgent(host: Host) {
     }
     flying.current = true;
     setBusySince(at);
-    const o = await fly(q, quick);
+    const o = await fly(goal, quick);
     if (!flying.current) return; // interrupted meanwhile
     flying.current = false;
     setBusySince(null);
     if (o.none) { void converse(q); return; }
+    lastDone.current = { q, at: Date.now() };
     say(sayOutcome(o.text));
   }, [add, converse]);
 
@@ -858,8 +878,8 @@ export function useAgent(host: Host) {
   const submit = useCallback((raw: string): boolean => {
     const q = raw.trim();
     if (!q) return false;
-    const isSlash = q.startsWith("/"), chip = tourChip(q);
-    if (!isSlash && cooldown && cooldown.until > Date.now()) {
+    const isSlash = q.startsWith("/"), chip = tourChip(q), steer = walkRunning() ? walkWord(q) : null;
+    if (!isSlash && !steer && cooldown && cooldown.until > Date.now()) {
       add({ kind: "note", tone: "warn", text: "Rate limited. Slash commands still work; questions resume when the timer clears." });
       return false;
     }
@@ -880,9 +900,10 @@ export function useAgent(host: Host) {
         forget: () => void forgetMe(), tour: tourNow,
       });
     }
+    else if (steer) add({ kind: "tool", name: "Walk", args: steer, result: walkControl(steer).replace(" The site says the lines; add nothing.", "") });
     else if (chip) tourNow(chip); // a tour chip: the visitor's own click starts it
     // Starter chips answer instantly from content, with no /api/chat call.
-    else if (forThePage(q) || quickStep(q)) { direct.current = true; void command(q, quickStep(q) ?? undefined); }
+    else if (forThePage(q) || quickStep(q) || (lastDone.current && Date.now() - lastDone.current.at < 90_000 && isCorrection(q))) { direct.current = true; void command(q, quickStep(q) ?? undefined); }
     else if (!answerStarter(q, host.content, add, (a) => setTurns((p) => [...p, { q, a, suggestions: [], at: Date.now() }]))) void converse(q);
     return true;
   }, [add, clear, command, compose, converse, cooldown, copy, exportMd, downloadChat, forgetMe, history, host, interrupt, items, scroll, sessionId, share, showUsage, turns, tourNow]);
@@ -914,7 +935,7 @@ export function useAgent(host: Host) {
         looks: host.design?.entries.map((e) => ({ id: e.id, name: e.kind === "design" ? e.meta.name : e.name })) ?? [],
         toys: PLAY.map((p) => ({ id: p.id, name: p.name })), windows: [],
       }),
-      aside: (side) => { host.arrange?.({ window: "chat", spot: side, size: "small" }); },
+      aside: putAside,
       row: (name, args, result) => { add({ kind: "tool", name, args, result }); },
       undo: () => { const last = [...undos.current.keys()].at(-1); if (last === undefined) return false; undo(last); return true; },
     });
@@ -966,7 +987,11 @@ export function useAgent(host: Host) {
     if (!planned(ask)) return null;
     return fly(ask.trim()).then((o) => { rescued.current = { at: Date.now(), text: o.text }; add({ kind: "tool", name: "Wingsuit", args: clip(ask.trim(), 60), result: shortOutcome(o) }); liveTools.current.push({ name: "rescued", result: o.text }); return o.text; });
   }, [add]);
+  const showsNow = useRef(0); // things shown since the visitor last spoke
   const liveTool = useCallback(async (name: string, args: string): Promise<string> => {
+    const show = SHOWS.has(name) || (name === "operate" && /"(?:next|prev)"/.test(args) && /"case"/.test(args));
+    if ((show || name === "use_site") && walkPlaying()) return "Rejected: the page is showing things one by one right now and says the lines itself. Add nothing; tour_control pauses or stops it.";
+    if (show && ++showsNow.current > 2) return "Rejected: that would run ahead of your voice. Call show_each once instead: the page shows them one by one and says a line over each.";
     // the page has just done this itself (liveRescue): a late hand-over of the same request must not do it twice
     const r = rescued.current;
     rescued.current = null;
@@ -1011,6 +1036,7 @@ export function useAgent(host: Host) {
     let heard = "", at = 0, t: ReturnType<typeof setTimeout> | undefined;
     const off = onLive((e) => {
       if (e.t !== "in") return;
+      showsNow.current = 0;
       heard = (performance.now() - at > SAME_REQUEST_MS ? e.text : heard + e.text).slice(-300);
       at = performance.now();
       clearTimeout(t);

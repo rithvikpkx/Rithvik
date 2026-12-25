@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mapText, nameAll, sceneText } from "./map.ts";
 import { parseStep, takeLines } from "./steps.ts";
-import { isCommand, namesControl, reflex, type Known } from "./reflex.ts";
-import { columns, freeSpot } from "./layout.ts";
+import { isCommand, isCorrection, namesControl, reflex, walkWord, wantsWalk, wantsWords, type Known } from "./reflex.ts";
+import { bestSpot, columns, freeSpot } from "./layout.ts";
 
 const controls = nameAll([
   { area: "resume", role: "link", label: "Download" }, { area: "play", role: "button", label: "Play" }, { area: "play", role: "slider", label: "Volume", state: "80%" },
@@ -37,7 +37,7 @@ test("reflex: whole, single, plain commands", () => {
     ["Open the resume.", { do: "open", what: "resume" }], ["can you please pull up his résumé", { do: "open", what: "resume" }], ["Open BoilerFrame", { do: "open", what: "project", id: "boilerframe" }],
     ["scroll down a bit", { do: "scroll", to: "down" }], ["go to the top", { do: "scroll", to: "top" }], ["Take me to the experience section", { do: "go", id: "experience" }],
     ["close this", { do: "close", win: "resume" }], ["switch the theme to Mercury", { do: "look", id: "mercury" }], ["press play", { do: "click", ref: "play.play" }], ["turn on reverse", { do: "set", ref: "play.reverse", to: "on" }],
-    ["turn reverse off", { do: "set", ref: "play.reverse", to: "off" }], ["open the deck", { do: "open", what: "play", id: "records" }], ["never mind", { do: "stop" }], ["undo that", { do: "undo" }],
+    ["turn reverse off", { do: "set", ref: "play.reverse", to: "off" }], ["open the deck", { do: "open", what: "play", id: "records" }], ["dock the chat", { do: "dock" }], ["put the chat back", { do: "dock" }], ["cancel the tour", { do: "stop" }], ["never mind", { do: "stop" }], ["undo that", { do: "undo" }],
   ];
   for (const [t, s] of ok) assert.deepEqual(reflex(t, K), s, t);
 });
@@ -45,13 +45,33 @@ test("reflex: anything unsure is left alone", () => {
   for (const t of ["Don't open the resume", "Open the resume and put it on the left", "open the resume, no, the email", "press GitHub", "press send", "switch to something dark", "How do I open his resume?", "What has he opened?", "close the email", "open the pod bay doors", "tell me about BoilerFrame", "he opened a studio", ""]) assert.equal(reflex(t, K), null, t);
 });
 test("isCommand: things to do or find, not questions about him", () => {
-  for (const t of ["Open the resume", "please turn the volume down", "How do I open his resume?", "Where is the download button?", "put the chat on the right"]) assert.ok(isCommand(t), t);
+  for (const t of ["Open the resume", "please turn the volume down", "How do I open his resume?", "how to open his resume", "Where is the download button?", "put the chat on the right"]) assert.ok(isCommand(t), t);
   for (const t of ["Where did he study?", "What is BoilerFrame?", "Tell me about his experience", "Is he open to relocating?", "Draft an email about an internship"]) assert.ok(!isCommand(t), t);
 });
 test("namesControl: a verb only this page has still counts as a command", () => {
   const cs = nameAll([{ area: "work", role: "button", label: "Launch confetti" }, { area: "q", role: "button", label: "What kind of role fits best?" }]);
   assert.ok(namesControl("please launch the confetti", cs));
   assert.ok(!namesControl("What kind of roles does he want?", cs) && !namesControl("Does he like confetti?", cs));
+});
+test("wantsWalk: being walked through things, not one thing to do", () => {
+  for (const t of ["Take me on a tour of the site please", "show me all the themes one by one", "walk me through his resume", "Click through each of his projects", "show me every design", "open all his projects", "Show me how BoilerFrame works in the code", "show me his code"]) assert.ok(wantsWalk(t), t);
+  for (const t of ["close all windows", "open BoilerFrame", "show me the themes button", "show the code window", "scroll down", "show me the resume"]) assert.ok(!wantsWalk(t), t);
+});
+test("walkWord: short words steer a running walk", () => {
+  assert.deepEqual(["Pause", "keep going please", "next", "go back", "resume the walk", "open his resume", "what's next for him?"].map(walkWord), ["pause", "resume", "next", "back", "resume", null, null]);
+});
+test("isCorrection: the last thing went wrong", () => {
+  for (const t of ["you didn't pick the song", "No, the other one", "that's not the right one", "it didn't undo the music", "i meant Mercury", "wrong song"]) assert.ok(isCorrection(t), t);
+  for (const t of ["What didn't he like?", "Tell me about QRIfy", "open the resume", "Does he know Python?"]) assert.ok(!isCorrection(t), t);
+  assert.ok(wantsWords("show the tinyml work on resume"));
+});
+test("layout: the chat goes where it hides least, and stays when it hides nothing", () => {
+  const r = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom }), view = r(0, 60, 1440, 900);
+  const spots = { right: r(990, 240, 1424, 660), left: r(16, 240, 450, 660) }, dock = r(420, 300, 1020, 900);
+  assert.equal(bestSpot([r(40, 100, 700, 800)], view, dock, spots), "right");
+  assert.equal(bestSpot([r(700, 100, 1400, 800)], view, dock, spots), "left");
+  assert.equal(bestSpot([r(40, 80, 1400, 200)], view, dock, spots), null); // nothing hidden
+  assert.equal(bestSpot([r(40, 2000, 1400, 2200)], view, dock, spots), null); // not on screen
 });
 test("layout: windows end up side by side when there is room", () => {
   const area = { left: 8, top: 76, right: 1432, bottom: 880 }, resume = { left: 340, top: 76, right: 1100, bottom: 880 };

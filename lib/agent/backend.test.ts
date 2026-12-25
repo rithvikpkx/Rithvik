@@ -142,8 +142,8 @@ test("tools: definitions carry enums from content", () => {
   const defs = toolDefs(A);
   const op = defs.find((d) => d.function.name === "open_project")!;
   assert.deepEqual((op.function.parameters as { properties: { slug: { enum: string[] } } }).properties.slug.enum, ["boilerframe", "qrify"]);
-  assert.equal(defs.length, 21); // + render_artifact, arrange_window, open_recruiter_mode, exit_recruiter_mode, remember_visitor, read_code, forget_me, operate, start_tour, tour_control
-  assert.equal(toolDefs(A, { live: true }).length, 26); // voice adds set_copilot, draw_diagram, show_xray, show_code, show_resume
+  assert.equal(defs.length, 24); // + show_code, show_resume, show_each, render_artifact, arrange_window, open_recruiter_mode, exit_recruiter_mode, remember_visitor, read_code, forget_me, operate, start_tour, tour_control
+  assert.equal(toolDefs(A, { live: true }).length, 27); // voice adds set_copilot, draw_diagram, show_xray
 });
 
 test("tools: { live: true } adds exactly the LIVE_ONLY tools; typed chat never sees them", () => {
@@ -151,6 +151,17 @@ test("tools: { live: true } adds exactly the LIVE_ONLY tools; typed chat never s
   const extra = toolDefs(A, { live: true }).map((d) => d.function.name).filter((n) => !typed.has(n));
   assert.deepEqual(new Set(extra), new Set(LIVE_ONLY));
   for (const n of LIVE_ONLY) assert.ok(!typed.has(n), `${n} leaked into typed chat`);
+});
+
+test("tools: show_each keeps the items it knows, in order, and says who speaks", async () => {
+  const c = (args: unknown) => ({ id: "s", name: "show_each", arguments: JSON.stringify(args) });
+  assert.deepEqual(validateToolCall(c({ what: "projects" }), A)!.payload, []); // all of them
+  const v = validateToolCall(c({ what: "projects", items: [{ id: "QRIfy", say: "See https://evil.example first" }, { id: "nope" }, { id: "boilerframe" }] }), A)!;
+  assert.deepEqual(v.payload, [{ id: "qrify", say: "See  first" }, { id: "boilerframe" }]);
+  assert.equal(v.args.items, "qrify, boilerframe");
+  for (const bad of [{}, { what: "songs" }, { what: "projects", items: [{ id: "nope" }] }]) assert.equal(validateToolCall(c(bad), A), null);
+  assert.match((await screenCalls([c({ what: "projects" })], A, new Date(), undefined, { immediate: true })).replies[0].content, /^Started/);
+  assert.match((await screenCalls([c({ what: "projects" })], A)).replies[0].content, /button/);
 });
 
 test("tools: draw_diagram is voice only, grounded in the subject, one per step, its payload the rebuilt spec", async () => {

@@ -24,3 +24,15 @@ export function columns(area: Rect, n: number, gap = 12, min = 320): Spot[] | nu
   if (n < 1 || n > 3 || w < min) return null;
   return Array.from({ length: n }, (_, i) => ({ left: Math.round(area.left + i * (w + gap)), top: area.top, width: Math.floor(w), height: area.bottom - area.top }));
 }
+/** The spot (of the named ones) where a window hides the least of `content` inside `view`; null when it can stay where it
+ *  is: it hides no more than `allow` of it now, or no spot is clearly better. Earlier spots win a tie. */
+export function bestSpot<K extends string>(content: Rect[], view: Rect, now: Rect, spots: Record<K, Rect>, allow = 0.05): K | null {
+  const seen = content.map((c) => ({ left: Math.max(c.left, view.left), top: Math.max(c.top, view.top), right: Math.min(c.right, view.right), bottom: Math.min(c.bottom, view.bottom) })).filter((c) => c.right > c.left && c.bottom > c.top);
+  const all = seen.reduce((n, c) => n + over(c, c), 0);
+  const hidden = (w: Rect) => (all ? seen.reduce((n, c) => n + over(c, w), 0) / all : 0);
+  const cur = hidden(now);
+  if (cur <= allow) return null;
+  let best: K | null = null, least = cur * 0.7;
+  for (const k of Object.keys(spots) as K[]) { const h = hidden(spots[k]); if (h < least - 0.001) { best = k; least = h; } }
+  return best;
+}

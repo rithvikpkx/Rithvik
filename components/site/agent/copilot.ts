@@ -6,7 +6,7 @@ import { collectContext } from "@/lib/agent/context";
 import { lookPoint } from "./visible";
 import { comment, livePhase, onLive, think } from "./live";
 import { isTyping } from "./keys";
-import { acting, tourRunning } from "./tour";
+import { acting, walkRunning } from "./walk";
 
 /** Co-pilot awareness on the page, while voice mode is live (Voice.tsx starts it with the page feed): it watches for a
  *  long read of one project or role, a highlighted passage, and the visitor opening a case sheet or the resume, and
@@ -83,7 +83,7 @@ export function startCopilot(content: () => Content): () => void {
   let noteT: ReturnType<typeof setTimeout> | undefined;
 
   /** The remark `sig` earns right now, or null (every gate is in lib/agent/copilot). */
-  const gate = (sig: CopilotSignal) => nextRemark({ ...st, on: copilotOn(), phase: livePhase(), tour: tourRunning(), actingUntil: acting.until }, sig, Date.now(), content());
+  const gate = (sig: CopilotSignal) => nextRemark({ ...st, on: copilotOn(), phase: livePhase(), tour: walkRunning(), actingUntil: acting.until }, sig, Date.now(), content());
   /** Sends the remark if it is still allowed, and counts it once the session took it. */
   const deliver = (sig: CopilotSignal) => {
     const r = gate(sig);

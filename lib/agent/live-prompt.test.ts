@@ -10,3 +10,11 @@ test("live prompts: the whiteboard and X-ray rules are in both layers, the old n
   }
   assert.match(WHITEBOARD, /The whiteboard is just for Rithvik's work\. Want me to sketch how <a project> fits together\?/);
 });
+
+test("live prompts: the voice layer knows Wingsuit, and that walks speak for themselves", () => {
+  const p = liveInstructions("Warm.", "a normal pace");
+  assert.match(p, /WINGSUIT is your way of working the page/);
+  assert.match(p, /Questions about Wingsuit.*in scope/);
+  assert.match(p, /things shown one by one\): the site speaks each step itself/);
+  assert.match(liveBackendInstructions("Profile", "Calendar"), /- show_each shows looks, projects or roles one by one/);
+});

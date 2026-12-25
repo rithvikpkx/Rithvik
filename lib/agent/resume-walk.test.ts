@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { alignLines, checkResumeSteps, hasPrivate, lineKey, neverGlow, numberResume, parseResumeWalk, resumeLines, screenResumeWalk, sectionOf, MAX_RESUME_LINE, MAX_RESUME_LINES, MAX_RESUME_RANGE, RESUME_SHOWN, RESUME_STEPS_HELP, type ResumeWalk } from "./resume-walk.ts";
-import { LIVE_ONLY, screenCalls, toolDefs, validateToolCall, type Allowed, type ToolCtx } from "./tools.ts";
+import { screenCalls, toolDefs, validateToolCall, type Allowed, type ToolCtx } from "./tools.ts";
 import { BURST_CAP, budgetChecks, budgetClass } from "./voice-budget.ts";
 
 // A resume as the Google Doc's text export gives it (tab stops, bullets, blank lines), after the sync's redaction.
@@ -192,10 +192,8 @@ const A: Allowed = { projects: [], roles: [], games: [], looks: [], places: [] }
 const call = (name: string, args: unknown) => ({ id: "c1", name, arguments: JSON.stringify(args) });
 const live = (text = RESUME): ToolCtx => ({ live: true, immediate: true, resumeText: async () => text });
 
-test("show_resume: voice-only, defined with the walk's limits, budgeted in its own class", () => {
-  assert.ok(LIVE_ONLY.has("show_resume"));
-  assert.ok(!toolDefs(A).some((d) => d.function.name === "show_resume"));
-  const def = toolDefs(A, { live: true }).find((d) => d.function.name === "show_resume")!;
+test("show_resume: in typed chat too, defined with the walk's limits, budgeted in its own class", () => {
+  const def = toolDefs(A).find((d) => d.function.name === "show_resume")!;
   const steps = (def.function.parameters as { properties: { steps: { maxItems: number; items: { required: string[] } } } }).properties.steps;
   assert.deepEqual([steps.maxItems, steps.items.required], [6, ["from", "to", "say"]]);
   assert.equal(budgetClass("show_resume"), "resume");
@@ -216,9 +214,8 @@ test("show_resume: the validator rebuilds the steps and takes nothing else from 
 
 test("show_resume: screenCalls checks the lines against the resume and builds the walk", async () => {
   const good = { steps: [step(7, 10, "His first internship."), step(16, 16, "And a project to close.")] };
-  const typed = await screenCalls([call("show_resume", good)], A, new Date(), undefined, { ...live(), live: false });
-  assert.equal(typed.kept.length, 0);
-  assert.match(typed.replies[0].content, /only works in voice mode/);
+  const off = await screenCalls([call("show_resume", good)], A, new Date(), undefined, { ...live(), live: false, immediate: false });
+  assert.match(off.replies[0].content, /button/, "Wingsuit off: nothing has opened yet");
 
   const ok = await screenCalls([call("show_resume", good)], A, new Date(), undefined, live());
   assert.equal(ok.replies[0].content, RESUME_SHOWN);
@@ -240,4 +237,12 @@ test("show_resume: screenCalls checks the lines against the resume and builds th
     assert.equal(none.kept.length, 0);
     assert.match(none.replies[0].content, /^Rejected: there is no resume text/);
   }
+});
+
+test("screenResumeWalk: a wide range is cut around withheld lines instead of refused", () => {
+  const text = ["Jane", "Intern, expected May 2028", "Built one", "Built two", "Built three", ...Array.from({ length: 20 }, (_, i) => `Bullet ${i}`)].join("\n");
+  const lines = resumeLines(text), r = screenResumeWalk([{ from: 1, to: 5, say: "The internship." }, { from: 6, to: 25, say: "The rest." }], text);
+  assert.ok(r.ok);
+  assert.deepEqual(r.walk.steps.map((s) => [s.from, s.to]), [[3, 5], [6, 17]]);
+  assert.ok(!screenResumeWalk([{ from: 2, to: 2, say: "x" }], text).ok && lines.length === 25);
 });

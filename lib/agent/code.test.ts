@@ -196,10 +196,10 @@ test("read_code: blocked paths are refused and start pages through a long file",
   assert.deepEqual(validateToolCall(call("read_code", { repo: "BoilerFrame", path: "app.py", start: -4 }), A)!.args, { repo: "BoilerFrame", path: "app.py" });
 });
 
-test("show_code: screenCalls is voice-only, checks the ranges against the file and builds the walk", async () => {
-  const typed = await screenCalls([call("show_code", good)], A, new Date(), undefined, { ...reader(file(50)), live: false });
-  assert.equal(typed.kept.length, 0);
-  assert.match(typed.replies[0].content, /only works in voice mode/);
+test("show_code: screenCalls runs it typed too, checks the ranges against the file and builds the walk", async () => {
+  const off = await screenCalls([call("show_code", good)], A, new Date(), undefined, { ...reader(file(50)), live: false, immediate: false });
+  assert.equal(off.kept.length, 1);
+  assert.match(off.replies[0].content, /button/, "Wingsuit off: nothing has opened yet");
 
   const ok = await screenCalls([call("show_code", good)], A, new Date(), undefined, reader(file(50)));
   assert.equal(ok.replies[0].content, "Shown. The page narrates each step; say one short intro sentence only.");

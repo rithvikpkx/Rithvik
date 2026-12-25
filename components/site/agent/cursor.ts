@@ -6,7 +6,7 @@ import { onStop, stopEra } from "./stop";
  *  the action, clicks it, and the action runs; an email draft is typed into the composer. Actions queue, one at a time.
  *  An action with no control in sight (or reduced motion, or Wingsuit off) just runs. */
 
-/** Reduced motion or performance mode (./visible); tours and the code walk read it from here. */
+/** Reduced motion or performance mode (./visible); the walks read it from here. */
 export { calm };
 let queue: Promise<unknown> = Promise.resolve();
 let lined = 0; // actions running or waiting
@@ -62,7 +62,7 @@ export function performAsync(name: string, a: Record<string, string>, go: () => 
     if (live()) await typeInto(body, draft.body);
   });
 }
-/** Points the clone at `target` without a click (a tour showing part of RAG's own UI). */
-export const pointAsync = (target: Element, alive: () => boolean = () => true): Promise<void> => inLine(async () => { if (alive() && !calm()) await rest(target); });
+/** Points the clone at `target` without a click (a tour showing part of RAG's own UI); `beside` as in flight's rest. */
+export const pointAsync = (target: Element, alive: () => boolean = () => true, beside = false): Promise<void> => inLine(async () => { if (alive() && !calm()) await rest(target, beside); });
 /** Sends the clone home now (a tour stopped). */
 export const hideCursor = () => hideClone();

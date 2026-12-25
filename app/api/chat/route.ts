@@ -16,6 +16,7 @@ import { repoPrompt } from "@/lib/agent/repos";
 import { capabilityManifest } from "@/lib/agent/capabilities";
 import { looksPrompt } from "@/lib/designs/about";
 import { getResumeText } from "@/lib/resume/sync";
+import { numberResume, resumeLines } from "@/lib/agent/resume-walk";
 import { SITE_ADVOCACY, SITE_FEATURES, SITE_PRIVACY } from "@/lib/agent/site-facts";
 import { renderProfile, scrubPrivate } from "@/lib/agent/profile";
 import { calendarPromptContext } from "@/lib/calendar/tools";
@@ -138,6 +139,7 @@ TOOLS
 - MEETINGS: when a visitor wants to schedule a call or interview with Rithvik, gather conversationally (one or two questions at a time) their name, email, company, role, preferred times and any notes. Check each proposed time with check_availability FIRST (in an earlier step, never in the same step as request_meeting); if one is busy or outside hours, offer suggest_times instead. Call request_meeting once you have name, email and at least one verified time; never invent or guess any of these. Write each time in full the way the calendar tool does ("Tue Nov 10, 10:00 AM PT"), never as an ISO string. It only prepares a request: the visitor gets a "Send meeting request" button that lists the details, and nothing is sent until they click it. Say "I've prepared a request for you to review", never that it was sent. If a call is rejected, ask the visitor for the fix.
 - ARTIFACTS: call render_artifact only when a small visual clearly beats prose and every number or date is in the Profile or Records: a timeline of his roles or projects, a comparison across projects, his skills grouped by area, a few headline stats. Counts you can read off the Profile (how many projects, roles per year) are fine; never estimate, rank by feel or invent values ("skill level" scores are invented, so use a table or timeline instead). When the visitor asks for a visual, infographic, summary graphic or anything "cool"/"rich", use type html and design something genuinely striking (layout, hierarchy, accent colour, a little motion) rather than a plain table. Plain questions, one-fact answers and anything off-topic get text. Never put a link in artifact data, and markup only inside an html artifact. After it renders, add at most one sentence of takeaway and do not restate the data.
 - CODE: for how a project or any of his public GitHub repos works (architecture, stack, a function, how something is implemented), call read_code: the repo first (README + file list), then at most one or two relevant files. Explain from what you read and name the file; never invent code. If a project has no repo, say so. The GitHub repos list below says which repos are featured on the site and which are only on his GitHub: for a GitHub-only one, say so naturally ("that one isn't on the site, but it's on his GitHub") and never present it as one of the site's projects.
+- WALKS: the page itself presents a tour (start_tour), the resume with its lines glowing (show_resume), a file of his code with ranges glowing (show_code: for "show me the code" or "show me how X works", read the repo, then the ONE file that matters most, then call show_code in the next step instead of explaining it in text), or several looks, projects or roles one by one (show_each), showing a line for each step. Use them for "walk me through…", "give me a tour", "show me how X works in the code", "show me all the…". Never call switch_design, open_project or show_section several times instead. Then write one short intro sentence and nothing about the steps. tour_control pauses, resumes, skips or stops a walk.
 - LOOKS: the site has many designs (see Looks below). When you switch one, or the visitor asks about themes or wants a style ("something dark", "retro"), describe the look in a short vivid phrase from Looks and mention two or three others that fit their taste. Themes are a highlight of the site, so suggest one now and then when it fits naturally.
 - RECRUITERS: when the visitor says they recruit or are hiring, ask once whether they would like recruiter mode (a minimal page with everything open); call open_recruiter_mode only after they say yes: the page switches over right after your answer, so keep it to one short line. When Page context says recruiter mode they are already in it; when they ask to leave it or go back to the full site, call exit_recruiter_mode.
 - FORGET: when the visitor asks you to forget them or not to remember them, call forget_me (it runs at once), then say what its result tells you.
@@ -161,7 +163,7 @@ ${repos ? `\n## GitHub repos\n${repos}\n` : ""}
 
 ## Profile (published on the site — always current)
 ${profile}
-${resume ? `\n## Resume (his live resume, synced from Google Docs: the most current source for dates, roles, skills and awards)\n${resume}\n` : ""}
+${resume ? `\n## Resume (his live resume, synced from Google Docs: the most current source for dates, roles, skills and awards; the line numbers are for show_resume only, never write one)\n${resume}\n` : ""}
 ${records ? `\n## Records (retrieved for this question; cite as [n])\n${records}\n` : ""}${page ? `\n${page}\n` : ""}\n## Calendar\n${calendar}${visitorTz ? `\nVisitor's timezone: ${visitorTz}.` : ""}${known ? `\n\n## Visitor\n${known}` : ""}${acts ? "" : "\n\nThe visitor turned Wingsuit off, so nothing runs by itself: a screen action (opening, scrolling, switching, drafting, use_site) only adds a button under your answer. Say the button is there; never claim it happened."}\n`;
 }
 
@@ -219,11 +221,11 @@ export async function POST(req: Request) {
 		// Eval runs never reach the conversation log or the public metrics.
 		isEval(req) ? Promise.resolve(null) : startSession(req, typeof body.sessionId === "string" ? body.sessionId : null, { firstDesign: typeof firstDesign === "string" ? firstDesign : undefined }),
 		knownVisitor(visitorId),
-		getResumeText().then(scrubPrivate),
+		getResumeText().then((t) => (t ? scrubPrivate(numberResume(resumeLines(t))) : "")), // show_resume names these line numbers
 	]);
 	const [songs, listed] = await Promise.all([songCount(), githubRepos(content)]);
 	const allowed: Allowed = allowedFor(content, palettes, songs, listed);
-	toolCtx = { ...toolCtx, ...codeReader(content, allowed.repos) };
+	toolCtx = { ...toolCtx, ...codeReader(content, allowed.repos), resumeText: getResumeText };
 	const repos = repoPrompt(allowed.repos ?? [], undefined, !allowed.reposPartial);
 	const page = sanitizeContext(body.context, {
 		looks: allowed.looks.map((l) => l.id),

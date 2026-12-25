@@ -12,6 +12,7 @@ export type Step =
   | { do: "type"; ref: string; text: string }
   | { do: "open"; what: "project" | "play" | "resume" | "email" | "chat"; id?: string }
   | { do: "close"; win: string }
+  | { do: "dock" } // the floating chat goes back to its place
   | { do: "place"; win: string; spot: string; size?: string }
   | { do: "go"; id: string }
   | { do: "scroll"; to: "up" | "down" | "top" | "bottom" }
@@ -40,11 +41,12 @@ export function parseStep(line: string): Step | null {
     case "type": { const text = cleanText(quoted ?? "", 1200); return REF.test(a ?? "") && text ? { do: "type", ref: a, text } : null; }
     case "open": return a === "project" || a === "play" ? (b === undefined && a === "play" ? { do: "open", what: a } : ID.test(b ?? "") ? { do: "open", what: a, id: b } : null) : a === "resume" || a === "email" || a === "chat" ? { do: "open", what: a } : null;
     case "close": return has(WINS, a) ? { do: "close", win: a } : null;
+    case "dock": return { do: "dock" };
     case "place": return has(WINS, a) && has(SPOTS, b) ? { do: "place", win: a, spot: b, ...(has(SIZES, c) ? { size: c } : {}) } : null;
     case "go": return ID.test(a ?? "") ? { do: "go", id: a } : null;
     case "scroll": return has(["up", "down", "top", "bottom"], a) ? { do: "scroll", to: a as "up" } : null;
     case "look": return ID.test(a ?? "") ? { do: "look", id: a } : null;
-    case "point": { const refs = l.split(/\s+/).slice(1).filter((r) => REF.test(r)).slice(0, 3); return refs.length ? { do: "point", refs } : null; }
+    case "point": { const refs = l.split(/\s+/).slice(1).filter((r) => REF.test(r)).slice(0, 4); return refs.length ? { do: "point", refs } : null; }
     case "mark": { const text = cleanText(quoted ?? "", 300); return text.length > 2 ? { do: "mark", text } : null; }
     case "wait": { const note = cleanText(quoted ?? "", 120); return REF.test(a ?? "") && note ? { do: "wait", ref: a, note } : null; }
     case "again": return { do: "again" };
