@@ -27,27 +27,31 @@ Node 22, npm. `npm run dev` / `build` / `lint`.
 - Keep design philosophy simple; architecture minimal and clean.
 - Each function: a 1–2 sentence description comment. Non-obvious lines: one short inline comment on WHY.
 - Develop in **vertical slices** — keep work visible and testable end-to-end.
-- Self-test before claiming done. `node_modules/.bin/tsc --noEmit` is the cheapest gate; a Vercel preview check is next.
+- Self-test before claiming done. `node_modules/.bin/tsc --noEmit` is the cheapest gate; a Vercel preview check (after the PR into `dev` merges) is next.
 
 ## CI/CD and branching
 
-Two long-lived branches, both wired to Vercel (`vercel.json` `ignoreCommand` skips a build only when nothing outside `*.md`/`docs/` changed since `VERCEL_GIT_PREVIOUS_SHA`, and builds whenever that commit is unknown):
+**A merged pull request is the only thing that deploys.** Pushing commits never builds anything, on any branch: deployment storage is capped at 10 GB, so each deployment should be one logical change. Two long-lived branches:
 
-- **`dev`** — every push → preview at `rithvik-<hash>.vercel.app`. All feature work and user review happens here.
-- **`main`** — every push → production at rithvik.ai. Only completed, tested work lands here.
+- **`dev`** — a PR merged here → preview at `rithvik-git-dev-rithvikpkx-7614s-projects.vercel.app`. User review happens here.
+- **`main`** — a PR merged here → production at rithvik.ai. Only completed, tested work lands here.
+
+How it is enforced: `vercel.json` `git.deploymentEnabled` turns every other branch off, and `ignoreCommand` (`scripts/vercel-ignore.sh`, tested) skips `dev`/`main` commits whose title is not a merged PR (`Merge pull request #N …` or `… (#N)`), and PRs that changed only `*.md`/`docs/` since the last deployment.
 
 ### New-feature workflow
 
-1. Work on `dev`. Commit each logical step (`feat:`/`fix:`/`chore:`/`revert:` prefixes per the log). Push to `origin/dev`, let the preview build, iterate until the user is happy.
-2. Only when the user explicitly says "merge to main", integrate with a **descriptive `--no-ff` merge commit** (body bullets the bundled feature areas — see `git log` for format):
+1. Branch off `origin/dev` (`feat/…`, `fix/…`, `chore/…`). Commit each logical step (`feat:`/`fix:`/`chore:`/`revert:` prefixes per the log) and push as often as you like. There is no preview yet, so test locally (`npm run dev`, checks below).
+2. When the whole change is ready, open one PR into `dev` and merge it: `gh pr create --base dev`, then `gh pr merge <N> --merge`. That builds the preview. Batch small fixes into one PR; don't open a PR per commit.
+3. Only when the user explicitly says "merge to main", open a PR from `dev` with a descriptive title and a body that bullets the bundled feature areas, and merge it:
    ```
-   git checkout main && git pull origin main
-   git merge --no-ff dev -m "chore: merge dev → main (<bundle title>)"
-   git push origin main
+   gh pr create --base main --head dev --title "chore: merge dev → main (<bundle title>)" --body "<bullets>"
+   gh pr merge <N> --merge --subject "chore: merge dev → main (<bundle title>) (#<N>)"
    ```
-   `--no-ff` is intentional — it preserves a visible "dev landed here" boundary.
-3. Never push directly to `main`. Never merge without explicit approval — production is a real domain.
-4. Hotfixes are rare; branch off `main`, fix, merge back into BOTH `main` and `dev` so they don't drift.
+   Keep the `(#<N>)` at the end of a custom subject, or Vercel skips the build. Never use rebase merges: they leave no PR mark.
+4. Never push directly to `dev` or `main`. Never merge to `main` without explicit approval — production is a real domain.
+5. Hotfixes are rare; branch off `main`, PR into `main`, then PR the same branch into `dev` so they don't drift.
+
+Vercel deletes deployments after 30 days, so it is not an archive; past versions live in git (milestones: `docs/plans/feat-time-machine.md`).
 
 ### Verify before suggesting a merge
 

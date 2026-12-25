@@ -319,7 +319,7 @@ at 4× DPR; FlickeringGrid ~13k fillRects/frame; LangChain 1 MB server chunk; de
 Source of truth for the UI: `docs/mockups/v7/` (published https://claude.ai/artifact/GiBtDmZtV7hf7uLv7PrArV):
 `content.js` (the content shape `C`), `core.js` + `core.css` (shared engine and chrome), `themes/<id>.js|css`
 (nine designs), `CONTRACT.md` (rules every design follows), `assets/` (generated images, record + audio).
-Process: work on `dev` (every push = Vercel preview). Big streams run as subagents in git worktrees on
+Process: work on `dev` (a merged PR = Vercel preview, see CLAUDE.md). Big streams run as subagents in git worktrees on
 feature branches off `dev`, one logical change per commit (`feat:/fix:/chore:/refactor:`); merge into `dev`
 one branch at a time; verify (tsc, eslint on touched files, `next build`, preview) before each push.
 Never push or merge to `main` without "merge to main". Apply `supabase/*.sql` migrations to the linked
