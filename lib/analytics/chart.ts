@@ -26,5 +26,6 @@ export function timeChart({ times, now, prev, rows = 32, width = 84, fmt = int }
   const full = (i: number) => (step >= DAY ? day(at[i]) : `${oneDay ? "" : `${day(at[i])}, `}${clock(at[i])} UTC`);
   const px = columns({ now: v, prev: p, rows, width, tips: v.map((n, i) => [fmt(n), `${full(i)}${p ? ` · ${fmt(p[i] ?? 0)} before` : ""}`]) });
   const quarters = [...new Set([0, 0.25, 0.5, 0.75].map((q) => Math.floor(q * v.length)))].filter((i) => i < v.length - 1);
-  return { ...px, axis: [fmt(px.top), fmt(px.top / 2), fmt(0)], ticks: [...quarters.map(label), "Now"] };
+  const ends = [fmt(px.top), fmt(0)], mid = fmt(px.top / 2); // a top of 1 has no whole middle: leave it out rather than repeat "1"
+  return { ...px, axis: [ends[0], ends.includes(mid) ? "" : mid, ends[1]], ticks: [...quarters.map(label), "Now"] };
 }
