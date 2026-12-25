@@ -1,0 +1,88 @@
+/* Sand Rake (garden.tsx): Chladni's Contact frame. A bronze tray of the plate's sand, combed; the contact buttons are
+   stones set in it; the rake's grooves are SVG paths. The light comes from the top left everywhere: a groove's near wall
+   is in shadow, its far wall lit, and a stone's shadow falls down and to the right. */
+
+/* ---------- the tray and its bed of sand ---------- */
+:root[data-design="chladni"] .ch-tray { padding: clamp(6px, .9vw, 12px); border-radius: 14px; background: linear-gradient(145deg, #63513A, #33291D 42%, #1B1611);
+  box-shadow: inset 0 1px 0 rgba(255, 230, 190, .38), inset 1px 0 0 rgba(255, 230, 190, .16), inset 0 -1px 0 rgba(0, 0, 0, .6), 0 50px 80px -44px rgba(0, 0, 0, .95), 0 0 0 1px rgba(0, 0, 0, .5); }
+:root[data-design="chladni"] .ch-garden { --ch-bed: #DDD0B2; /* the plate's sand, a tone deeper so dark lettering sits on it */ --st: clamp(96px, 10.5vw, 136px);
+  position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); grid-template-rows: auto auto auto 1fr; column-gap: clamp(24px, 4vw, 64px);
+  min-height: clamp(440px, 40vw, 540px); padding: clamp(44px, 5.5vw, 76px) clamp(34px, 5vw, 72px) clamp(64px, 7vw, 88px); border-radius: 5px;
+  background: var(--ch-bed); color: #2B2114; touch-action: pan-y; /* a sideways drag rakes; an up-down one still scrolls the page */
+  box-shadow: inset 0 3px 6px rgba(60, 40, 10, .5), inset 0 0 0 1px rgba(60, 40, 10, .3); }
+@media (hover: hover) and (pointer: fine) { :root[data-design="chladni"] .ch-garden[data-raking] { cursor: none; } } /* the rake is the cursor, only while it is down */
+
+/* ---------- the sand: resting pattern, strokes, grain ---------- */
+:root[data-design="chladni"] .ch-rk { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+:root[data-design="chladni"] .ch-rk :is(.ch-rk-sh, .ch-rk-lt, .ch-rk-bed) { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+:root[data-design="chladni"] .ch-rk-sh { stroke: rgba(96, 76, 44, .5); stroke-width: 1.7; }
+:root[data-design="chladni"] .ch-rk-lt { stroke: rgba(255, 251, 238, .85); stroke-width: 1.5; }
+:root[data-design="chladni"] .ch-rk-bed { stroke: rgba(150, 126, 88, .3); stroke-width: 1.1; }
+:root[data-design="chladni"] .ch-rk-wipe { fill: var(--ch-bed); }
+:root[data-design="chladni"] .ch-rk-band { fill: none; stroke: var(--ch-bed); stroke-linejoin: round; }
+/* a pressed stone's rings are combed in one after another, nearest first */
+:root[data-design="chladni"] .ch-rk-fresh :is(.ch-rk-sh, .ch-rk-lt, .ch-rk-bed) { animation: ch-comb 240ms ease-out backwards; animation-delay: calc(var(--k, 0) * 85ms + 40ms); }
+@keyframes ch-comb { from { opacity: 0; } }
+/* "Rake smooth": the strokes are wiped off left to right, showing the resting garden under them */
+:root[data-design="chladni"] .ch-rk-top.ch-rk-out { clip-path: inset(0 0 0 100%); transition: clip-path 900ms cubic-bezier(.45, 0, .55, 1); }
+:root[data-design="chladni"] .ch-rk-top { clip-path: inset(0 0 0 0); }
+/* grains, the lamp's pool at the top left, and the tray's shade round the edge */
+:root[data-design="chladni"] .ch-grain { position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: var(--ch-noise) 0 0 / 160px 160px, radial-gradient(80% 90% at 22% 12%, rgba(255, 248, 230, .45), transparent 60%), radial-gradient(120% 120% at 50% 50%, transparent 55%, rgba(88, 66, 34, .3)); }
+
+/* ---------- the lettering: an island the rake goes round ---------- */
+:root[data-design="chladni"] .ch-garden > :is(.ly-contact-k, .ly-contact-h, .ly-contact-s) { position: relative; z-index: 2; grid-column: 1; justify-self: start; }
+:root[data-design="chladni"] .ch-garden .ly-contact-k { margin-bottom: 16px; color: #6B4A1E; letter-spacing: .14em; }
+:root[data-design="chladni"] .ch-garden .ly-contact-h { font: 560 clamp(1.9rem, 3.6vw, 3.2rem)/1 var(--ch-serif); font-variation-settings: "opsz" 144; letter-spacing: -.018em; color: #2B2114; text-shadow: 0 1px 0 rgba(255, 250, 236, .7); }
+:root[data-design="chladni"] .ch-garden .ly-contact-s { color: #4A3E29; }
+:root[data-design="chladni"] .ch-garden ::selection { background: #2B2114; color: #F2E9D8; }
+
+/* ---------- the stones ---------- */
+:root[data-design="chladni"] .ch-garden .cl { z-index: 2; grid-column: 2; grid-row: 1 / -1; align-self: stretch; height: auto; min-height: 320px; margin: 0; color: #2B2114; }
+:root[data-design="chladni"] .ch-garden .cl::before, :root[data-design="chladni"] .ch-garden .cl-fil { display: none; } /* no glow, no filament: stones are not tied together */
+/* The shared cloud floats its buttons on a spring and writes `translate` (and a zeroed left/top) inline on every frame.
+   Stones do not drift, and their rings are combed where they sit, so the garden pins each one: !important is the only
+   way a stylesheet outranks an inline style. */
+:root[data-design="chladni"] .ch-garden .cl .cl-node { --k: 1; left: var(--sx) !important; top: var(--sy) !important; translate: -50% -50% !important; rotate: var(--r);
+  width: calc(var(--st) * var(--k)); height: calc(var(--st) * var(--k) * .66); gap: 4px; border: 0; color: #F4EFE5; font: 500 12px/1 var(--ch-sans); letter-spacing: .02em; will-change: auto;
+  background: radial-gradient(120% 120% at 30% 20%, #6C665D, #46413A 48%, #26221E);
+  box-shadow: 5px 8px 12px -3px rgba(64, 46, 18, .55), 1px 2px 2px rgba(64, 46, 18, .5), inset -3px -5px 9px rgba(0, 0, 0, .4), inset 2px 3px 5px rgba(255, 255, 255, .16);
+  transition: scale 180ms ease, box-shadow 180ms ease; }
+:root[data-design="chladni"] .ch-garden .cl .cl-node > * { rotate: calc(var(--r) * -1); } /* the stone is tilted; its mark and label stay level */
+:root[data-design="chladni"] .ch-garden .cl .cl-node :is(.logo, .ic) { width: 22px; height: 22px; }
+:root[data-design="chladni"] .ch-garden .cl-github { --sx: 76%; --sy: 37%; --r: 5deg; border-radius: 46% 54% 48% 52% / 58% 46% 54% 42%; }
+:root[data-design="chladni"] .ch-garden .cl-linkedin { --sx: 36%; --sy: 73%; --r: 3deg; --k: 1.05; border-radius: 52% 48% 44% 56% / 46% 54% 46% 54%; }
+:root[data-design="chladni"] .ch-garden .cl-email { --sx: 26%; --sy: 24%; --r: -4deg; --k: 1.22; border-radius: 58% 42% 55% 45% / 52% 60% 40% 48%; }
+:root[data-design="chladni"] .ch-garden .cl-resume { --sx: 82%; --sy: 81%; --r: -6deg; --k: .92; border-radius: 55% 45% 58% 42% / 50% 44% 56% 50%; }
+@media (hover: hover) and (pointer: fine) {
+  :root[data-design="chladni"] .ch-garden .cl .cl-node:hover { scale: 1.04; color: #FFFFFF; border: 0; background: radial-gradient(120% 120% at 30% 20%, #767067, #4C4740 48%, #2A2622);
+    box-shadow: 8px 12px 16px -4px rgba(64, 46, 18, .55), 1px 2px 2px rgba(64, 46, 18, .5), inset -3px -5px 9px rgba(0, 0, 0, .4), inset 2px 3px 5px rgba(255, 255, 255, .2); }
+}
+:root[data-design="chladni"] .ch-garden .cl .cl-node:active { scale: .975; box-shadow: 2px 3px 5px -2px rgba(64, 46, 18, .6), inset -3px -5px 9px rgba(0, 0, 0, .4), inset 2px 3px 5px rgba(255, 255, 255, .16); }
+:root[data-design="chladni"] .ch-garden .cl .cl-node:focus-visible { scale: 1.04; outline: 2px solid #2B2114; outline-offset: 5px; }
+
+/* ---------- "Rake smooth" and the rake ---------- */
+:root[data-design="chladni"] .ch-smooth { position: absolute; z-index: 2; left: clamp(34px, 5vw, 72px); bottom: 20px; padding: 8px 0 5px; border: 0; border-bottom: 1px solid rgba(74, 62, 41, .55); background: none; cursor: pointer;
+  color: #4A3E29; font: 400 11px/1 var(--ch-mono); letter-spacing: .14em; text-transform: uppercase; transition: color 160ms ease, border-color 160ms ease; }
+@media (hover: hover) and (pointer: fine) { :root[data-design="chladni"] .ch-smooth:hover { color: #1F170F; border-bottom-color: #1F170F; } }
+:root[data-design="chladni"] .ch-smooth:focus-visible { outline: 2px solid #2B2114; outline-offset: 4px; }
+/* the rake: a bamboo handle from the pointer down to a wooden head, sized and turned by garden.tsx */
+:root[data-design="chladni"] .ch-rake { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; opacity: 0; transition: opacity 200ms ease; }
+:root[data-design="chladni"] .ch-garden[data-raking] .ch-rake { opacity: 1; will-change: transform; }
+:root[data-design="chladni"] .ch-rake i { position: absolute; left: 50%; top: 0; bottom: 3px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: linear-gradient(90deg, #7A5A34, #B08A57 45%, #6A4C2A); box-shadow: 2px 3px 3px rgba(60, 40, 10, .35); }
+:root[data-design="chladni"] .ch-rake b { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; border-radius: 2px; background: linear-gradient(#B89160, #7D5C35); box-shadow: 2px 3px 4px rgba(60, 40, 10, .45); }
+
+/* ---------- narrow: the lettering, then the stones, then a strip of open sand ---------- */
+@media (max-width: 860px) {
+  :root[data-design="chladni"] .ch-garden { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; min-height: 0; padding-bottom: 72px; }
+  :root[data-design="chladni"] .ch-garden .cl { grid-column: 1; grid-row: auto; height: 380px; margin-top: 28px; }
+  :root[data-design="chladni"] .ch-smooth { bottom: 18px; }
+}
+
+/* ---------- calm: the finished garden, one stroke already in the sand (garden.tsx); nothing fades or wipes ---------- */
+:root.lite[data-design="chladni"] :is(.ch-rake, .ch-garden .cl .cl-node) { transition: none; }
+:root.lite[data-design="chladni"] .ch-rk-fresh * { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design="chladni"] :is(.ch-rake, .ch-garden .cl .cl-node) { transition: none; }
+  :root[data-design="chladni"] .ch-rk-fresh * { animation: none; }
+}

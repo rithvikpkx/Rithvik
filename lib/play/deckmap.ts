@@ -28,6 +28,18 @@ export function delayParams(v: number): { wet: number; feedback: number } {
 /** Volume slider to a gain: squared so the lower half of the travel is usable. */
 export const volumeGain = (v: number) => clamp01(v) ** 2;
 
+/** While voice mode is live the deck's whole output (volume × duck) stays at or under this, so RAG is heard over it. */
+export const LIVE_CAP = 0.35;
+/** How far the music dips while RAG is speaking. */
+export const DUCK = 0.4;
+
+/** The duck stage's gain: `duck` (1 = none) and, while voice is live, no more than keeps volumeGain(volume) × it at or
+ *  under LIVE_CAP. */
+export function duckGain(volume: number, duck: number, live: boolean): number {
+  const d = clamp01(duck), g = volumeGain(volume);
+  return live && g > 0 ? Math.min(d, LIVE_CAP / g) : d;
+}
+
 /** Short readout text for the screen: the tone knob as "FLAT", "LP 1.2k" or "HP 800". */
 export function toneLabel(v: number): string {
   const { lp, hp } = toneFilter(v);

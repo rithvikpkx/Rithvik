@@ -25,7 +25,30 @@ type Opts = {
   onReady: () => void;
   /** Called every rendered frame with the instruments' readings. */
   onFrame: (t: Telemetry) => void;
+  /** Aborted when the visitor leaves Corsa (or turns on performance mode) mid-load: the download stops and no renderer is made. */
+  signal?: AbortSignal;
 };
+
+/** Downloads the model with progress, cancellable: GLTFLoader's own fetch can't take a signal, so a switch away mid-load
+ *  used to leave the 7.8 MB download (and, before this, a live WebGLRenderer) running until it finished. */
+async function fetchModel(signal: AbortSignal | undefined, onProgress: (p: number) => void): Promise<ArrayBuffer> {
+  const res = await fetch(MODEL_URL, { signal });
+  if (!res.ok || !res.body) throw new Error(`model: HTTP ${res.status}`);
+  const total = Number(res.headers.get("content-length")) || MODEL_BYTES;
+  const reader = res.body.getReader(), parts: Uint8Array[] = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    got += value.length;
+    onProgress(Math.min(0.98, got / total));
+  }
+  const out = new Uint8Array(got);
+  let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out.buffer;
+}
 
 /** Paint and trim, set by material name (the optimiser keeps names; badges were stripped from the asset itself). */
 function dress(mat: THREE.Material): THREE.Material {
@@ -104,7 +127,12 @@ function turntable(r: number): THREE.Group {
 
 /** Builds the garage in `host` and starts the turntable. Resolves once the car is loaded (or rejects: no WebGL,
  *  a failed fetch, a blocked decoder), so the caller keeps its still. The returned `dispose` is safe to call any time. */
-export async function openGarage({ host, input, onProgress, onReady, onFrame }: Opts): Promise<Garage> {
+export async function openGarage({ host, input, onProgress, onReady, onFrame, signal }: Opts): Promise<Garage> {
+  // Download and decoder first, renderer after: until the model is here an abort costs no GL context.
+  await MeshoptDecoder.ready;
+  signal?.throwIfAborted();
+  const model = await fetchModel(signal, onProgress);
+  signal?.throwIfAborted();
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NeutralToneMapping; // keeps Rosso Corsa's hue (ACES and AgX push it toward orange)
@@ -144,9 +172,9 @@ export async function openGarage({ host, input, onProgress, onReady, onFrame }: 
 
   try {
     const loader = new GLTFLoader();
-    await MeshoptDecoder.ready;
     loader.setMeshoptDecoder(MeshoptDecoder);
-    const gltf = await loader.loadAsync(MODEL_URL, (e) => onProgress(Math.min(0.98, e.loaded / (e.total || MODEL_BYTES))));
+    const gltf = await loader.parseAsync(model, MODEL_URL.slice(0, MODEL_URL.lastIndexOf("/") + 1));
+    signal?.throwIfAborted(); // the catch below disposes the renderer
     if (disposed) return { dispose };
     const car = gltf.scene;
     car.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh) mesh.material = Array.isArray(mesh.material) ? mesh.material.map(dress) : dress(mesh.material); });

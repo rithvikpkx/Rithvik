@@ -1,15 +1,17 @@
 import type { ShaderSpec } from "@/lib/designs/types";
 import { GLSL_HEAD } from "./head";
-import { createScaleController, hexToVec3, pointBudget, pointSeeds } from "./helpers";
+import { createScaleController, hexToVec3, pointBudget, pointSeeds, uniformFloats } from "./helpers";
 
-/** A per-design uniform value: float/int/bool as a number, vec2..vec4 as an array. */
-export type UniformValue = number | [number, number] | [number, number, number] | [number, number, number, number];
+/** A per-design uniform value: float/int/bool as a number, vec2..vec4 as an array. A uniform array
+ *  (`uniform vec4 u_a[40]`) takes a flat Float32Array or number[] of whole elements, addressed by its base name
+ *  (`"u_a"`); the runtime keeps the reference and uploads it on every draw, so a caller may refill it in place. */
+export type UniformValue = number | [number, number] | [number, number, number] | [number, number, number, number] | Float32Array | number[];
 
 const VS = "attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }";
 const HEAD_LINES = GLSL_HEAD.split("\n").length - 1; // so error lines point into the design's own source
 const BUILTINS = ["u_res", "u_time", "u_mouse", "u_scroll", "u_dark", "u_px", "u_c0", "u_c1", "u_c2", "u_c3"];
 
-type Active = { loc: WebGLUniformLocation; type: number };
+type Active = { loc: WebGLUniformLocation; type: number; size: number }; // size > 1: a uniform array
 
 // One canvas and one GL context for the whole page; a design switch only swaps programs.
 let canvas: HTMLCanvasElement | null = null;
@@ -21,9 +23,10 @@ let U: Record<string, Active> = {};
 let pp: WebGLProgram | null = null, sb: WebGLBuffer | null = null, pCount = 0;
 let PU: Record<string, Active> = {};
 const user = new Map<string, UniformValue>(); // per-design uniforms; cleared on program swap
+const warned = new Set<string>(); // uniform names already warned about
 let current: { spec: ShaderSpec; dark: boolean } | null = null;
 let cols: [number, number, number][] = [];
-let lost = false, visible = true, raf = 0, last = 0, tPrev = 0;
+let lost = false, visible = true, raf = 0, last = 0, tPrev = 0, lastDraw = 0;
 let t0 = 0, mouse = [0.5, 0.5], mouseS = [0.5, 0.5];
 const scale = createScaleController(0.5);
 let cleanup: (() => void)[] = [];
@@ -48,8 +51,10 @@ function ensure(): boolean {
   gl = canvas.getContext("webgl", { alpha: true, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: "high-performance" });
   if (!gl) { canvas = null; document.documentElement.classList.add("no-gl"); return false; }
   initBuffer();
-  canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); lost = true; cancelAnimationFrame(raf); raf = 0; drop(); });
-  canvas.addEventListener("webglcontextrestored", () => {
+  const c = canvas; // events from a canvas that release() already let go of must not touch the next one's state
+  c.addEventListener("webglcontextlost", (e) => { if (canvas !== c) return; e.preventDefault(); lost = true; cancelAnimationFrame(raf); raf = 0; drop(); });
+  c.addEventListener("webglcontextrestored", () => {
+    if (canvas !== c) return;
     lost = false; initBuffer();
     if (current && link(current.spec)) kick(); // user uniforms survive: same names, new locations
   });
@@ -85,13 +90,14 @@ function program(vs: string, fs: string, attr: string, label: string): WebGLProg
   return p;
 }
 
-/** A program's active uniforms by name, with types from the link so setUniform can validate. */
+/** A program's active uniforms by name, with types and element counts from the link so setUniform can validate.
+ *  GL names an array after its first element ("u_a[0]"); it is filed under its base name ("u_a"). */
 function uniformsOf(p: WebGLProgram): Record<string, Active> {
   const g = gl!, out: Record<string, Active> = {};
   for (let i = 0, n = g.getProgramParameter(p, g.ACTIVE_UNIFORMS) as number; i < n; i++) {
     const a = g.getActiveUniform(p, i);
     const loc = a && g.getUniformLocation(p, a.name);
-    if (a && loc) out[a.name] = { loc, type: a.type };
+    if (a && loc) out[a.name.replace(/\[0\]$/, "")] = { loc, type: a.type, size: a.size };
   }
   return out;
 }
@@ -130,15 +136,22 @@ function arity(type: number): number {
   return ({ [g.FLOAT]: 1, [g.INT]: 1, [g.BOOL]: 1, [g.FLOAT_VEC2]: 2, [g.FLOAT_VEC3]: 3, [g.FLOAT_VEC4]: 4 } as Record<number, number>)[type] ?? 0;
 }
 
-/** Uploads one uniform value according to its GL type. */
+/** Uploads one uniform value according to its GL type; an array goes up in one call, trimmed to the active length
+ *  (setUniform already checked the size, so `uniformFloats` is non-zero here). */
 function upload(a: Active, v: UniformValue) {
-  const g = gl!, x = typeof v === "number" ? [v] : v;
-  if (a.type === g.INT || a.type === g.BOOL) g.uniform1i(a.loc, x[0]);
-  else if (x.length === 1) g.uniform1f(a.loc, x[0]);
-  else if (x.length === 2) g.uniform2fv(a.loc, x);
-  else if (x.length === 3) g.uniform3fv(a.loc, x);
+  const g = gl!, n = arity(a.type);
+  if (typeof v === "number") { if (a.type === g.INT || a.type === g.BOOL) g.uniform1i(a.loc, v); else g.uniform1f(a.loc, v); return; }
+  const k = uniformFloats(n, a.size, v.length);
+  const x = k === v.length ? v : v.slice(0, k);
+  if (a.type === g.INT || a.type === g.BOOL) g.uniform1iv(a.loc, Array.from(x));
+  else if (n === 1) g.uniform1fv(a.loc, x);
+  else if (n === 2) g.uniform2fv(a.loc, x);
+  else if (n === 3) g.uniform3fv(a.loc, x);
   else g.uniform4fv(a.loc, x);
 }
+
+/** True when the mounted spec asked to be drawn only on demand (no loop). */
+const demand = () => !!current?.spec?.onDemand;
 
 /** Sizes the drawing buffer to canvas CSS size × capped DPR × adaptive scale. */
 function size() {
@@ -152,6 +165,7 @@ function size() {
 function draw(now: number) {
   const g = gl!;
   if (!prog) return;
+  lastDraw = now;
   size();
   // frame-rate independent smoothing (0.06 per 60Hz frame, like the mockup)
   const k = 1 - Math.pow(0.94, Math.min(4, tPrev ? (now - tPrev) / 16.667 : 1)); tPrev = now;
@@ -180,11 +194,11 @@ function draw(now: number) {
   g.disable(g.BLEND);
 }
 
-/** One rAF step: a single still frame when calm, otherwise a frame plus the adaptive-resolution check. */
+/** One rAF step: a single frame when calm or on demand, otherwise a frame plus the adaptive-resolution check. */
 function frame(now: number) {
   raf = 0;
   if (!prog || lost || !visible || document.hidden) return; // paused: kick() restarts it
-  if (isStill()) { draw(now); return; }
+  if (isStill() || demand()) { draw(now); return; } // on demand: the next kick() asks for the next frame
   if (last) scale.push(now - last);
   last = now; draw(now);
   raf = requestAnimationFrame(frame);
@@ -197,9 +211,10 @@ export function kick() {
   raf = requestAnimationFrame(frame);
 }
 
-/** True while frames are actually being produced (visible, tab shown, not calm). */
+/** True while frames are actually being produced (visible, tab shown, not calm; on demand, only while kicks keep
+ *  coming), so the fps watchdog never blames a resting on-demand shader for the page's pace. */
 export function isAnimating() {
-  return !!prog && !lost && visible && !document.hidden && !isStill();
+  return !!prog && !lost && visible && !document.hidden && !isStill() && (!demand() || performance.now() - lastDraw < 250);
 }
 
 /** Current adaptive render scale (for debugging and the watchdog). */
@@ -211,9 +226,14 @@ export function shaderTime() { return (performance.now() - t0) / 1000; }
 /** Sets a per-design uniform; it persists every frame until the next mount() swaps programs.
  *  Returns false (and warns) for an unknown name, a built-in, or a value of the wrong size. */
 export function setUniform(name: string, value: UniformValue): boolean {
+  // nothing mounted (no WebGL, or between looks): a quiet no-op, since scroll handlers call this every frame
+  if (!gl || !prog) return false;
   const a = U[name] ?? PU[name], n = typeof value === "number" ? 1 : value.length; // either pass may declare it
-  if (!gl || !prog || !a || BUILTINS.includes(name) || arity(a.type) !== n) {
-    console.warn(`[shader] setUniform("${name}") ignored: ${!a ? "no such active uniform" : BUILTINS.includes(name) ? "built-in" : "wrong value size"}`);
+  if (!a || BUILTINS.includes(name) || !uniformFloats(arity(a.type), a.size, n)) {
+    if (!warned.has(name)) { // once per name: a per-frame caller would otherwise flood the console
+      warned.add(name);
+      console.warn(`[shader] setUniform("${name}") ignored: ${!a ? "no such active uniform" : BUILTINS.includes(name) ? "built-in" : "wrong value size"}`);
+    }
     return false;
   }
   user.set(name, value);
@@ -267,4 +287,14 @@ export function unmount() {
   drop();
   user.clear(); current = null;
   canvas?.remove();
+}
+
+/** Unmounts and frees the GL context itself, for a look that brings its own renderer (Corsa's three.js), so two
+ *  contexts never live side by side. The next mount() creates a fresh one. */
+export function release() {
+  unmount();
+  if (!gl) return;
+  const g = gl;
+  gl = null; canvas = null; vb = null; lost = false;
+  g.getExtension("WEBGL_lose_context")?.loseContext();
 }

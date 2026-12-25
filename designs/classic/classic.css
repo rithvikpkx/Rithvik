@@ -24,7 +24,6 @@
   --pt-sheath: color-mix(in srgb, var(--text) 34%, var(--bg)); --pt-sheath-w: 4.5px; --pt-edge: color-mix(in srgb, var(--text) 55%, var(--bg)); --pt-edge-w: .7px; --pt-sheen: color-mix(in srgb, var(--bg) 60%, transparent);
   --pt-core: var(--accent); --pt-glow: var(--accent); --pt-head: color-mix(in srgb, var(--accent) 30%, #fff); --pt-halo: .14; --pt-pulse-a: var(--accent); --pt-pulse-m: color-mix(in srgb, var(--accent) 45%, var(--green)); --pt-pulse-b: var(--green);
   --mark-accent: var(--accent);
-  scroll-padding-top: 80px;
 }
 /* contrast lift (computed per palette: smallest pull toward --text that clears 4.5:1 on bg and bg-soft) */
 :root[data-design="classic"]:is([data-theme="rithvik-terminal"]) { --cl-muted: color-mix(in srgb, var(--muted) 80%, var(--text)); }

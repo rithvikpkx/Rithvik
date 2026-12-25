@@ -1,0 +1,266 @@
+/* Flinqué: the site as a watch dial. Petrol enamel over engine-turned metal, polished steel for everything applied to
+   it, one lume colour for what is current. The hero is the shader's dial; below it the same furniture is CSS: minute
+   tracks, applied numerals, enamel cartouches with a turned ground, steel bezels. Tokens first, then the hero, the
+   sections and shared bodies, the chrome, and the calm still. */
+:root[data-design="flinque"] {
+  --fq-bg: #06211F; --fq-deep: #082724; --fq-panel: #0B322E; --fq-enamel: #0F4A44; --fq-teal: #4FB3A5;
+  --fq-fg: #F1F7F5; --fq-silver: #EAF3F0; --fq-soft: #D8E7E3; --fq-mut: #A9C1BC; --fq-lume: #FFB347; --fq-lume-fg: #1B1403; --fq-ink: #0B2A27;
+  --fq-line: rgba(223, 233, 230, .14); --fq-line2: rgba(223, 233, 230, .3); --fq-line3: rgba(223, 233, 230, .55);
+  --fq-polish: linear-gradient(105deg, #FFFFFF 0%, #CFDEDB 38%, #FFFFFF 52%, #C6D7D3 78%, #F2F7F6 100%);
+  --fq-steel: linear-gradient(160deg, #F7FAF9, #CBD8D5 42%, #93A7A3 72%, #DDE7E4);
+  --fq-serif: "Marcellus", "Optima", "Palatino Linotype", Georgia, serif; --fq-sans: "Jost", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --fq-mono: var(--font-geist-mono), ui-monospace, Menlo, monospace;
+  --fq-la: -30deg; --fq-lx: -.3; --fq-ly: -.6; /* the lamp at rest, until motion.ts places it */
+  /* chrome */
+  --ui-bg: #0A2E2A; --ui-fg: var(--fq-fg); --ui-muted: var(--fq-mut); --ui-accent: var(--fq-lume); --ui-accent-fg: var(--fq-lume-fg);
+  --ui-line: var(--fq-line2); --ui-field: rgba(223, 233, 230, .07); --ui-font: var(--fq-sans); --ui-mono: var(--fq-mono);
+  --ui-r: 14px; --ui-blur: none;
+  --ui-shadow: 0 0 0 1px rgba(223, 233, 230, .16), inset 0 1px 0 rgba(255, 255, 255, .08), 0 30px 70px -26px rgba(0, 8, 6, .95);
+  --agent-text-font: var(--fq-sans); --agent-r: 14px;
+  --warp: .45; --warp-line: var(--fq-line2); /* enamel on metal: the cards barely bow */
+  /* portrait: the photo set in the sub-dial under a steel bezel; the buttons are small registers */
+  --pt-ring: var(--fq-bg); --pt-ring-w: 2px; --pt-photo-bg: var(--fq-deep); --pt-photo-r: 50%; --pt-shadow: 0 26px 44px -18px rgba(0, 8, 6, .9);
+  --pt-node-bg: radial-gradient(circle at 50% 38%, #12544D, #0A2E2A 68%, #072320); --pt-node-fg: var(--fq-fg); --pt-node-line: rgba(223, 233, 230, .7); --pt-node-r: 50%; --pt-node-size: 12%;
+  /* cable: a steel hairspring with a bright edge; the pulse runs silver to lume */
+  --pt-sheath: #C9D6D3; --pt-sheath-w: 2px; --pt-body: .5; --pt-edge: rgba(255, 255, 255, .5); --pt-edge-w: 1px; --pt-sheen: rgba(255, 255, 255, .4);
+  --pt-core: #FFFFFF; --pt-glow: var(--fq-teal); --pt-head: #FFFFFF; --pt-halo: .18; --pt-pulse-a: #EAF3F0; --pt-pulse-m: #FFFFFF; --pt-pulse-b: var(--fq-lume); --pt-beam: rgba(234, 243, 240, .4);
+  /* knowledge graph */
+  --kg-edge: rgba(223, 233, 230, .16); --kg-edge-lit: var(--fq-lume); --kg-label: var(--fq-soft); --kg-font: var(--fq-sans); --kg-me: var(--fq-lume);
+  --kg-field: var(--fq-teal); --kg-project: #FFFFFF; --kg-role: var(--fq-lume); --kg-school: #E9D9A8; --kg-place: #9FD8CF; --kg-skill: rgba(223, 233, 230, .45);
+  --kg-card-bg: var(--fq-panel); --kg-card-fg: var(--fq-fg);
+  /* the shared layout */
+  --ly-head-bg: rgba(6, 33, 31, .86); --ly-line: var(--fq-line); --ly-soft: var(--fq-panel); --ly-display: var(--fq-serif); --ly-head-font: var(--fq-sans);
+  --ly-name-font: var(--fq-serif); --ly-name-weight: 400; --ly-name-track: .012em;
+  --qz-r: 16px; --qz-tail: 16px;
+  scrollbar-color: #1B5F57 var(--fq-bg);
+}
+:root[data-design="flinque"] body { background: var(--fq-bg); color: var(--fq-fg); }
+:root[data-design="flinque"] ::selection { background: var(--fq-lume); color: var(--fq-lume-fg); }
+:root[data-design="flinque"] :focus-visible { outline: 2px solid var(--fq-lume); outline-offset: 3px; }
+
+/* ───────── base ───────── */
+:root[data-design="flinque"] .fq { font: 400 16px/1.6 var(--fq-sans); color: var(--fq-fg); background: var(--fq-bg); }
+:root[data-design="flinque"] :where(.fq) a { color: inherit; } /* low specificity: the cloud buttons keep their own colour */
+
+/* ───────── header: lettered like a dial, a baton index before each word ───────── */
+:root[data-design="flinque"] .ly-head { font: 500 12px/1 var(--fq-sans); letter-spacing: .2em; text-transform: uppercase; }
+:root[data-design="flinque"] .ly-head[data-past] { box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .05), 0 14px 30px -20px rgba(0, 8, 6, .9); }
+:root[data-design="flinque"] .ly-brand-n { font: 400 17px/1 var(--fq-serif); letter-spacing: .05em; text-transform: none; }
+:root[data-design="flinque"] .ly-brand .ly-mk { color: var(--fq-silver); }
+:root[data-design="flinque"] .ly-nav a { position: relative; padding: 10px 12px 10px 24px; border-radius: 4px; color: var(--fq-soft); text-shadow: 0 1px 2px rgba(0, 14, 12, .8); transition: color 200ms ease; }
+:root[data-design="flinque"] .ly-nav a::before { content: ""; position: absolute; left: 10px; top: 50%; width: 4px; height: 15px; border-radius: 1px; background: linear-gradient(90deg, #F7FBFA 0 48%, #8FA7A2 52% 100%);
+  transform: translateY(-50%) skewX(-8deg); box-shadow: 1px 1px 2px rgba(0, 10, 8, .7); transition: transform 300ms cubic-bezier(.2, .8, .2, 1), background-color 200ms ease; }
+:root[data-design="flinque"] .ly-nav a:hover, :root[data-design="flinque"] .ly-nav a[aria-current="true"] { color: #FFFFFF; background: none; }
+:root[data-design="flinque"] .ly-nav a:hover::before { transform: translateY(-50%) skewX(-8deg) scaleY(1.3); }
+/* the current section's index is the lumed one */
+:root[data-design="flinque"] .ly-nav a[aria-current="true"]::before { background: linear-gradient(90deg, #FFD08A 0 48%, #E0902A 52% 100%); transform: translateY(-50%) skewX(-8deg) scaleY(1.3); box-shadow: 0 0 10px rgba(255, 179, 71, .55); }
+/* I am Rithvik: a polished steel pusher */
+:root[data-design="flinque"] .ly-iam { height: 34px; border: 0; border-radius: 6px; background: var(--fq-steel); color: var(--fq-ink); font-size: 11px; letter-spacing: .16em;
+  box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(0, 20, 18, .35), 0 8px 16px -8px rgba(0, 8, 6, .9); transition: filter 160ms ease, transform 160ms ease; }
+@media (hover: hover) and (pointer: fine) { :root[data-design="flinque"] .ly-iam:hover { background: var(--fq-steel); filter: brightness(1.08); } }
+:root[data-design="flinque"] .ly-iam:active { transform: translateY(1px); }
+
+/* ───────── hero: the dial ───────── */
+/* the shader's host; the gradient is the dial that stands in until the canvas is up, and when WebGL is missing */
+:root[data-design="flinque"] .fq-dial { position: absolute; inset: 0; z-index: -2; overflow: hidden;
+  background: repeating-radial-gradient(circle at var(--fq-cx, 73%) var(--fq-cy, 52%), rgba(255, 255, 255, .05) 0, transparent 3px, transparent 8px),
+    radial-gradient(120% 120% at var(--fq-cx, 73%) var(--fq-cy, 52%), #0F4A44, var(--fq-bg) 70%); }
+:root[data-design="flinque"] .fq-dial canvas { display: block; }
+/* the dial's foot smokes into the page */
+:root[data-design="flinque"] .ly-hero::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: clamp(120px, 22vh, 220px); z-index: -1; pointer-events: none; background: linear-gradient(transparent, var(--fq-bg)); }
+:root[data-design="flinque"] .ly-hero { cursor: default; }
+:root[data-design="flinque"] .ly-name { font-size: clamp(2.7rem, 6.4vw, 6.2rem); line-height: 1.04; color: #F4F8F7; }
+:root[data-design="flinque"] .ly-status { display: flex; align-items: center; gap: 10px; font: 500 12.5px/1.4 var(--fq-sans); letter-spacing: .2em; text-transform: uppercase; color: var(--fq-soft); text-shadow: 0 1px 2px rgba(0, 14, 12, .85); }
+/* a dot of lume before the status, like the pip at twelve */
+:root[data-design="flinque"] .ly-status::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #FFE2B0, var(--fq-lume) 60%); box-shadow: 0 0 10px rgba(255, 179, 71, .6), 0 1px 1px rgba(0, 10, 8, .8); }
+:root[data-design="flinque"] .ly-line { color: var(--fq-soft); letter-spacing: .01em; text-shadow: 0 1px 2px rgba(0, 14, 12, .85); }
+:root[data-design="flinque"] .ly-recruit { border-radius: 8px; border-color: var(--fq-line2); background: rgba(6, 33, 31, .72); }
+/* dial print at six o'clock */
+:root[data-design="flinque"] .fq-print { position: absolute; left: var(--ly-gutter); bottom: 26px; z-index: 0; margin: 0; pointer-events: none; font: 500 10.5px/1 var(--fq-sans); letter-spacing: .22em; text-transform: uppercase; color: var(--fq-mut); text-shadow: 0 1px 2px rgba(0, 14, 12, .9); }
+:root[data-design="flinque"] .fq-print b { font-weight: 600; color: var(--fq-lume); font-variant-numeric: tabular-nums; }
+
+/* the sub-dial: a printed seconds track round the figure and the marker that steps on the real second */
+:root[data-design="flinque"] .fq-sub { position: absolute; inset: 0; pointer-events: none; }
+:root[data-design="flinque"] .fq-sub svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+:root[data-design="flinque"] .fq-tick { stroke: rgba(236, 246, 243, .62); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+:root[data-design="flinque"] .fq-tick-5 { stroke: rgba(236, 246, 243, .96); stroke-width: 1.8px; }
+:root[data-design="flinque"] .fq-hand { position: absolute; inset: 0; transition: transform 260ms cubic-bezier(.3, 1.9, .5, 1); }
+:root[data-design="flinque"] .fq-hand::before { content: ""; position: absolute; left: 50%; top: -6.8%; width: max(7px, 2.6%); height: max(9px, 3%); transform: translateX(-50%); background: var(--fq-lume); clip-path: polygon(50% 100%, 0 0, 100% 0); filter: drop-shadow(0 1px 1px rgba(0, 10, 8, .8)); }
+/* the photo's bezel: polished steel whose reflections turn to face the lamp */
+:root[data-design="flinque"] .pt::before { content: ""; position: absolute; left: calc(var(--pt-x) - 9px); top: calc(var(--pt-y) - 9px); width: calc(var(--pt-w) + 18px); aspect-ratio: 1; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(from var(--fq-la), #FFFFFF, #8FA7A2 13%, #E9F0EE 26%, #7B918C 39%, #FFFFFF 50%, #8FA7A2 63%, #E9F0EE 76%, #7B918C 89%, #FFFFFF);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 7.5px), #000 calc(100% - 6.5px)); mask: radial-gradient(closest-side, transparent calc(100% - 7.5px), #000 calc(100% - 6.5px)); }
+/* the buttons: small registers, a turned ground under enamel inside a steel rim */
+:root[data-design="flinque"] .cl { color: rgba(236, 246, 243, .75); }
+:root[data-design="flinque"] .ly .cl-node { font: 500 11.5px/1 var(--fq-sans); letter-spacing: .06em; box-shadow: 0 0 0 3px var(--fq-deep), 0 0 0 4px rgba(223, 233, 230, .32), inset 0 2px 5px rgba(0, 10, 8, .55), 0 16px 26px -12px rgba(0, 8, 6, .9); }
+@media (hover: hover) and (pointer: fine) { :root[data-design="flinque"] .ly .cl-node:hover { box-shadow: 0 0 0 3px var(--fq-deep), 0 0 0 4px rgba(255, 179, 71, .6), 0 0 34px -4px rgba(255, 179, 71, .55), 0 16px 26px -12px rgba(0, 8, 6, .9); } }
+
+/* ───────── sections: a minute track, an applied numeral, the lettering ───────── */
+:root[data-design="flinque"] .fq-sec { position: relative; isolation: isolate; }
+/* light pooling in the enamel at each section's head */
+:root[data-design="flinque"] .fq-sec::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: min(100%, 620px); z-index: -1; pointer-events: none; background: radial-gradient(48% 100% at 84% 0%, rgba(47, 158, 145, .14), transparent 72%); }
+/* the track: two rails, a rung every 12px, a long one every 60 */
+:root[data-design="flinque"] .fq-track { position: relative; display: block; height: 13px; margin-bottom: clamp(30px, 4vw, 52px);
+  background: linear-gradient(var(--fq-line3), var(--fq-line3)) 0 100% / 100% 1px no-repeat, linear-gradient(var(--fq-line2), var(--fq-line2)) 0 6px / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, var(--fq-line3) 0 1px, transparent 1px 60px) 0 0 / 100% 100% no-repeat, repeating-linear-gradient(90deg, var(--fq-line2) 0 1px, transparent 1px 12px) 0 100% / 100% 7px no-repeat; }
+:root[data-design="flinque"] .fq-track::before { content: ""; position: absolute; left: -5px; top: -12px; width: 11px; height: 9px; background: var(--fq-lume); clip-path: polygon(50% 100%, 0 0, 100% 0); filter: drop-shadow(0 0 5px rgba(255, 179, 71, .6)); }
+:root[data-design="flinque"] .fq-ttl { display: flex; align-items: baseline; gap: clamp(14px, 1.8vw, 26px); margin-bottom: clamp(32px, 5vw, 64px); }
+:root[data-design="flinque"] .fq-num { flex: none; font: 400 clamp(1.45rem, 2.5vw, 2.4rem)/1 var(--fq-serif); letter-spacing: .08em; color: #F4F8F7;
+  background: var(--fq-polish) 30% 0 / 240% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(1px 2px 1.5px rgba(0, 12, 10, .8)); }
+:root[data-design="flinque"] .fq-h2 { margin: 0; font: 400 clamp(2.6rem, 6vw, 5.4rem)/1 var(--fq-serif); letter-spacing: .012em; color: #F4F8F7; }
+
+/* ───────── calibres (work): the disc under a steel bezel, a polished cap on its arbor ───────── */
+:root[data-design="flinque"] .wk-disc::before { content: ""; position: absolute; inset: -24px; z-index: -1; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(from -30deg, #FFFFFF, #8FA7A2 13%, #E9F0EE 26%, #7B918C 39%, #FFFFFF 50%, #8FA7A2 63%, #E9F0EE 76%, #7B918C 89%, #FFFFFF);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); mask: radial-gradient(closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); }
+:root[data-design="flinque"] .wk-spin { filter: drop-shadow(0 22px 26px rgba(0, 8, 6, .6)); }
+:root[data-design="flinque"] .wk-hub { background: radial-gradient(circle at 36% 30%, #FFFFFF, #CFDEDB 36%, #7F948F 82%); color: var(--fq-ink); box-shadow: 0 0 0 1px rgba(0, 16, 14, .55), 0 8px 16px -6px rgba(0, 8, 6, .85), inset 0 -3px 6px rgba(0, 20, 18, .3); }
+:root[data-design="flinque"] .wk-notch { border-right-color: var(--fq-lume); filter: drop-shadow(0 0 5px rgba(255, 179, 71, .55)); }
+:root[data-design="flinque"] .wk-list { border-top-color: var(--fq-line2); }
+:root[data-design="flinque"] .wk-t { font: 400 clamp(1.3rem, 2vw, 1.7rem)/1.15 var(--fq-serif); letter-spacing: .01em; }
+:root[data-design="flinque"] .wk-item::before { background: var(--fq-lume); }
+:root[data-design="flinque"] .wk-kind { font: 500 10.5px/1.3 var(--fq-sans); letter-spacing: .18em; color: var(--fq-mut); }
+
+/* ───────── about: enamel cartouches ───────── */
+:root[data-design="flinque"] .ab-tile, :root[data-design="flinque"] .ab-play { border-radius: 16px; background: radial-gradient(120% 140% at 100% 0%, rgba(47, 158, 145, .22), transparent 62%), linear-gradient(180deg, #0D3833, #082724);
+  box-shadow: inset 0 0 0 1px var(--fq-line2), inset 0 1px 0 rgba(255, 255, 255, .12), inset 0 0 0 5px rgba(6, 33, 31, .55), inset 0 0 0 6px var(--fq-line), 0 20px 34px -24px rgba(0, 8, 6, .95); }
+/* the main cartouche shows its turned ground through the enamel */
+:root[data-design="flinque"] .ab-now.wide { background: repeating-radial-gradient(circle at 100% 0%, rgba(255, 255, 255, .055) 0, transparent 2.5px, transparent 7px), radial-gradient(120% 140% at 100% 0%, rgba(47, 158, 145, .32), transparent 62%), linear-gradient(180deg, #0D3833, #082724); }
+:root[data-design="flinque"] .ab-tile, :root[data-design="flinque"] .qz-tile { --warp-line: var(--fq-line2); }
+:root[data-design="flinque"] .ab-k { font: 500 11px/1 var(--fq-sans); letter-spacing: .2em; color: var(--fq-mut); }
+:root[data-design="flinque"] .ab-k .ic { color: var(--fq-lume); }
+:root[data-design="flinque"] .ab-v { font-family: var(--fq-serif); font-weight: 400; letter-spacing: .005em; }
+:root[data-design="flinque"] .wide .ab-v { letter-spacing: .005em; }
+:root[data-design="flinque"] .ab-big { font-family: var(--fq-serif); font-weight: 400; letter-spacing: .01em; color: #F4F8F7; }
+:root[data-design="flinque"] .ab-gk, :root[data-design="flinque"] .ab-play-k { font-family: var(--fq-sans); letter-spacing: .18em; }
+/* the place tiles are small time-zone registers: each carries a printed twelve-hour ring, lumed on the current one */
+:root[data-design="flinque"] .ab-place::before { content: ""; position: absolute; right: 16px; top: 16px; width: 34px; height: 34px; border-radius: 50%; pointer-events: none;
+  background: repeating-conic-gradient(from -3deg, rgba(236, 246, 243, .8) 0 6deg, transparent 6deg 30deg);
+  -webkit-mask: radial-gradient(closest-side, transparent 68%, #000 72%); mask: radial-gradient(closest-side, transparent 68%, #000 72%); }
+:root[data-design="flinque"] .ab-place[data-key="now"]::before { background: repeating-conic-gradient(from -3deg, var(--fq-lume) 0 6deg, transparent 6deg 30deg); }
+:root[data-design="flinque"] .ab-clock { color: var(--fq-silver); }
+:root[data-design="flinque"] .ab-place[data-key="now"] .ab-clock { color: var(--fq-lume); }
+:root[data-design="flinque"] .ab-seg, :root[data-design="flinque"] .ab-go { background: var(--fq-bg); box-shadow: 0 0 0 1px var(--fq-line2); font-family: var(--fq-sans); }
+:root[data-design="flinque"] .ab-seg button { font-family: var(--fq-sans); letter-spacing: .1em; }
+:root[data-design="flinque"] .ab-seg button[aria-pressed="true"] { background: var(--fq-steel); color: var(--fq-ink); }
+/* stack chips: applied steel plots; the logo sits on enamel */
+:root[data-design="flinque"] .ab-chip { background: radial-gradient(circle at 50% 30%, #11504A, #0A2E2A 75%); box-shadow: 0 0 0 1px rgba(223, 233, 230, .5), inset 0 1px 0 rgba(255, 255, 255, .16), 0 8px 14px -8px rgba(0, 8, 6, .9); }
+:root[data-design="flinque"] .ab-play[data-mode="text"] .ab-chip { font-family: var(--fq-sans); letter-spacing: .04em; }
+:root[data-design="flinque"] .ab-play[data-loose] .ab-chip[data-held] { box-shadow: 0 0 0 1px var(--fq-lume), 0 0 26px -4px rgba(255, 179, 71, .6); }
+
+/* ───────── atelier (play field): the bench, toys in enamel on steel ───────── */
+:root[data-design="flinque"] .pf-wrap {
+  --pf-bg: radial-gradient(70% 60% at 50% 0%, rgba(47, 158, 145, .2), transparent 70%), linear-gradient(180deg, #0B332F, #072320); --pf-fog: #06211F; --pf-grid: rgba(223, 233, 230, .2);
+  --pf-face: linear-gradient(160deg, #15594F, #0B3531); --pf-edge: #8FA39F; --pf-ink: var(--fq-fg); --pf-line: rgba(223, 233, 230, .26); /* enamel tops on steel: the toys' thickness is the metal */
+  --pf-a: var(--fq-lume); --pf-b: var(--fq-teal); --pf-c: #1B5F57; --pf-vinyl: #072320;
+  --pf-label: conic-gradient(#FFFFFF, #8FA7A2 13%, #E9F0EE 26%, #7B918C 39%, #FFFFFF 50%, #8FA7A2 63%, #E9F0EE 76%, #7B918C 89%, #FFFFFF);
+  --pf-tag: var(--fq-bg); --pf-pod: #072320; --pf-r: 18px; --pf-shadow: 0 26px 40px -24px rgb(0 8 6 / .9); --pf-font: var(--fq-sans);
+}
+
+/* ───────── papers (questions): enamel cards; the answer is the silvered side ───────── */
+:root[data-design="flinque"] .qz-face { border-color: var(--fq-line2); background: radial-gradient(120% 120% at 100% 0%, rgba(47, 158, 145, .2), transparent 60%), linear-gradient(180deg, #0D3833, #082724);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), inset 0 0 0 5px rgba(6, 33, 31, .55), inset 0 0 0 6px var(--fq-line), 0 22px 36px -24px rgba(0, 8, 6, .95); }
+/* the shared cursor warp clips the tile while it bends: the drop shadow fades out instead of being cut */
+:root[data-design="flinque"] .qz-tile[data-warp] .qz-face { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), inset 0 0 0 5px rgba(6, 33, 31, .55), inset 0 0 0 6px var(--fq-line), 0 22px 36px -24px transparent; }
+:root[data-design="flinque"] .qz-n { font: 500 11px/1 var(--fq-sans); letter-spacing: .22em; color: var(--fq-lume); }
+:root[data-design="flinque"] .qz-q { font: 400 clamp(1.25rem, 1.75vw, 1.6rem)/1.2 var(--fq-serif); letter-spacing: .005em; }
+:root[data-design="flinque"] .qz-hint, :root[data-design="flinque"] .qz-flipback { font-family: var(--fq-sans); letter-spacing: .1em; }
+:root[data-design="flinque"] .qz-back { background: repeating-radial-gradient(circle at 100% 100%, rgba(11, 42, 39, .05) 0, transparent 2.5px, transparent 7px), linear-gradient(160deg, #F4F8F7, #D6E1DE 60%, #C3D1CD); color: var(--fq-ink); border-color: #FFFFFF;
+  box-shadow: inset 0 0 0 5px rgba(255, 255, 255, .35), inset 0 0 0 6px rgba(11, 42, 39, .16), 0 22px 36px -24px rgba(0, 8, 6, .95); }
+:root[data-design="flinque"] .qz-back :is(.qz-n, .qz-flipback) { color: #3A5651; }
+:root[data-design="flinque"] .qz-ask .qz-front { border-style: dashed; border-color: var(--fq-line3); }
+:root[data-design="flinque"] .qz-input { color: var(--fq-fg); }
+:root[data-design="flinque"] .qz-go { background: var(--fq-lume); color: var(--fq-lume-fg); }
+:root[data-design="flinque"] .qz-sent { color: var(--fq-lume); }
+
+/* ───────── contact: an enamel plaque over a turned ground, held by four screws ───────── */
+:root[data-design="flinque"] .fq-plaque { position: relative; isolation: isolate; overflow: hidden; padding: clamp(34px, 5vw, 72px) clamp(22px, 5vw, 72px) clamp(14px, 2vw, 26px); border-radius: 26px;
+  background: repeating-radial-gradient(circle at 84% 108%, rgba(255, 255, 255, .06) 0, transparent 3px, transparent 9px), repeating-conic-gradient(from 0deg at 84% 108%, rgba(255, 255, 255, .03) 0 1.2deg, transparent 1.2deg 4deg),
+    radial-gradient(90% 120% at 84% 108%, #14665E, #0C3A35 55%, #072320);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5), inset 0 0 0 2px var(--fq-bg), inset 0 0 0 7px rgba(6, 33, 31, .5), inset 0 0 0 8px var(--fq-line2), inset 0 30px 60px -30px rgba(255, 255, 255, .1), 0 40px 70px -40px rgba(0, 8, 6, 1); }
+:root[data-design="flinque"] .fq-screw { position: absolute; z-index: 1; width: 14px; height: 14px; border-radius: 50%; pointer-events: none;
+  background: linear-gradient(var(--fq-ink), var(--fq-ink)) center / 100% 1.5px no-repeat, radial-gradient(circle at 36% 30%, #FFFFFF, #C6D4D1 45%, #7F948F); box-shadow: 0 0 0 1px rgba(0, 16, 14, .6), 0 2px 3px rgba(0, 8, 6, .7); }
+:root[data-design="flinque"] .fq-screw:nth-child(1) { left: 20px; top: 20px; rotate: 24deg; }
+:root[data-design="flinque"] .fq-screw:nth-child(2) { right: 20px; top: 20px; rotate: -52deg; }
+:root[data-design="flinque"] .fq-screw:nth-child(3) { left: 20px; bottom: 20px; rotate: 71deg; }
+:root[data-design="flinque"] .fq-screw:nth-child(4) { right: 20px; bottom: 20px; rotate: -12deg; }
+:root[data-design="flinque"] .ly-contact-k { display: flex; align-items: center; gap: 10px; font: 500 12px/1.3 var(--fq-sans); letter-spacing: .24em; color: var(--fq-lume); }
+:root[data-design="flinque"] .ly-contact-k::before { content: ""; width: 9px; height: 8px; background: currentColor; clip-path: polygon(50% 100%, 0 0, 100% 0); }
+:root[data-design="flinque"] .ly-contact-h { font-family: var(--fq-serif); font-weight: 400; letter-spacing: .005em; color: #F4F8F7; text-shadow: 0 1px 2px rgba(0, 14, 12, .7); }
+:root[data-design="flinque"] .ly-contact-s { color: var(--fq-soft); }
+
+/* footer: dial print */
+:root[data-design="flinque"] .ly-foot-mini { font: 500 10.5px/1.5 var(--fq-sans); letter-spacing: .18em; text-transform: uppercase; }
+:root[data-design="flinque"] .ly-foot-mini nav { font-size: 10.5px; }
+:root[data-design="flinque"] .ly-foot-mini .ly-mk { color: var(--fq-silver); }
+
+/* ───────── chrome: agent, windows, sheet, toast ───────── */
+:root[data-design="flinque"] .agent { --agent-prompt: "◆"; --agent-dot: "●"; --agent-dot-live: "◌"; --agent-caret: #FFB347; } /* a diamond index for the prompt, lume for the caret */
+:root[data-design="flinque"] .agent-bar { min-height: 52px; border-radius: 14px; background: linear-gradient(180deg, #0D3833, #082724); border-color: var(--fq-line2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 0 0 3px var(--fq-bg), 0 0 0 4px rgba(223, 233, 230, .2), 0 24px 50px -24px rgba(0, 8, 6, .95); }
+:root[data-design="flinque"] .agent-bar:focus-within { border-color: var(--fq-line3); }
+:root[data-design="flinque"] .ab-input { font: 400 15.5px/1.4 var(--fq-sans); }
+:root[data-design="flinque"] .ab-input:focus-visible { outline: 0; }
+:root[data-design="flinque"] .ab-send { border-radius: 8px; background: var(--fq-steel); color: var(--fq-ink); box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(0, 20, 18, .35); }
+:root[data-design="flinque"] .ab-send.busy { background: var(--fq-lume); color: var(--fq-lume-fg); }
+:root[data-design="flinque"] .agent-panel { background: repeating-radial-gradient(circle at 100% 0%, rgba(255, 255, 255, .03) 0, transparent 3px, transparent 9px), #082724; }
+:root[data-design="flinque"] .agent-head, :root[data-design="flinque"] .agent-status { background: #0A2E2A; }
+:root[data-design="flinque"] .agent-title { font-family: var(--fq-serif); font-weight: 400; letter-spacing: .04em; }
+:root[data-design="flinque"] .t-key.primary { background: var(--fq-lume); color: var(--fq-lume-fg); border-color: var(--fq-lume); }
+:root[data-design="flinque"] .win { background: #0A2E2A; border-color: var(--fq-line2); }
+:root[data-design="flinque"] .win-bar { background: linear-gradient(180deg, #0F433D, #0B332F); border-bottom: 1px solid var(--fq-line); }
+:root[data-design="flinque"] .win-title { font: 500 11.5px/1 var(--fq-sans); letter-spacing: .18em; text-transform: uppercase; color: var(--fq-soft); }
+:root[data-design="flinque"] .ui-btn.primary { background: var(--fq-lume); color: var(--fq-lume-fg); border-color: var(--fq-lume); }
+:root[data-design="flinque"] input.field, :root[data-design="flinque"] textarea.field { border-radius: 10px; background: var(--fq-bg); font: 400 15px/1.45 var(--fq-sans); }
+:root[data-design="flinque"] :is(input, textarea).field:focus-visible { outline: 0; border-color: var(--fq-lume); }
+:root[data-design="flinque"] .pdf-viewport { background: #072320; }
+:root[data-design="flinque"] .sheet-scrim { background: rgba(2, 14, 12, .72); }
+:root[data-design="flinque"] .sheet-body { border-radius: 26px 26px 0 0; background: radial-gradient(70% 40% at 86% 0%, rgba(47, 158, 145, .18), transparent 70%), #0A2E2A; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22); }
+:root[data-design="flinque"] .case h1 { font: 400 clamp(2.3rem, 5.4vw, 4rem)/1.04 var(--fq-serif); letter-spacing: .01em; }
+:root[data-design="flinque"] .case h2 { font: 500 11.5px/1 var(--fq-sans); letter-spacing: .2em; text-transform: uppercase; color: var(--fq-mut); }
+:root[data-design="flinque"] .case-kind, :root[data-design="flinque"] .case-meta dt { font-family: var(--fq-sans); letter-spacing: .18em; text-transform: uppercase; font-size: 11.5px; color: var(--fq-mut); }
+:root[data-design="flinque"] .case .chip { border-radius: 6px; background: transparent; box-shadow: inset 0 0 0 1px var(--fq-line2); }
+:root[data-design="flinque"] .case-bullets { color: var(--fq-soft); }
+:root[data-design="flinque"] .toast { border-radius: 10px; }
+:root[data-design="flinque"] .play-win { --chip-bg: rgba(223, 233, 230, .09); --font-d: var(--fq-serif); --rec-pill-bg: #0B332F; --rec-pill-fg: #F1F7F5; --rec-pill-muted: #A9C1BC; --rec-label: #EAF3F0; --rec-label-ink: #0B2A27; }
+:root[data-design="flinque"] .play-tabs button[aria-selected="true"] { background: var(--fq-steel); color: var(--fq-ink); }
+:root[data-design="flinque"] .play-body { background: radial-gradient(80% 60% at 50% 0%, rgba(47, 158, 145, .14), transparent 70%), #072320; }
+:root[data-design="flinque"] .sw-ic[aria-pressed="true"] { background: var(--fq-steel); color: var(--fq-ink); }
+
+/* ───────── responsive ───────── */
+/* a narrow two-column bar: the batons go and the lettering closes up, so the nav never reaches the pusher */
+@media (min-width: 861px) and (max-width: 1040px) {
+  :root[data-design="flinque"] .ly-head { letter-spacing: .12em; }
+  :root[data-design="flinque"] .ly-nav a { padding: 10px 9px; }
+  :root[data-design="flinque"] .ly-nav a::before { display: none; }
+  :root[data-design="flinque"] .ly-nav a[aria-current="true"] { color: var(--fq-lume); }
+  :root[data-design="flinque"] .ly-iam { letter-spacing: .08em; }
+}
+@media (max-width: 860px) {
+  /* the bar is tight: no batons, the words set plainly so all five fit */
+  :root[data-design="flinque"] .ly-head { letter-spacing: .04em; text-transform: none; }
+  :root[data-design="flinque"] .ly-nav a { padding: 8px 7px; }
+  :root[data-design="flinque"] .ly-nav a::before { display: none; }
+  :root[data-design="flinque"] .ly-nav a[aria-current="true"] { color: var(--fq-lume); }
+  :root[data-design="flinque"] .ly-hero { padding-bottom: 84px; } /* room for the dial print under the sub-dial */
+  :root[data-design="flinque"] .fq-plaque { border-radius: 20px; }
+  :root[data-design="flinque"] .fq-screw { width: 11px; height: 11px; }
+  :root[data-design="flinque"] .fq-screw:nth-child(1), :root[data-design="flinque"] .fq-screw:nth-child(3) { left: 14px; }
+  :root[data-design="flinque"] .fq-screw:nth-child(2), :root[data-design="flinque"] .fq-screw:nth-child(4) { right: 14px; }
+  :root[data-design="flinque"] .fq-screw:nth-child(1), :root[data-design="flinque"] .fq-screw:nth-child(2) { top: 14px; }
+  :root[data-design="flinque"] .fq-screw:nth-child(3), :root[data-design="flinque"] .fq-screw:nth-child(4) { bottom: 14px; }
+}
+@media (max-width: 1000px) { :root[data-design="flinque"] .ab-place::before { display: none; } } /* the place tiles become rows: no room for a register */
+@media (max-width: 480px) {
+  :root[data-design="flinque"] .ly .ly-nav a { padding: 7px 4px; letter-spacing: .01em; }
+  :root[data-design="flinque"] .fq-print { letter-spacing: .14em; font-size: 10px; }
+  :root[data-design="flinque"] .ly-status { letter-spacing: .14em; font-size: 11.5px; }
+}
+
+/* ───────── performance mode + reduced motion: the dial at rest, the marker stopped on its second ───────── */
+:root.lite[data-design="flinque"] .fq-hand { transition: none; }
+:root.lite[data-design="flinque"] .wk-spin { filter: none; }
+:root.lite[data-design="flinque"] .ly-nav a::before { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design="flinque"] .fq-hand, :root[data-design="flinque"] .ly-nav a::before, :root[data-design="flinque"] .ly-iam { transition: none; }
+}

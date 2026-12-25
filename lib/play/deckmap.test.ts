@@ -1,6 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { delayParams, fmtTime, semitones, snap, speedRate, toneFilter, toneLabel, volumeGain } from "./deckmap.ts";
+import { DUCK, LIVE_CAP, delayParams, duckGain, fmtTime, semitones, snap, speedRate, toneFilter, toneLabel, volumeGain } from "./deckmap.ts";
+
+test("duck: no change off voice; while voice is live the output never passes the cap", () => {
+  assert.equal(duckGain(0.8, 1, false), 1);
+  assert.equal(duckGain(0.8, DUCK, false), DUCK);
+  for (const v of [0, 0.3, 0.59, 0.6, 0.8, 1]) for (const d of [1, DUCK]) {
+    const out = volumeGain(v) * duckGain(v, d, true);
+    assert.ok(out <= LIVE_CAP + 1e-9, `volume ${v} duck ${d} -> ${out}`);
+    assert.ok(duckGain(v, d, true) <= d);
+  }
+  assert.equal(duckGain(0.5, 1, true), 1); // .25 is already under the cap
+});
 
 test("speed is exactly 1x at the detent and monotonic", () => {
   assert.equal(speedRate(0.5), 1);

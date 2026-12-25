@@ -63,9 +63,6 @@
 :root[data-design="lumen"] .ly-status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: conic-gradient(var(--lm-cyan), var(--lm-blue), var(--lm-violet), var(--lm-coral), var(--lm-cyan)); box-shadow: 0 0 10px rgba(110, 139, 255, .8); }
 :root[data-design="lumen"] .ly-line { color: var(--lm-soft); }
 :root[data-design="lumen"] .pt-photo { box-shadow: 0 0 0 1px rgba(255, 255, 255, .16), var(--pt-shadow); }
-:root[data-design="lumen"] .pt-node { box-shadow: 0 10px 24px -10px #000; }
-:root[data-design="lumen"] .pt-node::after { border-radius: 999px; padding: 5px 10px; background: #fff; color: #000; font: 500 12px/1.2 var(--lm-sans); }
-@media (hover: hover) and (pointer: fine) { :root[data-design="lumen"] .pt-node:hover { background: #fff; color: #000; } }
 
 /* ───────── sections: black, hairlines ───────── */
 :root[data-design="lumen"] .lm-sec { position: relative; }

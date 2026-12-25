@@ -1,74 +1,40 @@
-// Pure geometry + physics for the Meniscus look picker (px, seconds). Tested in strip.test.ts.
+// Pure geometry for the look picker's stripe bar (px). Tested in strip.test.ts.
 
-export const PITCH = 10; // distance between neighbouring stripes
-export const GAP = 14; // extra space between the designs group and the palettes group
-export const PAD = 12; // breathing room inside each end of the strip
-export const CAP_W = 38; // each end cap (status lamp left, performance switch right)
-export const VISIBLE = 24; // looks shown at once; more than this and the strip scrolls
-export const MAX_W = 360; // the capsule's widest size
+export const GAP = 10; // the space between the designs and the palettes in the strip (--sw-gapw in the CSS)
+export const CAP_W = 34; // each end cap of the capsule (status lamp, performance switch)
+export const MAX_W = 560; // the capsule's widest size
 
-export type Layout = { xs: number[]; contentW: number; vw: number; max: number; capW: number };
+export const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 
-/** Where each stripe's centre sits in the strip's content, the content width, the visible window `vw`
- *  (capped at VISIBLE looks, or what `avail` px of screen allows), the furthest scroll, and the capsule width.
- *  Centres sit on half pixels so a 3px stripe lands on whole pixels. */
-export function stripLayout(n: number, nd: number, avail = MAX_W): Layout {
-  const gap = nd > 0 && nd < n ? GAP : 0;
-  const xs = Array.from({ length: n }, (_, i) => PAD + i * PITCH + PITCH / 2 + (i >= nd ? gap : 0) + 0.5);
-  const contentW = n * PITCH + gap + 2 * PAD;
-  const vw = Math.min(contentW, VISIBLE * PITCH + GAP + 2 * PAD, Math.max(PITCH * 6, avail - 2 * CAP_W));
-  return { xs, contentW, vw, max: Math.max(0, contentW - vw), capW: vw + 2 * CAP_W };
+/** The stripe pitch for a screen `avail` px wide holding `n` looks: 10px, or less (down to 4px) so the strip never
+ *  has to scroll. The CSS computes the same from the picker's width; this is the fallback before layout. */
+export function fitPitch(avail: number, n: number): number {
+  return clamp((Math.min(avail, MAX_W) - 2 * CAP_W - 8 - GAP) / Math.max(1, n), 4, 10);
 }
 
-/** Index of the stripe whose centre is nearest content-x `x`. */
-export function nearestIndex(xs: number[], x: number): number {
-  let lo = 0, hi = xs.length - 1;
-  while (lo < hi) { const m = (lo + hi) >> 1; if (xs[m] < x) lo = m + 1; else hi = m; }
-  return lo > 0 && Math.abs(xs[lo - 1] - x) <= Math.abs(xs[lo] - x) ? lo - 1 : lo;
+/** The group gap actually drawn: only when there are both designs and palettes. */
+export const gapOf = (n: number, nd: number) => (nd > 0 && nd < n ? GAP : 0);
+
+/** One stripe's pitch from the strip's measured width (the gap is not a stripe). */
+export const pitchOf = (width: number, n: number, nd: number) => (width - gapOf(n, nd)) / Math.max(1, n);
+
+/** The look under strip-x `v` (0 = the strip's left edge). Stripes tile the strip edge to edge and the group gap goes
+ *  to the nearer side, so every x names a look. */
+export function indexAt(v: number, n: number, nd: number, pitch: number): number {
+  const g = gapOf(n, nd), split = nd * pitch;
+  let i: number;
+  if (!g || v < split) i = v / pitch;
+  else if (v < split + g) i = v < split + g / 2 ? nd - 1 : nd;
+  else i = nd + (v - split - g) / pitch;
+  return clamp(Math.floor(i), 0, n - 1);
 }
 
-export const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+/** Strip-x of stripe i's centre. */
+export const stripeX = (i: number, n: number, nd: number, pitch: number) => i * pitch + pitch / 2 + (i >= nd ? gapOf(n, nd) : 0);
 
-/** The scroll that puts content-x `x` in the middle of the window (clamped), for opening on the current look. */
-export function centerScroll(x: number, vw: number, max: number): number {
-  return Math.round(clamp(x - vw / 2, 0, max));
-}
-
-/** The smallest scroll change from `sc` that keeps content-x `x` at least `margin` px inside the window. */
-export function revealScroll(sc: number, x: number, vw: number, margin: number, max: number): number {
-  if (x - sc < margin) return Math.round(clamp(x - margin, 0, max));
-  if (x - sc > vw - margin) return Math.round(clamp(x - vw + margin, 0, max));
-  return sc;
-}
-
-/** Auto-scroll speed (px/s, signed) for a pointer at window-x `px`: nothing outside the `zone`, ramping to `vmax`
- *  at the very edge, and nothing towards an end that cannot scroll further. */
-export function edgeVelocity(px: number, vw: number, zone: number, vmax: number, sc: number, max: number): number {
-  if (px < zone && sc > 0) return -vmax * Math.min(1, (zone - px) / zone) ** 2;
-  if (px > vw - zone && sc < max) return vmax * Math.min(1, (px - (vw - zone)) / zone) ** 2;
-  return 0;
-}
-
-/** The position indicator's thumb inside a track as wide as the window: its left and width. */
-export function thumb(sc: number, vw: number, contentW: number): { left: number; width: number } {
-  const width = Math.max(14, (vw * vw) / contentW);
-  return { left: contentW > vw ? (sc / (contentW - vw)) * (vw - width) : 0, width };
-}
-
-/** How tall a stripe stands (0.46 at rest up to 1 under the lens): a bell around the lens, scaled by how far open it is. */
-export function stripeScale(dx: number, open: number): number {
-  return 0.46 + 0.54 * Math.exp(-((dx / 15) ** 2)) * clamp(open, 0, 1);
-}
-
-/** One spring state: position and velocity. */
-export type Spring = { x: number; v: number };
-
-/** Advances a spring toward `to` by dt seconds (stiffness k, damping c; dt is clamped so a dropped frame can't
- *  blow it up). Returns true once it has settled on the target, and snaps there. */
-export function step(s: Spring, to: number, k: number, c: number, dt: number): boolean {
-  dt = Math.min(dt, 0.032);
-  s.v += (k * (to - s.x) - c * s.v) * dt;
-  s.x += s.v * dt;
-  if (Math.abs(to - s.x) < 0.04 && Math.abs(s.v) < 0.4) { s.x = to; s.v = 0; return true; }
-  return false;
+/** Where the peek chip (width `cw`) sits for a stripe at strip-x `x` in a strip `w` wide: its swatch over the stripe,
+ *  hanging left of it on the right half, and kept between the capsule's ends `l` and `r` (strip-relative). */
+export function chipLeft(x: number, w: number, cw: number, l: number, r: number): number {
+  const at = x > w / 2 ? x + 22 - cw : x - 22;
+  return Math.round(clamp(at, l, Math.max(l, r - cw)));
 }

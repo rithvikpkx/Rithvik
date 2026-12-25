@@ -1,8 +1,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ADMIN_COMMANDS, COMMANDS, NEEDS_ARG, NO_ARG, runsOnClick, formatDocs, formatEmbed, isAdminCommand, matchCommands, parseCommand, parseTemp } from "./commands.ts";
-import { HISTORY_MAX, loadHistory, pushHistory, saveHistory, stepHistory } from "./history.ts";
+import { CHAT_HISTORY_MESSAGES, HISTORY_MAX, historyMessages, loadHistory, pushHistory, saveHistory, stepHistory, tailFromQuestion } from "./history.ts";
 import { formatRetry, formatTokens, spinFrame, statusSegments, usageLines } from "./status.ts";
+
+test("chat history: whole exchanges only, never opening on an answer", () => {
+  const turns = [1, 2, 3, 4, 5].map((n) => ({ q: `q${n}`, a: `a${n}` }));
+  const m = historyMessages(turns);
+  assert.equal(m.length, CHAT_HISTORY_MESSAGES);
+  assert.deepEqual(m.map((x) => x.content), ["q3", "a3", "q4", "a4", "q5", "a5"]);
+  assert.equal(historyMessages(turns, 5).length, 4); // an odd cap rounds down to whole exchanges
+  assert.deepEqual(historyMessages([]), []);
+  // server side: a 5-message window that would start on an answer drops it
+  const flat = turns.flatMap((t) => [{ role: "user", content: t.q }, { role: "assistant", content: t.a }]);
+  assert.deepEqual(tailFromQuestion(flat, 5).map((x) => x.content), ["q4", "a4", "q5", "a5"]);
+  assert.deepEqual(tailFromQuestion(flat).map((x) => x.content), ["q3", "a3", "q4", "a4", "q5", "a5"]);
+  assert.deepEqual(tailFromQuestion([{ role: "assistant", content: "x" }]), []);
+});
 
 test("idle status line shows only what is known, in order", () => {
   const u = { tokens: 12431, limit: 60, remaining: 41, totalMs: 1900 };
@@ -49,13 +63,13 @@ test("parseCommand splits name and arg, flags unknown", () => {
 });
 
 test("every documented command parses as known", () => {
-  assert.equal(COMMANDS.length, 26);
+  assert.equal(COMMANDS.length, 29);
   for (const [c] of COMMANDS) assert.equal(parseCommand(c)?.known, true);
 });
 
 test("every visitor command is documented once and help chips fill only when an argument is required", () => {
   assert.equal(new Set(COMMANDS.map(([c]) => c)).size, COMMANDS.length);
-  for (const c of ["/home", "/status", "/buffett", "/compose", "/play", "/palette", "/lite", "/share", "/download", "/voice"]) assert.equal(parseCommand(c)?.known, true, c);
+  for (const c of ["/home", "/status", "/buffett", "/compose", "/play", "/palette", "/lite", "/sound", "/share", "/download", "/voice"]) assert.equal(parseCommand(c)?.known, true, c);
   for (const [c] of COMMANDS) if (NO_ARG.has(c)) assert.equal(runsOnClick(c), true);
   assert.equal(runsOnClick("/palette"), false);
   assert.equal([...NEEDS_ARG].every((c) => !NO_ARG.has(c)), true);

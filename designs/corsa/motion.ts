@@ -2,6 +2,7 @@
 import { useEffect, type RefObject } from "react";
 import { MAX_RPM, deltaText, lapClock, revLights, rpmUnit } from "./telemetry";
 import type { Garage, Telemetry } from "./scene";
+import { release as releaseShaderContext } from "@/lib/shader/runtime";
 
 /** Calm = reduced motion or performance mode (`html.lite`); read live so toggling takes effect at once. */
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("lite");
@@ -20,6 +21,7 @@ export function useCorsaMotion(root: RefObject<HTMLElement | null>) {
     const gearEl = $<HTMLElement>("#co-gear"), rpmEl = $<HTMLElement>("#co-rpm"), lapEl = $<HTMLElement>("#co-lap"), dEl = $<HTMLElement>("#co-delta"), nEl = $<HTMLElement>("#co-lapn");
 
     let garage: Garage | null = null, opening = false, alive = true, lastTxt = 0, lastU = -1;
+    let loading: AbortController | null = null; // the load in flight: aborted by close(), so a switch away stops it
     /** Writes one frame of telemetry: the needle and rev lights every frame (CSS vars on two small elements), the
      *  numbers at a dash-display rate. */
     const show = (t: Telemetry) => {
@@ -48,25 +50,31 @@ export function useCorsaMotion(root: RefObject<HTMLElement | null>) {
     const open = async () => {
       if (garage || opening || calm()) return;
       opening = true;
+      releaseShaderContext(); // the shared runtime kept its idle context after the last look; three.js brings its own
+      const ac = (loading = new AbortController());
       stage.dataset.state = "loading";
       try {
         const { openGarage } = await import("./scene");
-        if (!alive || calm()) { opening = false; delete stage.dataset.state; return; }
+        if (!alive || calm() || ac.signal.aborted) { opening = false; delete stage.dataset.state; return; }
         const g = await openGarage({
-          host: stage, input: hero,
+          host: stage, input: hero, signal: ac.signal,
           onProgress: (p) => stage.style.setProperty("--load", p.toFixed(3)),
           onReady: () => { stage.dataset.state = "live"; },
           onFrame: show,
         });
-        if (!alive || calm()) g.dispose(); else garage = g;
+        if (!alive || calm() || ac.signal.aborted) g.dispose(); else garage = g;
       } catch (e) {
-        console.warn("[corsa] garage unavailable, keeping the still", e);
-        stage.dataset.state = "still";
+        // an abort is ours (switched away or performance mode on): close() already reset the stage
+        if (!ac.signal.aborted) { console.warn("[corsa] garage unavailable, keeping the still", e); stage.dataset.state = "still"; }
       }
+      if (loading === ac) loading = null;
       opening = false;
+      // performance mode went on and off again while the aborted load was settling: start the load that toggle wanted
+      if (ac.signal.aborted && alive && !calm() && !garage) void open();
     };
-    /** Tears the scene down and returns to the still. */
+    /** Tears the scene down (or stops a load still in flight) and returns to the still. */
     const close = () => {
+      loading?.abort(); loading = null;
       garage?.dispose(); garage = null;
       delete stage.dataset.state;
       hud?.style.removeProperty("--rpm"); hud?.style.removeProperty("--lit"); tach?.style.removeProperty("--rpm");

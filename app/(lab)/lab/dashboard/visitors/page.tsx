@@ -21,7 +21,7 @@ export default function VisitorsLab() {
   labGuard();
   return (
     <div className={fontVars}>
-      <AdminFrame tab="visitors" base="/lab/dashboard" live={false}>
+      <AdminFrame tab="visitors" base="/lab/dashboard">
         <VisitorsView rows={rows} total={rows.length} f={{ q: "", country: "", type: "", identified: false, page: 0 }} base="/lab/dashboard" now={NOW} pageSize={40} activity={activity} />
       </AdminFrame>
     </div>

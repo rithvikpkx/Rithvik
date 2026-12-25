@@ -1,0 +1,39 @@
+/* Core Memory name + portrait effects. */
+
+/* the name: a letter near the pointer is read like a word in the plane. Current warms it to copper, it swells a
+   little as under the loupe, and its eight bits (stamped by name-fx.tsx) print above it. Plain ink at rest. */
+[data-kn="corememory"] .kn-g {
+  color: color-mix(in srgb, #9A4A10 clamp(0%, calc(var(--k) * 150%), 100%), currentColor);
+  transform: translate3d(var(--x), calc(var(--y) - var(--k) * .02em), 0) scale(calc(1 + var(--k) * .045));
+  text-shadow: 0 0 calc(var(--k) * .35em) rgba(242, 128, 32, calc(var(--k) * .4));
+}
+[data-kn="corememory"] .kn-l::after {
+  content: attr(data-b); position: absolute; left: 50%; bottom: 94%; translate: -50% 0; pointer-events: none; white-space: nowrap;
+  font: 400 clamp(8px, .085em, 11px)/1 "Space Mono", ui-monospace, Menlo, monospace; letter-spacing: .04em; text-transform: none; color: #7A4416;
+  opacity: clamp(0, calc(var(--k) * 4 - 2.3), 1); /* only the letter being read, not its neighbours */
+}
+
+/* ───────── Pinscreen (portrait-fx.tsx). The relief is drawn by the hero shader, behind the photo; here the photo is
+   masked away from the click outward so it shows through. --cm-r is the mask's radius as a share of the distance to
+   the photo's farthest corner (registered, so it can transition); --cm-ox / --cm-oy are where the press landed. */
+@property --cm-r { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+:root[data-design="corememory"] .pt-photo[data-cm-pin] { --cm-r: 0%; background: transparent; transition: --cm-r 620ms cubic-bezier(.3, .7, .3, 1) 300ms; } /* closing waits for the pins to fall */
+:root[data-design="corememory"] .pt-photo[data-cm-pin="on"] { --cm-r: 101%; transition-delay: 0s; }
+:root[data-design="corememory"] .pt-photo[data-cm-pin] > img {
+  -webkit-mask-image: radial-gradient(circle farthest-corner at var(--cm-ox, 50%) var(--cm-oy, 50%), transparent calc(var(--cm-r) - 1%), #000 var(--cm-r));
+  mask-image: radial-gradient(circle farthest-corner at var(--cm-ox, 50%) var(--cm-oy, 50%), transparent calc(var(--cm-r) - 1%), #000 var(--cm-r));
+}
+/* the caption, as on every look's effect */
+.cm-pin { position: absolute; inset: auto 0 8% 0; z-index: 2; display: flex; justify-content: center; pointer-events: none; opacity: 0; transition: opacity 240ms ease; }
+.cm-pin[data-on] { opacity: .94; transition-delay: 360ms; }
+.cm-pin b, [data-pfx="corememory"] .pfx-cap b { padding: 5px 9px; border-radius: 999px; background: rgba(8, 10, 14, .76); color: #EEF2F6; font: 400 9.5px/1 "Space Mono", ui-monospace, Menlo, monospace; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { :root[data-design="corememory"] .pt-photo[data-cm-pin], .cm-pin { transition: none; } }
+html.lite[data-design="corememory"] .pt-photo[data-cm-pin], html.lite .cm-pin { transition: none; }
+
+/* the fallback when the shader pass is missing: the photo in steel tones (SVG filter) behind a plate of pin heads */
+[data-pfx="corememory"] { --pfx-off: circle(0% at 50% 50%); --pfx-on: circle(75% at 50% 50%); --pfx-t: 620ms; }
+[data-pfx="corememory"] .pfx-scan { display: none; }
+.cm-pfx-plate { background: #0A0D11;
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 0 43%, #000 47%) 0 0 / 3cqw 5.196cqw, radial-gradient(circle at 50% 50%, transparent 0 43%, #000 47%) 1.5cqw 2.598cqw / 3cqw 5.196cqw;
+  mask: radial-gradient(circle at 50% 50%, transparent 0 43%, #000 47%) 0 0 / 3cqw 5.196cqw, radial-gradient(circle at 50% 50%, transparent 0 43%, #000 47%) 1.5cqw 2.598cqw / 3cqw 5.196cqw;
+  -webkit-mask-composite: source-in; mask-composite: intersect; }

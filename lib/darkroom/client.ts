@@ -1,5 +1,6 @@
 import { makeAtlas } from "./atlas.ts";
 import { Cache, runStack } from "./engine.ts";
+import { Sources } from "./sources.ts";
 import type { Frame } from "./frame.ts";
 import type { Step } from "./types.ts";
 import type { FromWorker, ToWorker } from "./worker.ts";
@@ -10,7 +11,7 @@ export type Job = { srcKey: string; steps: Step[]; t: number; cache?: boolean };
  *  If a worker cannot be made, the same engine runs in a timeout on the main thread. */
 export class Runner {
   private worker: Worker | null = null;
-  private srcs = new Map<string, Frame>();
+  private srcs = new Sources(3); // the main-thread fallback's copies, capped like the worker's (a Map here grew per export)
   private local = new Cache(24);
   private busy = false;
   private pending: { job: Job; done: (f: Frame) => void } | null = null;
@@ -37,6 +38,12 @@ export class Runner {
     this.srcs.set(key, f);
     this.local.clear();
     this.worker?.postMessage({ type: "src", key, w: f.w, h: f.h, buf: f.data.slice().buffer } satisfies ToWorker);
+  }
+
+  /** Frees a source that is done with (the export's full-size frame), here and in the worker. */
+  dropSource(key: string) {
+    this.srcs.delete(key);
+    this.worker?.postMessage({ type: "drop", key } satisfies ToWorker);
   }
 
   /** Renders `job`. While one is in flight a newer call replaces any queued one (`drop` ignores it instead: animation ticks that arrive late). */

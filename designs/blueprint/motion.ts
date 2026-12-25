@@ -65,7 +65,7 @@ export function useBlueprintMotion(root: RefObject<HTMLElement | null>) {
     const ro = new ResizeObserver(measure);
     [hero, $(".ly-name"), $(".wk-disc")].forEach((n) => n && ro.observe(n));
     document.fonts?.ready.then(measure);
-    // the portrait drops in on a spring; take its resting place once it has landed
+    // the portrait scales in; take its resting place once it has settled
     const late = setTimeout(measure, 1200);
 
     // the draftsman's cursor

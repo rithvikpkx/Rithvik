@@ -1,5 +1,6 @@
 import { agentLimit } from "@/lib/agent-limit";
 import { clientKey } from "@/lib/rate-limit";
+import { recordUsage } from "@/lib/usage/record";
 import { durationOk, MAX_AUDIO_BYTES, sniffAudio, stripPromptEcho } from "@/lib/voice";
 
 const PER_KEY = 30;      // transcriptions per IP (IPv6: per /64) per hour
@@ -50,9 +51,12 @@ export async function POST(req: Request) {
     return Response.json({ error: "Transcription timed out." }, { status: 504 });
   }
   if (!res.ok) {
+    void recordUsage({ provider: "openai", feature: "transcribe", model: MODEL, ok: false });
     console.error("[voice] transcribe failed:", res.status, (await res.text()).slice(0, 200));
     return Response.json({ error: "Transcription failed." }, { status: 502 });
   }
-  const text = stripPromptEcho(String(((await res.json()) as { text?: string }).text ?? "").trim(), PROMPT).slice(0, 500);
+  const out = (await res.json()) as { text?: string; usage?: { input_tokens?: number; output_tokens?: number } };
+  void recordUsage({ provider: "openai", feature: "transcribe", model: MODEL, tokensIn: out.usage?.input_tokens, tokensOut: out.usage?.output_tokens });
+  const text = stripPromptEcho(String(out.text ?? "").trim(), PROMPT).slice(0, 500);
   return Response.json({ text });
 }

@@ -3,15 +3,22 @@ import { useEffect, useMemo, useState } from "react";
 import Mark from "@/components/site/mark/Mark";
 import { SPIN_INTERVAL, statusSegments, type StatusState, type Usage } from "@/lib/agent/status";
 import { verbAt, verbOrder } from "@/lib/agent/verbs";
+import { useLive } from "./live";
+import { useCopilot } from "./copilot";
 
-/** The panel's bottom line, styled like Claude Code's. Owns its own clock so the spinner never re-renders the transcript. */
-export default function StatusLine({ usage, busySince, cooldown, model }: {
+/** The panel's bottom line, styled like Claude Code's. Owns its own clock so the spinner never re-renders the transcript.
+ *  While idle with a conversation memory it ends in a "memory on · forget" chip whose button runs `onForget`; in voice
+ *  mode with co-pilot remarks on, a "co-pilot" dot says so. */
+export default function StatusLine({ usage, busySince, cooldown, model, onForget }: {
   usage: Usage;
   busySince: number | null;
   cooldown: { until: number; status: 429 | 503 } | null;
   model?: string;
+  onForget?: () => void;
 }) {
   const [now, setNow] = useState(() => Date.now());
+  const phase = useLive().phase, copilot = useCopilot();
+  const live = phase !== "off" && phase !== "error"; // the co-pilot only ever speaks up in voice mode
   const limited = cooldown !== null && cooldown.until > now;
   const ticking = busySince !== null || limited;
   useEffect(() => {
@@ -46,6 +53,10 @@ export default function StatusLine({ usage, busySince, cooldown, model }: {
         if (state.kind === "busy" && i === 0) return <span key={i} className={cls} aria-hidden="true"><Mark kind="tiny" draw className="spinning ag-ouro" label="" /></span>;
         return <span key={i} className={cls}>{s.text}</span>;
       })}
+      {live && copilot && <span className="s-copilot" title="Co-pilot remarks on: RAG may offer help now and then (voice settings)"><i aria-hidden="true" />co-pilot</span>}
+      {state.kind === "idle" && usage.memory && onForget && (
+        <span className="s-memory">memory on · <button type="button" onClick={onForget} title="Erase what RAG remembers about this browser">forget</button></span>
+      )}
     </div>
   );
 }

@@ -1,4 +1,22 @@
-/** Prompt history for the agent: newest first, deduped, capped, persisted in localStorage. */
+/** Prompt history for the agent: newest first, deduped, capped, persisted in localStorage. Also the conversation
+ *  history a turn replays to /api/chat. */
+
+/** Messages of conversation history per request: whole exchanges only, so it never opens on an answer without its question. */
+export const CHAT_HISTORY_MESSAGES = 6;
+
+type Msg = { role: "user" | "assistant"; content: string };
+
+/** The last `max` messages of completed turns, as chat messages (client side). `max` is rounded down to whole exchanges. */
+export function historyMessages(turns: { q: string; a: string }[], max = CHAT_HISTORY_MESSAGES): Msg[] {
+  return turns.slice(-Math.floor(max / 2)).flatMap((t): Msg[] => [{ role: "user", content: t.q }, { role: "assistant", content: t.a }]);
+}
+
+/** Server side: keeps the newest `max` messages, then drops leading answers, so history always opens on a question. */
+export function tailFromQuestion<T extends { role: string }>(messages: T[], max = CHAT_HISTORY_MESSAGES): T[] {
+  const tail = messages.slice(-max);
+  const first = tail.findIndex((m) => m.role === "user");
+  return first < 0 ? [] : tail.slice(first);
+}
 
 export const HISTORY_MAX = 50;
 export const HISTORY_KEY = "rithvik-agent-history";

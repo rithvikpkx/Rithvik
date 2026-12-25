@@ -1,0 +1,8 @@
+/* The resume window's walk bar (Resume walk). Its caption strip, step line and Prev / Next are the code window's
+   (.code-cap, .code-say, .code-nav in code.css); only what differs is here. The glow itself is drawn inside the
+   resume's own page (overlays/resumeGlow.ts). */
+
+/* the window is a flex column: the resume above takes the room, the bar keeps its height */
+.rw-bar { flex: none; }
+/* shown when the page has nothing to glow (a PDF viewer): the resume lines the step points at, three lines at most */
+.rw-quote { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 0; padding-left: 10px; border-left: 2px solid var(--ui-accent, #ff4d8d); color: var(--ui-muted, #a1a1aa); font: 400 13px/1.45 var(--ui-font, "Geist", -apple-system, "Segoe UI", system-ui, sans-serif); }

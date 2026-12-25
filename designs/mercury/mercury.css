@@ -53,9 +53,6 @@
 :root[data-design="mercury"] .mc-sec#work::before { content: ""; position: absolute; left: 0; right: 0; top: -38px; height: 40px; background: var(--mc-bg); border-radius: 50% 50% 0 0 / 100% 100% 0 0; box-shadow: 0 -1px 0 rgba(237, 237, 239, .1); }
 
 /* ───────── about ───────── */
-:root[data-design="mercury"] .pt-node { box-shadow: 0 8px 18px -6px rgba(0, 0, 0, .8); }
-:root[data-design="mercury"] .pt-node .logo, :root[data-design="mercury"] .pt-node .ic { width: 34%; height: 34%; filter: drop-shadow(0 1px 0 rgba(255, 255, 255, .55)); }
-:root[data-design="mercury"] .pt-node::after { border-radius: 999px; border: 1px solid var(--ui-line); font: 500 11px/1.2 var(--mc-m); padding: 5px 10px; }
 
 /* ───────── work: a calm index; titles take a chrome sheen on hover ───────── */
 

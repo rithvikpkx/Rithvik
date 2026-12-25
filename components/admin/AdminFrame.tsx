@@ -1,43 +1,40 @@
-/** The dashboard chrome (one theme, no look switching): the ouroboros and a mono path, the four views, the period
- *  detents (plain links: no JS), and the live clock that refreshes the page's data. Works inside any root layout. */
-import Link from "next/link";
+/** The dashboard chrome: a sidebar with the views, the alerts and the brief (a bottom bar on phones). Alerts and the brief
+ *  are drawers of the overview, opened by its #hash, so they work as plain links from every page. */
 import "./admin.css";
-import "@/components/site/charts/charts.css";
 import type { ReactNode } from "react";
 import Mark from "@/components/site/mark/Mark";
-import { PERIODS } from "@/lib/analytics/shape";
-import type { Period } from "@/lib/analytics/types";
-import { Live } from "./live";
+import { Wave } from "./Px";
+import { Ico } from "./ui";
 
 export type Tab = "overview" | "visitors" | "chats" | "music";
-const TABS: [Tab, string, string][] = [["overview", "overview", ""], ["visitors", "visitors", "/visitors"], ["chats", "chats", "/chats"], ["music", "music", "/music"]];
+const TABS: [Tab, string, string, string][] = [["overview", "Overview", "overview", ""], ["visitors", "Visitors", "people", "/visitors"], ["chats", "Chats", "chat", "/chats"], ["music", "Music", "music", "/music"]];
 
-export default function AdminFrame({ tab, base = "/admin", period, live = true, children }: {
-  tab: Tab; base?: string; period?: Period; live?: boolean; children: ReactNode;
-}) {
+export default function AdminFrame({ tab, base = "/admin", alerts, children }: { tab: Tab; base?: string; /** known on the overview only */ alerts?: number; children: ReactNode }) {
+  const views = <>
+    {TABS.map(([id, label, icon, path]) => <a key={id} href={`${base}${path}`} aria-current={tab === id ? "page" : undefined}><Ico name={icon} /><span>{label}</span></a>)}
+    <a href="/status"><Ico name="pulse" /><span>Status</span></a>
+  </>;
+  // on the overview a bare hash keeps the chosen period; elsewhere it is a link to the overview
+  const drawer = (k: string) => `${tab === "overview" ? "" : base}#${k}`;
   return (
-    <div className="dash">
-      <header className="d-top">
-        <div className="d-top-in">
-          <a className="d-brand" href={base} aria-label="Dashboard home">
-            <span className="d-brand-mark"><Mark kind="solid" blink label="" /></span>
-            <span className="d-path">rithvik.ai<em>/admin</em></span>
-          </a>
-          <nav aria-label="Dashboard"><ul className="d-tabs">
-            {TABS.map(([id, label, path]) => <li key={id}><a href={`${base}${path}`} aria-current={tab === id ? "page" : undefined}>{label}</a></li>)}
-          </ul></nav>
-          <div className="d-top-r">
-            {period && (
-              <nav className="d-seg" aria-label="Period">
-                {PERIODS.map((p) => <a key={p} href={`${base}?period=${p}`} aria-current={p === period ? "true" : undefined}>{p}</a>)}
-              </nav>
-            )}
-            {live && <Live />}
-            <Link className="d-site" href="/">site ↗</Link>
-          </div>
+    <div className="dash shell">
+      <aside className="side">
+        <a className="brand" href={base} aria-label="Dashboard home"><span><Mark kind="solid" blink label="" /></span>rithvik.ai</a>
+        <nav aria-label="Dashboard">
+          {views}
+          <a href={drawer("attention")}><Ico name="bell" /><span>Alerts</span>{!!alerts && <b className="badge">{alerts}</b>}</a>
+        </nav>
+        <div className="brief">
+          <Wave />
+          <b>Brief</b>
+          <p>The numbers in a few sentences.</p>
+          <a className="btn pri" href={drawer("brief")}>Write it</a>
         </div>
-      </header>
-      {children}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- "/" is another root layout: a full page load */}
+        <a className="site" href="/">Back to the site ↗</a>
+      </aside>
+      <main className="main">{children}</main>
+      <nav className="tabs" aria-label="Dashboard">{views}</nav>
     </div>
   );
 }

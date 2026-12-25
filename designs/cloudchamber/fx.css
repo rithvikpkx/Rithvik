@@ -1,0 +1,23 @@
+/* Cloud Chamber name + portrait effects. */
+/* a letter near the pointer gathers vapour: droplet white, a cold condensed halo, a hair of sag; at rest it is plain type */
+[data-kn="cloudchamber"] .kn-g {
+  color: color-mix(in srgb, #F4F8FC calc(var(--k) * 100%), currentColor);
+  text-shadow: 0 0 22px #05070A, 0 0 calc(var(--k) * .3em) rgba(169, 203, 234, calc(var(--k) * .75)), 0 0 calc(var(--k) * .07em) rgba(244, 248, 252, calc(var(--k) * .9));
+  transform: translate3d(var(--x), calc(var(--y) + var(--k) * .025em), 0);
+}
+
+/* portrait: the exposure develops from the centre out, like a track condensing round its source */
+[data-pfx="cloudchamber"] { --pfx-off: circle(0% at 50% 50%); --pfx-on: circle(72% at 50% 50%); --pfx-t: 900ms; --pfx-cap-bg: rgba(6, 8, 11, .8); --pfx-cap-fg: #E9EEF2; }
+[data-pfx="cloudchamber"] .pfx-scan { display: none; }
+[data-pfx="cloudchamber"] .pfx-cap b { border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(200, 220, 240, .2); font-family: "IBM Plex Mono", ui-monospace, monospace; font-weight: 500; letter-spacing: .12em; }
+/* a muon crossing the plate, condensing and clearing on a slow loop, and an alpha from the lower left */
+.cc-pfx-trk::before, .cc-pfx-trk::after { content: ""; position: absolute; pointer-events: none; }
+.cc-pfx-trk::before { left: 61%; top: -10%; width: 2px; height: 120%; rotate: 9deg; background: linear-gradient(transparent, rgba(244, 248, 252, .9) 12%, rgba(244, 248, 252, .9) 88%, transparent);
+  filter: drop-shadow(0 0 4px rgba(169, 203, 234, .8));
+  -webkit-mask: repeating-linear-gradient(#000 0 3px, transparent 3px 6px); mask: repeating-linear-gradient(#000 0 3px, transparent 3px 6px);
+  animation: cc-pfx-muon 3.6s ease-out infinite; }
+.cc-pfx-trk::after { left: 6%; bottom: 20%; width: 30%; height: 3px; border-radius: 3px; rotate: -22deg; transform-origin: left; background: linear-gradient(90deg, rgba(244, 248, 252, .95), rgba(244, 248, 252, .7));
+  box-shadow: 0 0 10px 2px rgba(169, 203, 234, .45); }
+@keyframes cc-pfx-muon { 0% { opacity: 0; } 6% { opacity: 1; } 70% { opacity: .45; } 100% { opacity: 0; } }
+.cc-pfx-cm { inset: auto 13% 10% auto; display: flex; align-items: center; gap: 6px; font: 500 9px/1 "IBM Plex Mono", ui-monospace, monospace; letter-spacing: .12em; color: #C3CED8; }
+.cc-pfx-cm i { display: block; width: 18px; height: 5px; border: 1px solid rgba(200, 215, 228, .7); border-top: 0; }

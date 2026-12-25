@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { asParts, cacheThreshold, cacheable, contentHash, replayChunks, storableParts } from "./cache.ts";
+import { asParts, cacheThreshold, cacheable, codeVersion, contentHash, replayChunks, storableParts, stripNul } from "./cache.ts";
 import { formatAge, statusSegments } from "./status.ts";
 import { frame, parseFrames, splitStream } from "../suggestion-protocol.ts";
 
@@ -55,6 +55,34 @@ test("cacheable: first turns only, no selection, no page-relative wording, no ow
   assert.equal(cacheable({ ...ok, evalRun: true }), false);
   assert.equal(cacheable({ ...ok, evalRun: true, evalOptIn: true }), true);
   assert.equal(cacheable({ ...ok, owner: true, evalRun: true, evalOptIn: true }), false);
+});
+
+test("cacheable: never for a remembered visitor, an open case sheet, cursor mode, or pronoun/time-relative wording", () => {
+  assert.equal(cacheable({ ...ok, knownVisitor: true }), false);
+  assert.equal(cacheable({ ...ok, caseSlug: "boilerframe" }), false);
+  assert.equal(cacheable({ ...ok, cursor: true }), false);
+  for (const q of ["What stack does it use?", "What does that project do?", "What are they built with?", "What is his current role?", "Is he free today?", "Who built its backend?"]) {
+    assert.equal(cacheable({ ...ok, question: q }), false, q);
+  }
+  // ordinary first questions stay cacheable; "it" only matches as a whole word
+  for (const q of ["What has he built?", "Which items did he ship at Purdue?", "What is his tech stack?"]) assert.equal(cacheable({ ...ok, question: q }), true, q);
+});
+
+test("contentHash changes with the deployed commit and the look in use", () => {
+  const base = { content: { a: 1 }, resumeSha: "r1", docs: [], model: "m", version: "abc", design: "classic" };
+  assert.notEqual(contentHash(base), contentHash({ ...base, version: "def" }));
+  assert.notEqual(contentHash(base), contentHash({ ...base, design: "nimbus" }));
+  assert.equal(codeVersion("abc123"), "abc123");
+  assert.equal(codeVersion(undefined), "local");
+});
+
+test("NUL never reaches the wire inside text: stripped from deltas and from replayed cached text", () => {
+  assert.equal(stripNul("ab\u0000cd\u0000ef"), "abcdef");
+  assert.equal(stripNul("plain"), "plain");
+  const parts = storableParts(search + sources + "ok" + done + trailer)!;
+  const poisoned = parts.map((p) => (p.type === "text" ? { ...p, text: "a\u0000b" } : p));
+  const replay = replayChunks(poisoned, new Date().toISOString()).join("");
+  assert.equal(splitStream(replay).answer, "ab");
 });
 
 test("contentHash changes with content, resume, docs or model; not with doc order", () => {

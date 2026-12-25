@@ -8,7 +8,7 @@ const G = GAMES.find((g) => g.id === "typeracer")!;
 
 /** Type Racer: type a real line from the projects exactly; the timer starts on the first key. */
 export default function TypeRacer() {
-  return <Replay>{(again) => <Round onAgain={again} />}</Replay>;
+  return <Replay id="typeracer">{(again) => <Round onAgain={again} />}</Replay>;
 }
 
 /** One round: a random line, live WPM and accuracy, score on the last correct character. */

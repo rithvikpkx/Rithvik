@@ -16,7 +16,8 @@ export type DialEntry =
 type DesignCtx = {
   entries: DialEntry[];
   current: string; // design id, or palette slug (→ Classic)
-  setDesign: (id: string, from?: [x: number, y: number]) => void; // `from` = reveal origin
+  // `from` = reveal origin; `opts.instant` skips the sweep, `opts.silent` the toast (the look picker uses both)
+  setDesign: (id: string, from?: [x: number, y: number], opts?: { instant?: boolean; silent?: boolean }) => void;
   cycle: (dir?: 1 | -1) => void; // `T`
 };
 
@@ -74,7 +75,7 @@ let running: ViewTransition | null = null;
 let wanted: string | null = null; // the look a still-loading switch is heading to, so `T` steps from it
 
 /** Switches to a look: load its module + fonts, then swap inside a view transition (circular reveal
- *  from the switcher knob, a crossfade under reduced motion, instant without the API). Never locks:
+ *  from the look picker, a crossfade under reduced motion, instant without the API). Never locks:
  *  a newer switch skips the running sweep and starts its own. Reads `live` fresh so the toast's Undo
  *  still sees the real current look later. */
 async function switchLook(live: { current: Live }, id: string, opts: Opts = {}) {
@@ -102,12 +103,14 @@ async function switchLook(live: { current: Live }, id: string, opts: Opts = {}) 
     persist(id);
   };
   running?.skipTransition(); // the old sweep jumps to its end; the new one starts from that frame
-  if (opts.instant || !document.startViewTransition) go();
+  // performance mode (`html.lite`) skips the 900ms sweep too: it is the most expensive frame work a switch does
+  if (opts.instant || !document.startViewTransition || html.classList.contains("lite")) go();
   else {
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const cls = reduce ? "vt-fade" : "vt-reveal";
-    // The sweep always starts at the look picker's lens (where the look is swallowed), whatever triggered it.
-    const knob = document.querySelector<HTMLElement>(".theme-dial-aside .sw-lens");
+    // The sweep always starts at the look picker (its idle pill, or the stripe capsule while open), whatever
+    // triggered it. Both carry .sw-origin; the hidden one has no boxes.
+    const knob = [...document.querySelectorAll<HTMLElement>(".theme-dial-aside .sw-origin")].find((el) => el.getClientRects().length > 0);
     const r = knob?.getBoundingClientRect();
     const [x, y] = r && r.width ? [r.left + r.width / 2, r.top + r.height / 2] : opts.from ?? [innerWidth / 2, innerHeight / 2];
     html.style.setProperty("--vt-x", `${x}px`);
@@ -144,7 +147,7 @@ export default function DesignProvider({ initial, palettes, children }: { initia
 
   const apply = useCallback((id: string, opts?: Opts) => switchLook(live, id, opts), []);
 
-  const setDesign = useCallback((id: string, from?: [number, number]) => { void apply(id, { from }); }, [apply]);
+  const setDesign = useCallback((id: string, from?: [number, number], opts?: { instant?: boolean; silent?: boolean }) => { void apply(id, { ...opts, from }); }, [apply]);
   // `T` steps through the nine designs plus Classic (one stop, in the last palette used), not all 25 entries.
   const lastPalette = useRef(DEFAULT_THEME_SLUG);
   useEffect(() => { if (!designById(current)) lastPalette.current = current; }, [current]);
@@ -164,7 +167,13 @@ export default function DesignProvider({ initial, palettes, children }: { initia
     if (deep) { url.searchParams.delete("theme"); history.replaceState(history.state, "", url); }
     const fromDom = html.dataset.theme;
     if (fromDom && fromDom !== live.current.current && live.current.entries.some((e) => e.id === fromDom)) void apply(fromDom, { instant: true, silent: true });
-    else if (deep) persist(live.current.current);
+    else {
+      if (deep) persist(live.current.current);
+      // The layout set color-scheme from the cookie's look; a `?theme=` page renders another one, so match it here
+      // (dark Glyph under a light cookie had light scrollbars and form controls).
+      const entry = live.current.entries.find((e) => e.id === live.current.current);
+      if (entry) html.style.colorScheme = (entry.kind === "design" ? entry.meta.dark : entry.dark) ? "dark" : "light";
+    }
     if (designById(live.current.current)) ensureFonts(designById(live.current.current));
 
     const onClick = (e: MouseEvent) => {

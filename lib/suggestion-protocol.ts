@@ -165,6 +165,27 @@ export function containsGrounding(haystack: string, evidence: string): boolean {
   return false;
 }
 
+/** Share of an evidence span's content words that must already be in the answer for its fact to count as said. */
+export const ANSWERED_COVERAGE = 0.7;
+
+/**
+ * True when the answer the visitor just read already states the fact a
+ * suggestion's evidence holds, so the chip would only repeat it. The prompt
+ * asks the model to avoid these; this enforces it, cheaply (no network): a
+ * shared SHINGLE-word window, or most of the evidence's content words. An
+ * answer that merely names the same project or topic covers few of them.
+ */
+export function answeredBy(answer: string, evidence: string): boolean {
+  if (!answer.trim()) return false;
+  if (containsGrounding(answer, evidence)) return true;
+  const ev = contentTokens(evidence);
+  if (ev.size < 3) return false; // too short to judge by overlap
+  const said = contentTokens(answer);
+  let hit = 0;
+  for (const t of ev) if (said.has(t)) hit++;
+  return hit / ev.size >= ANSWERED_COVERAGE;
+}
+
 // ── Wire protocol v2 ─────────────────────────────────────────────────────────
 // The body is `text/plain`: answer text streams as raw text, and structured
 // events travel as NUL-delimited JSON frames between text runs:

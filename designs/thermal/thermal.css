@@ -82,9 +82,6 @@
 @media (hover: hover) and (pointer: fine) { :root[data-design="thermal"] .th-pal-b:hover { color: var(--th-fg); border-color: var(--th-line2); } }
 
 :root[data-design="thermal"] .pt-photo { box-shadow: 0 0 0 1px rgba(232, 237, 245, .16), var(--pt-shadow); }
-:root[data-design="thermal"] .pt-node { border-width: 1px; transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, scale 200ms var(--ease-out); }
-:root[data-design="thermal"] .pt-node::after { border-radius: 3px; font: 500 11px/1.2 var(--th-mono); border: 1px solid var(--th-line2); }
-@media (hover: hover) and (pointer: fine) { :root[data-design="thermal"] .pt-node:hover { background: var(--th-hot); color: var(--th-hot-fg); border-color: transparent; } }
 
 /* scale bar: the live palette as a min/max ramp, with a marker riding the spot reading */
 :root[data-design="thermal"] .th-scale { position: absolute; z-index: 1; right: clamp(22px, 2.6vw, 44px); top: 50%; transform: translateY(-50%); display: grid; justify-items: center; gap: 9px; font: 500 11px/1 var(--th-mono); color: var(--th-fg); }
@@ -108,7 +105,7 @@
 :root[data-design="thermal"] .th-meter.is-vis { opacity: 0; }
 
 /* ───────── sections ───────── */
-:root[data-design="thermal"] .th-sec { position: relative; max-width: 1280px; margin: 0 auto; padding: clamp(120px, 14vw, 200px) clamp(20px, 5vw, 64px) 0; }
+:root[data-design="thermal"] .th-sec { position: relative; max-width: 1280px; margin: 0 auto; padding: clamp(120px, 14vw, 200px) clamp(20px, 5vw, 64px) 0; scroll-margin-top: calc(var(--ly-head-h) + 24px - clamp(120px, 14vw, 200px)); } /* heading under the header on an anchor jump, not below the whole top padding (see layout.css .ly-sec) */
 :root[data-design="thermal"] .th-h2 { margin: 0 0 clamp(40px, 5vw, 72px); font: 500 clamp(2.4rem, 5vw, 4.4rem)/1.02 var(--th-sans); letter-spacing: -.038em; text-wrap: balance; }
 
 /* hot spots: six sensor frames */
@@ -239,7 +236,6 @@
 :root[data-design="thermal"] .ly-last { font-weight: 300; letter-spacing: -.04em; }
 :root[data-design="thermal"] .ly-status { font: 500 13px/1.4 var(--th-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--th-hot); }
 :root[data-design="thermal"] .ly-line { color: var(--th-soft); }
-:root[data-design="thermal"] .pt { --pt-node-size: 11%; }
 /* the palette: the look's one themed control, small, at the foot of the viewfinder */
 :root[data-design="thermal"] .th-pal { position: absolute; z-index: 2; left: calc(clamp(14px, 2vw, 28px) + 34px); bottom: 118px; }
 :root[data-design="thermal"] .th-pal-b { height: 28px; font-size: 10.5px; }

@@ -1,0 +1,11 @@
+/* Ink Ripple overlay (components/site/fx/ink/inkRipple.ts): the strokes that ride the wavefront. Ink is the look's own
+   text colour and the glint its background, so every look gets its own ink; the fringe is the one fixed pair of
+   colours, because a red/cyan split is what reads as chromatic aberration on any page. */
+.ink-over { position: absolute; z-index: 1; pointer-events: none; overflow: hidden; }
+.ink-over path { fill: none; stroke-linejoin: round; }
+.ink-ring { stroke: var(--ui-fg, #f4f4f5); stroke-width: 1.2; }
+.ink-front { stroke: var(--ui-fg, #f4f4f5); filter: blur(1.5px); }
+.ink-fringe { stroke-width: 1.6; }
+.ink-r { stroke: rgb(255 52 104); }
+.ink-c { stroke: rgb(40 196 255); }
+.ink-glint { stroke: var(--ui-bg, #0f0f12); stroke-width: 1; }

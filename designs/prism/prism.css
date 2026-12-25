@@ -37,7 +37,7 @@
 :root[data-design="prism"] .pr-gl { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
 :root[data-design="prism"] .pr-gl.is-off { display: none; }
 :root[data-design="prism"] .pr > section, :root[data-design="prism"] .pr > footer { position: relative; z-index: 1; }
-:root[data-design="prism"] .pr-sec { background: var(--pr-bg); padding: clamp(110px, 13vw, 190px) var(--pr-pad) 0; }
+:root[data-design="prism"] .pr-sec { background: var(--pr-bg); padding: clamp(110px, 13vw, 190px) var(--pr-pad) 0; scroll-margin-top: calc(var(--ly-head-h) + 24px - clamp(110px, 13vw, 190px)); } /* heading under the header on an anchor jump, not below the whole top padding (see layout.css .ly-sec) */
 :root[data-design="prism"] .pr-sec > * { max-width: var(--pr-max); margin-inline: auto; }
 
 :root[data-design="prism"] .pr-h2 { margin-top: 22px; font: 600 clamp(2.5rem, 5.4vw, 4.9rem)/.98 var(--pr-sans); font-stretch: 80%; letter-spacing: -.032em; text-wrap: balance; }
@@ -65,11 +65,8 @@
 :root[data-design="prism"] .pr-about { border-top: 1px solid var(--pr-line); }
 :root[data-design="prism"] .pr-about::before { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 1px; background: var(--pr-spec); opacity: .55; }
 :root[data-design="prism"] .pr .pt::before { content: ""; position: absolute; left: var(--pt-x); top: var(--pt-y); width: var(--pt-w); aspect-ratio: 1; border-radius: 50%; background: var(--pr-ring); transform: scale(1.055); transition: rotate 1.4s var(--ease-in-out); }
-:root[data-design="prism"] .pr .pt-node { box-shadow: 0 10px 24px -14px rgba(22, 24, 44, .45); }
-:root[data-design="prism"] .pr .pt-node::after { background: var(--pr-ink); color: #FFFFFF; border-radius: 999px; padding: 5px 10px; font: 500 11px/1.2 var(--pr-mono); letter-spacing: .04em; }
 @media (hover: hover) and (pointer: fine) {
   :root[data-design="prism"] .pr .pt:hover::before { rotate: 180deg; }
-  :root[data-design="prism"] .pr .pt-node:hover { background: var(--pr-ink); color: #FFFFFF; border-color: var(--pr-ink); }
 }
 
 /* ───────── numbers ───────── */

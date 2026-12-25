@@ -1,0 +1,13 @@
+/* Elastic Type (components/site/fx/elastic/ElasticTitles.tsx): section titles stretch like rubber when dragged.
+   A look opts out with `--fx-elastic: off` on its section titles (or :root). */
+
+/* a sideways touch on a title is the drag; a vertical one still scrolls the page */
+html:not(.lite) [data-skin] section h2[id$="-h"] { touch-action: pan-y pinch-zoom; }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) { html:not(.lite) [data-el-grab] { cursor: grab; } }
+html[data-el-drag], html[data-el-drag] * { cursor: grabbing !important; -webkit-user-select: none !important; user-select: none !important; }
+
+/* while a title is held its own ink is hidden and the per-letter copies stand in its place */
+[data-el-held], [data-el-held] * { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; -webkit-text-stroke-color: transparent !important; }
+[data-el-clip] { background-image: none !important; }
+.el-rig { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 40; pointer-events: none; }
+.el-rig span { position: absolute; display: block; white-space: pre; transform-origin: 50% 62%; will-change: transform; }

@@ -1,10 +1,11 @@
 /** One visitor key's window: `used` of `limit` hits, `reset` = epoch seconds when the oldest hit ages out
  *  (null while the window is empty). */
 export type RateInfo = { limit: number; used: number; remaining: number; reset: number | null };
-export type RateLimitResult = { ok: true; info: RateInfo | null } | { ok: false; status: 429 | 503; retryAfter: number; info: RateInfo | null };
-
-/** Chat turns allowed per visitor key per hour (shared by /api/chat and /api/chat/usage). */
-export const CHAT_RATE_LIMIT = 60;
+/** `scope` on a denial says whose cap was hit: this key's own ("key"), everyone's ("global"), or none because the
+ *  limiter itself failed ("limiter", status 503). */
+export type RateLimitResult =
+  | { ok: true; info: RateInfo | null }
+  | { ok: false; status: 429 | 503; retryAfter: number; info: RateInfo | null; scope: "key" | "global" | "limiter" };
 
 /** Builds a RateInfo from a count and the oldest hit in the window. Pure, so the arithmetic is testable. */
 export function windowInfo(limit: number, used: number, oldestMs: number | null, windowSeconds = 3600): RateInfo {
@@ -93,11 +94,15 @@ export async function rateLimit(
   const row = (data as { allowed: boolean; retry_after: number }[] | null)?.[0];
   if (error || !row) {
     console.error(`[ratelimit] ${bucket} rpc failed, denying:`, error?.message ?? "no row");
-    return { ok: false, status: 503, retryAfter: 60, info: null };
+    return { ok: false, status: 503, retryAfter: 60, info: null, scope: "limiter" };
   }
   if (!row.allowed) {
+    // The RPC does not say which cap refused, so read this key's own window: room left means the global cap did,
+    // and the visitor must not be told they used up their own messages ("0/30 left").
+    const own = await peekRateLimit(bucket, key, limit, windowSeconds);
+    if (own && own.used < limit) return { ok: false, status: 429, retryAfter: row.retry_after, info: own, scope: "global" };
     const reset = Math.ceil(Date.now() / 1000) + row.retry_after;
-    return { ok: false, status: 429, retryAfter: row.retry_after, info: { limit, used: limit, remaining: 0, reset } };
+    return { ok: false, status: 429, retryAfter: row.retry_after, info: { limit, used: limit, remaining: 0, reset }, scope: "key" };
   }
   return { ok: true, info: await peekRateLimit(bucket, key, limit, windowSeconds) };
 }

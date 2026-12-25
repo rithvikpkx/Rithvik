@@ -25,6 +25,7 @@ export function useNimbusMotion(root: RefObject<HTMLElement | null>) {
     let braf = 0, bp: [number, number] | null = null;
     const bstep = () => {
       braf = 0; let moving = false;
+      if (calm()) bp = null; // performance mode switched on mid-hover: the clouds settle home and the loop stops
       bcs.forEach((c, i) => {
         const s = st[i]; s.tx = 0; s.ty = 0;
         if (bp) {
@@ -35,10 +36,11 @@ export function useNimbusMotion(root: RefObject<HTMLElement | null>) {
         if (Math.abs(s.tx - s.x) > 0.3 || Math.abs(s.ty - s.y) > 0.3) moving = true;
         c.style.transform = `translate3d(${Math.round(s.x / 4) * 4}px, ${Math.round(s.y / 4) * 4}px, 0)`;
       });
-      if (moving || bp) braf = requestAnimationFrame(bstep);
+      // only while something is still moving: a pointer resting over the band no longer keeps a 60fps loop alive
+      if (moving) braf = requestAnimationFrame(bstep);
     };
     if (fine && band) {
-      on(band, "pointermove", (e) => { if (calm()) return; const p = e as PointerEvent; bp = [p.clientX, p.clientY]; if (!braf) braf = requestAnimationFrame(bstep); }, { passive: true });
+      on(band, "pointermove", (e) => { const p = e as PointerEvent; bp = calm() ? null : [p.clientX, p.clientY]; if (!braf) braf = requestAnimationFrame(bstep); }, { passive: true });
       on(band, "pointerleave", () => { bp = null; if (!braf) braf = requestAnimationFrame(bstep); });
     }
 

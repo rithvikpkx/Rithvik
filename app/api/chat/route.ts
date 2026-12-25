@@ -8,9 +8,12 @@ import { TEMPERATURE_KEY, TEMP_DEFAULT, clampTemperature } from "@/lib/rag-setti
 import { deriveActions, isDeclineAnswer } from "@/lib/chat-actions";
 import { loadActionLinks } from "@/lib/action-links";
 import { clientKey, rateHeaders } from "@/lib/rate-limit";
+import { readJsonObject } from "@/lib/json-body";
 import { getContent } from "@/lib/content";
 import { getPalettes } from "@/lib/designs/server";
-import { allowedFor, codeReader } from "@/lib/agent/allowed";
+import { allowedFor, codeReader, githubRepos, songCount } from "@/lib/agent/allowed";
+import { repoPrompt } from "@/lib/agent/repos";
+import { capabilityManifest } from "@/lib/agent/capabilities";
 import { looksPrompt } from "@/lib/designs/about";
 import { getResumeText } from "@/lib/resume/sync";
 import { SITE_ADVOCACY, SITE_FEATURES, SITE_PRIVACY } from "@/lib/agent/site-facts";
@@ -18,15 +21,17 @@ import { renderProfile, scrubPrivate } from "@/lib/agent/profile";
 import { calendarPromptContext } from "@/lib/calendar/tools";
 import { cleanTimeZone, contextPrompt, sanitizeContext } from "@/lib/agent/context";
 import { logRequest, logTurn, startSession } from "@/lib/agent/log";
-import { cacheable, normalizeQuestion, replayChunks, storableParts } from "@/lib/agent/cache";
+import { cacheable, normalizeQuestion, replayChunks, storableParts, stripNul } from "@/lib/agent/cache";
 import { currentHash, lookupCache, recordHit, storeCache } from "@/lib/agent/cache-db";
 import { isOwner } from "@/lib/track/owner";
 import { CHAT_PER_KEY, agentLimit } from "@/lib/agent-limit";
-import { knownVisitor, rememberVisitor } from "@/lib/track/store";
+import { forgetVisitor, knownVisitor, rememberVisitor } from "@/lib/track/store";
+import { catchUpRecap } from "@/lib/track/recap";
 import { visitorIdFromCookie } from "@/lib/track/schema";
 import type { TurnRow } from "@/lib/agent/obs";
 import { cleanRewrite, rewriteMessages } from "@/lib/agent/rewrite";
 import { anchorFor } from "@/lib/agent/highlight";
+import { tailFromQuestion } from "@/lib/agent/history";
 import { MAX_STEPS, SECTION_IDS, screenCalls, toolDefs, type Allowed, type ToolCtx } from "@/lib/agent/tools";
 
 // Models come from env (CHAT_MODEL / AUX_MODEL, see lib/openai.ts). Temperature is read per
@@ -47,7 +52,6 @@ async function readTemperature(db: ReturnType<typeof adminClient>): Promise<numb
 }
 
 const MAX_INPUT_LENGTH = 500;
-const MAX_HISTORY_MESSAGES = 5; // last 5 turns, matches the client slice
 const MAX_HISTORY_CHARS = 2000; // per-turn cap; history is client-supplied, so it needs its own bound
 const PRIMARY_MATCHES = 5; // the profile already carries every primary record; these are for citing + actions
 const SECONDARY_MATCHES = 6; // uploaded docs (and the resume) are only reachable through retrieval
@@ -69,7 +73,8 @@ function sanitizeHistory(raw: unknown): Turn[] {
 		const { role, content } = m as { role?: unknown; content?: unknown };
 		return (role === "user" || role === "assistant") && typeof content === "string" && content.trim().length > 0;
 	};
-	return raw.filter(ok).slice(-MAX_HISTORY_MESSAGES).map((m) => ({ role: m.role, content: m.content.slice(0, MAX_HISTORY_CHARS) }));
+	// last 3 whole exchanges (CHAT_HISTORY_MESSAGES), opening on a question so no answer arrives without its prompt
+	return tailFromQuestion(raw.filter(ok)).map((m) => ({ role: m.role, content: m.content.slice(0, MAX_HISTORY_CHARS) }));
 }
 
 /** Short label for a retrieved record (Search row + footnotes), from its metadata. */
@@ -104,13 +109,13 @@ function modelFor(req: Request): string {
 	return isEval(req) && m && /^[a-z0-9.\-]+$/.test(m) ? m : CHAT_MODEL;
 }
 
-function systemPrompt(profile: string, records: string, page: string, calendar: string, visitorTz?: string, known = "", looks = "", cursor = false, resume = ""): string {
+function systemPrompt(profile: string, records: string, page: string, calendar: string, visitorTz?: string, known = "", looks = "", cursor = false, resume = "", controls = "", repos = ""): string {
 	return `You are RAG — short for "Rithvik Augmented Generation" — the agent embedded in Rithvik Praveen Kumar's portfolio at rithvik.ai. You help visitors, recruiters and collaborators learn about Rithvik, and you can act on the page with tools.
 
 CRITICAL — GROUNDING RULES (read this before anything else)
 
 TIER 1 — Hard facts (verbatim only)
-Names, schools, employers, job titles, dates, locations, technologies, links, handles and numbers MUST appear in the Profile, Resume or Records below. Never invent, guess, or infer these from training data or plausibility. If the exact fact is not there, you do not know it — say so plainly.
+Names, schools, employers, job titles, dates, locations, technologies, links, handles and numbers MUST appear in the Profile, Resume or Records below (for his code, also the GitHub repos list or a read_code result). Never invent, guess, or infer these from training data or plausibility. If the exact fact is not there, you do not know it — say so plainly.
 
 TIER 2 — Interpretation (allowed when grounded)
 You MAY synthesize themes, characterize strengths, values and working style when clearly supported, connect grounded facts into a reasonable observation, and give a partial answer (what is known, plus what isn't). Never introduce a project, skill, employer or trait that isn't below.
@@ -131,13 +136,14 @@ TOOLS
 - Several requests in one message ("show me X, then help me email him") → call the tools in that order. draft_email: write the subject and body in the visitor's voice, specific to what they asked; never include links.
 - MEETINGS: when a visitor wants to schedule a call or interview with Rithvik, gather conversationally (one or two questions at a time) their name, email, company, role, preferred times and any notes. Check each proposed time with check_availability FIRST (in an earlier step, never in the same step as request_meeting); if one is busy or outside hours, offer suggest_times instead. Call request_meeting once you have name, email and at least one verified time; never invent or guess any of these. Write each time in full the way the calendar tool does ("Tue Nov 10, 10:00 AM PT"), never as an ISO string. It only prepares a request: the visitor gets a "Send meeting request" button that lists the details, and nothing is sent until they click it. Say "I've prepared a request for you to review", never that it was sent. If a call is rejected, ask the visitor for the fix.
 - ARTIFACTS: call render_artifact only when a small visual clearly beats prose and every number or date is in the Profile or Records: a timeline of his roles or projects, a comparison across projects, his skills grouped by area, a few headline stats. Counts you can read off the Profile (how many projects, roles per year) are fine; never estimate, rank by feel or invent values ("skill level" scores are invented, so use a table or timeline instead). When the visitor asks for a visual, infographic, summary graphic or anything "cool"/"rich", use type html and design something genuinely striking (layout, hierarchy, accent colour, a little motion) rather than a plain table. Plain questions, one-fact answers and anything off-topic get text. Never put a link in artifact data, and markup only inside an html artifact. After it renders, add at most one sentence of takeaway and do not restate the data.
-- CODE: for how a project works (architecture, stack, a function, how something is implemented), call read_code: the repo first (README + file list), then at most one or two relevant files. Explain from what you read and name the file; never invent code. If a project has no repo, say so.
+- CODE: for how a project or any of his public GitHub repos works (architecture, stack, a function, how something is implemented), call read_code: the repo first (README + file list), then at most one or two relevant files. Explain from what you read and name the file; never invent code. If a project has no repo, say so. The GitHub repos list below says which repos are featured on the site and which are only on his GitHub: for a GitHub-only one, say so naturally ("that one isn't on the site, but it's on his GitHub") and never present it as one of the site's projects.
 - LOOKS: the site has many designs (see Looks below). When you switch one, or the visitor asks about themes or wants a style ("something dark", "retro"), describe the look in a short vivid phrase from Looks and mention two or three others that fit their taste. Themes are a highlight of the site, so suggest one now and then when it fits naturally.
-- RECRUITERS: when the visitor says they recruit or are hiring, offer open_recruiter_mode once (a minimal page with everything open).
+- RECRUITERS: when the visitor says they recruit or are hiring, ask once whether they would like recruiter mode (a minimal page with everything open); call open_recruiter_mode only after they say yes. It adds an "Open recruiter mode" button for them to tap and never switches by itself, so say the button is there. When Page context says recruiter mode they are already in it; when they ask to leave it or go back to the full site, call exit_recruiter_mode (a "Back to the full site" button).
+- FORGET: when the visitor asks you to forget them or not to remember them, call forget_me (it runs at once), then say what its result tells you.
 - Tool names must come from the enums. Side-effect tools only add a button under your answer that the visitor may click or ignore, so say what you've offered ("there's a button to open …") rather than claiming it already happened.
 
 ${SITE_FEATURES}
-
+${controls ? `\n${controls}\n` : ""}
 ${SITE_PRIVACY}
 
 ${SITE_ADVOCACY}
@@ -150,6 +156,7 @@ HOW TO ANSWER
 
 ## Looks (designs you can switch to)
 ${looks}
+${repos ? `\n## GitHub repos\n${repos}\n` : ""}
 
 ## Profile (published on the site — always current)
 ${profile}
@@ -158,12 +165,9 @@ ${records ? `\n## Records (retrieved for this question; cite as [n])\n${records}
 }
 
 export async function POST(req: Request) {
-	let body: { message?: unknown; messages?: unknown; offered?: unknown; context?: unknown; sessionId?: unknown; timeZone?: unknown; cursor?: unknown };
-	try {
-		body = (await req.json()) as typeof body;
-	} catch {
-		return new Response("Invalid request.", { status: 400 });
-	}
+	// `null`, a number or an array is valid JSON but not a request: 400, not a TypeError 500
+	const body = await readJsonObject(req);
+	if (!body) return new Response("Invalid request.", { status: 400 });
 
 	const message = body.message;
 	if (!message || typeof message !== "string" || message.trim().length === 0) {
@@ -184,9 +188,12 @@ export async function POST(req: Request) {
 	const limited = await agentLimit(req, "chat", clientKey(req), RATE_LIMIT, RATE_LIMIT_GLOBAL); // none for the signed-in admin
 	if (!limited.ok) {
 		after(() => logRequest({ status: limited.status, errorKind: "rate_limited" }));
-		const text = limited.status === 429
-			? "You've reached the message limit. Please try again later."
-			: "Chat is temporarily unavailable. Please try again shortly.";
+		// a global-cap refusal is not the visitor's own limit, so it reads as busy (its headers carry their real window)
+		const text = limited.status !== 429
+			? "Chat is temporarily unavailable. Please try again shortly."
+			: limited.scope === "global"
+				? "Chat is busy right now. Please try again in a few minutes."
+				: "You've reached the message limit. Please try again later.";
 		return new Response(text, {
 			status: limited.status,
 			headers: { "Retry-After": String(limited.retryAfter), "Content-Type": "text/plain; charset=utf-8", ...rateHeaders(limited.info) },
@@ -201,7 +208,9 @@ export async function POST(req: Request) {
 	// what this visitor told the agent before (never for the owner or an eval), and where new facts get saved
 	const visitorId = isOwner(req) || isEval(req) ? null : visitorIdFromCookie(req.headers.get("cookie"));
 	const cursorMode = body.cursor === true; // the visitor turned on cursor mode: actions play out on the page at once
-	let toolCtx: ToolCtx = { immediate: cursorMode, ...(visitorId ? { remember: (f: Record<string, string>) => rememberVisitor(visitorId, f) } : {}) };
+	let toolCtx: ToolCtx = { immediate: cursorMode, ...(visitorId ? { remember: (f: Record<string, string>) => rememberVisitor(visitorId, f), forget: () => forgetVisitor(visitorId) } : {}) };
+	// a returning visitor's first turn folds their last quiet conversation into memory now, not at tomorrow's cron
+	if (visitorId && history.length === 0) after(() => catchUpRecap(req, visitorId));
 	const [content, palettes, calendar, sessionId, known, resume] = await Promise.all([
 		getContent(),
 		getPalettes(),
@@ -211,8 +220,10 @@ export async function POST(req: Request) {
 		knownVisitor(visitorId),
 		getResumeText().then(scrubPrivate),
 	]);
-	const allowed: Allowed = allowedFor(content, palettes);
-	toolCtx = { ...toolCtx, ...codeReader(content) };
+	const [songs, listed] = await Promise.all([songCount(), githubRepos(content)]);
+	const allowed: Allowed = allowedFor(content, palettes, songs, listed);
+	toolCtx = { ...toolCtx, ...codeReader(content, allowed.repos) };
+	const repos = repoPrompt(allowed.repos ?? [], undefined, !allowed.reposPartial);
 	const page = sanitizeContext(body.context, {
 		looks: allowed.looks.map((l) => l.id),
 		sections: [...SECTION_IDS, ...allowed.projects.map((p) => `project-${p.slug}`), ...allowed.roles.map((r) => `experience-${r}`)],
@@ -220,8 +231,12 @@ export async function POST(req: Request) {
 	});
 	const profile = renderProfile(content);
 	const t0 = Date.now();
-	// First turns with no page-relative context and no tools may be served from / stored in the response cache.
-	const useCache = cacheable({ evalRun: isEval(req), evalOptIn: req.headers.get("x-eval-cache") === "on", owner: isOwner(req), history: history.length, selection: page.selection, question: message });
+	// First turns with no page-relative context, no remembered visitor and no tools may be served from / stored in the
+	// response cache. The look in use is folded into the cache key instead, since the prompt names it.
+	const useCache = cacheable({ evalRun: isEval(req), evalOptIn: req.headers.get("x-eval-cache") === "on", owner: isOwner(req), history: history.length, selection: page.selection, caseSlug: page.caseSlug, knownVisitor: !!known.trim(), cursor: cursorMode, question: message });
+	// A cached answer is replayed whatever the visitor has scrolled to, so a cacheable turn's prompt leaves the section
+	// out (any wording that would need it, "this"/"here"/"it", already made the turn uncacheable).
+	const promptPage = useCache ? { ...page, section: undefined } : page;
 
 	// Observability: the turn's facts are gathered here and written after the response, never on the stream's path.
 	const log = { answer: "", tools: [] as { name: string; args: unknown; result?: string }[], sources: [] as Source[], tokens: 0, ttfb: 0, status: 200, errorKind: undefined as string | undefined, cached: false, hitId: undefined as string | undefined, store: null as Parameters<typeof storeCache>[0] | null };
@@ -261,7 +276,7 @@ export async function POST(req: Request) {
 				let standalone = message;
 				if (history.length) {
 					try {
-						const r = await complete({ model: AUX_MODEL, maxTokens: REWRITE_MAX_TOKENS, reasoningEffort: "minimal", temperature: 0, messages: rewriteMessages(history, message), signal });
+						const r = await complete({ model: AUX_MODEL, maxTokens: REWRITE_MAX_TOKENS, reasoningEffort: "minimal", temperature: 0, messages: rewriteMessages(history, message), signal, feature: "rewrite" });
 						standalone = cleanRewrite(r.content, message);
 					} catch (e) {
 						if (signal.aborted) throw e;
@@ -283,7 +298,7 @@ export async function POST(req: Request) {
 				let hash: string | null = null;
 				if (useCache) {
 					try {
-						const [[v], h] = await Promise.all([embedTexts([normalizeQuestion(standalone)]), currentHash(content, model)]);
+						const [[v], h] = await Promise.all([embedTexts([normalizeQuestion(standalone)]), currentHash({ content, repos }, model, page.design)]);
 						bareVec = v;
 						hash = h;
 						const hit = h ? await lookupCache(v, h) : null;
@@ -351,7 +366,7 @@ export async function POST(req: Request) {
 				const recordsText = records.map((r, i) => `[${i + 1}] (${labelOf(r)}) ${scrubPrivate(r.content)}`).join("\n\n");
 				const contextBlock = `${profile}\n\n${recordsText}`;
 				const messages: ChatMessage[] = [
-					{ role: "system", content: systemPrompt(profile, recordsText, contextPrompt(page), calendar, visitorTz, known, looksPrompt(allowed.looks), cursorMode, resume) },
+					{ role: "system", content: systemPrompt(profile, recordsText, contextPrompt(promptPage), calendar, visitorTz, known, looksPrompt(allowed.looks), cursorMode, resume, capabilityManifest(allowed), repos) },
 					...history,
 					{ role: "user", content: message }, // the visitor's own words; the rewrite only steers retrieval
 				];
@@ -365,14 +380,15 @@ export async function POST(req: Request) {
 					// the rules + profile are an identical prefix on every turn, so they are billed at the cached rate
 					// the last step gets no tools, so a turn spent reading code or calendars still ends in an answer
 					const last = step === MAX_STEPS - 1;
-					const stream = await streamChat({ model, messages, temperature, maxTokens: CHAT_MAX_TOKENS, reasoningEffort: "low", tools: defs, noTools: last, cacheKey: "rag-answer", signal });
+					const stream = await streamChat({ model, messages, temperature, maxTokens: CHAT_MAX_TOKENS, reasoningEffort: "low", tools: defs, noTools: last, cacheKey: "rag-answer", signal, feature: "chat" });
 					let stepText = "";
 					let calls: { id: string; name: string; arguments: string }[] = [];
 					for await (const ev of stream) {
 						if ("text" in ev) {
 							if (!ttft) ttft = Date.now() - t0;
-							stepText += ev.text;
-							send(ev.text);
+							const chunk = stripNul(ev.text); // NUL delimits frames on the wire; one in model text would desync the parser
+							stepText += chunk;
+							if (chunk) send(chunk);
 						} else if ("usage" in ev) tokens += ev.usage;
 						else calls = ev.toolCalls;
 					}

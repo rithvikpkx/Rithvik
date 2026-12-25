@@ -28,7 +28,7 @@ function contentSecurityPolicy(): string {
     // motion/framer and next/font write inline styles. Google Fonts: each v7 design loads its own
     // families at runtime (DesignMeta.fonts), which next/font can't self-host.
     "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", ...vercelLive],
-    // next/image serves from /_next/image (same origin); data:/blob: for canvas + cobe; DuckDuckGo's favicon service
+    // next/image serves from /_next/image (same origin); data:/blob: for canvas; DuckDuckGo's favicon service
     // for referrer and company logos on the admin dashboard.
     // rithvik.ai too: session replays recorded on production reference its images, and a preview or local dashboard
     // replaying them is a different origin
@@ -83,7 +83,9 @@ const noIndex = [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }]
 
 const nextConfig: NextConfig = {
   // The agent header shows the answer model this deployment actually uses (set via CHAT_MODEL).
-  env: { NEXT_PUBLIC_CHAT_MODEL: process.env.CHAT_MODEL ?? "gpt-6-luna" },
+  env: {
+    NEXT_PUBLIC_CHAT_MODEL: process.env.CHAT_MODEL ?? "gpt-6-luna",
+  },
   images: {
     // Serve modern formats; AVIF first (smaller), WebP fallback. The browser
     // negotiates via Accept headers — older browsers still get the original.
@@ -93,6 +95,9 @@ const nextConfig: NextConfig = {
     // Tree-shake motion's barrel import so unused exports don't ship. motion is
     // imported in ~13 client components; this trims the shared client bundle.
     optimizePackageImports: ["motion"],
+    // The site has several root layouts and no app/layout.tsx, so an unmatched URL (/nope) can't reach a group's
+    // not-found.tsx: app/global-not-found.tsx renders it instead of Next's bare default.
+    globalNotFound: true,
   },
   /** Applies the security headers to every route (both root layouts). */
   /** /preview hosted the v7 site before the switch-over; keep old links working. */

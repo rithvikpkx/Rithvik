@@ -1,30 +1,41 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../Glyph";
-import { RATE_MAX, RATE_MIN, STYLES, VOICES, type StyleId } from "@/lib/voice";
-import { setSpeaker, setVoicePrefs, speak, stopSpeaking, useSpeaker } from "./speech";
-import { RESUME_KEY, liveLevels, livePhase, startLive, stopLive, unmuteLive, useLive, type LiveHandlers, type Phase } from "./live";
+import { setSpeaker, stopSpeaking, useSpeaker } from "./speech";
+import { RESUME_KEY, keepLive, liveActive, startLive, stopLive, tuneLive, unmuteLive, useLive, type LiveHandlers } from "./live";
+import { play } from "./sfx";
 import { useVoice } from "./useVoice";
+import { startPageFeed } from "./pageFeed";
+import { tourRunning } from "./tour";
+import { startCopilot, useCopilotHint } from "./copilot";
+import { useSite } from "../SiteProvider";
+import Standby from "./Standby";
+import LiveStage from "./LiveStage";
+import VoiceSettings from "./VoiceSettings";
+import { escElsewhere } from "./keys";
+import { VOICE_START } from "./voiceHint";
 import "./voice.css";
-
-const STYLE_NAMES: Record<StyleId, string> = { natural: "Natural", upbeat: "Upbeat", calm: "Calm" };
-const PREVIEW = "Hi, I'm RAG, Rithvik's agent. Ask me anything about his work.";
-const PHASE_TEXT: Record<Phase, string> = { off: "", connecting: "Connecting…", ready: "Go ahead, I'm listening", listening: "Listening…", thinking: "Thinking…", speaking: "Speaking…", error: "" };
 
 /** Voice controls for the agent bar. One voice system: the visitor's voice, style and speed picks drive both modes.
  *  - voice mode: a live, full-duplex conversation (./live) that can use the site's tools, transcripts flowing into the
- *    log through `live`, with a reactive orb (it swells with the visitor's voice and the agent's, swirls while thinking);
+ *    log through `live`, with the orb and bars on the stage that follow whoever is talking (./LiveStage);
  *  - the mic: hold-to-talk dictation into the prompt (tap on touch; hold Space in the empty prompt);
- *  - the speaker: read typed answers aloud, with a picker for voice, style and speed. */
-export default function Voice({ onTranscript, live }: { onTranscript: (text: string) => void; live: LiveHandlers }) {
+ *  - the speaker: read typed answers aloud, with a picker for voice, style and speed.
+ *  `reveal`, passed only while the chat panel is closed, reopens it: in voice mode the stage takes the prompt's place,
+ *  so the prompt's own click-to-open is gone and the stage (and its "Show chat" button) offers it instead. */
+export default function Voice({ onTranscript, live, reveal }: { onTranscript: (text: string) => void; live: LiveHandlers; reveal?: () => void }) {
   const { state, message, meterRef, start, stop } = useVoice(onTranscript);
   const sp = useSpeaker();
+  const hint = useCopilotHint(); // a co-pilot offer shown while the session rests
+  const { content } = useSite();
   const lv = useLive();
+  // a soft tick when voice mode is about to end by itself, so a visitor looking elsewhere notices the warning
+  useEffect(() => { if (lv.warning) play("tick"); }, [lv.warning]);
   const on = lv.phase !== "off" && lv.phase !== "error";
   const [open, setOpen] = useState(false);
   const pop = useRef<HTMLSpanElement>(null);
-  const orb = useRef<HTMLSpanElement>(null);
-  const label = useRef<HTMLSpanElement>(null);
+  const stage = useRef<HTMLSpanElement>(null);
+  const liveBtn = useRef<HTMLButtonElement>(null);
   const handlers = useRef(live);
   useEffect(() => { handlers.current = live; });
   const busy = state === "listening" || state === "transcribing";
@@ -32,26 +43,22 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
   const heldKey = useRef(false);
   useEffect(() => { keys.current = { busy, speaking: sp.speaking, on }; });
 
-  // The orb's frame loop: levels -> --lvl / --out on the bar (the bar's glow and the orb both read them), phase -> data-phase.
+  // The stage hides the prompt: focus left in it would swallow keys (T for the next look) into a field nobody sees.
   useEffect(() => {
     if (!on) return;
-    const bar = orb.current?.closest<HTMLElement>(".agent-bar");
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let raf = 0, mic = 0, out = 0, last: Phase | "" = "";
-    const tick = () => {
-      const l = liveLevels(), ph = livePhase();
-      mic += (l.mic - mic) * 0.35; out += (l.out - out) * 0.35; // smoothed, so the orb breathes instead of flickering
-      if (!still && bar) { bar.style.setProperty("--lvl", mic.toFixed(3)); bar.style.setProperty("--out", out.toFixed(3)); }
-      if (ph !== last) {
-        last = ph;
-        bar?.setAttribute("data-live", ph);
-        if (label.current) label.current.textContent = PHASE_TEXT[ph];
-      }
-      raf = requestAnimationFrame(tick);
-    };
-    tick();
-    return () => { cancelAnimationFrame(raf); bar?.removeAttribute("data-live"); bar?.style.removeProperty("--lvl"); bar?.style.removeProperty("--out"); };
+    const bar = stage.current?.closest<HTMLElement>(".agent-bar");
+    if (document.activeElement?.classList.contains("ab-input") && bar?.contains(document.activeElement)) liveBtn.current?.focus({ preventScroll: true });
   }, [on]);
+
+  // While voice mode is on, the page feed keeps the session told what the visitor is looking at.
+  useEffect(() => (on ? startPageFeed(() => handlers.current.context?.()) : undefined), [on]);
+  // ...and the co-pilot may offer help, a few times at most (lib/agent/copilot has the rules)
+  const site = useRef(content);
+  useEffect(() => { site.current = content; });
+  useEffect(() => (on ? startCopilot(() => site.current) : undefined), [on]);
+
+  // Picks made during a session apply to it: style and speed at once, a new voice after a quick reconnect (./live).
+  useEffect(() => { if (on) tuneLive({ voice: sp.voice, style: sp.style, rate: sp.rate }); }, [on, sp.voice, sp.style, sp.rate]);
 
   // Leaving the page or closing the dock ends a session (it is billed by the minute).
   useEffect(() => () => stopLive(), []);
@@ -68,13 +75,18 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
   const begin = () => {
     stopSpeaking(); stop(true);
     void startLive(
-      { transcript: (w, d) => handlers.current.transcript(w, d), turnEnd: () => handlers.current.turnEnd(), tool: (n, a) => handlers.current.tool(n, a) },
-      { voice: sp.voice, style: sp.style, rate: sp.rate, history: handlers.current.history?.() },
-    ).then(() => handlers.current.refreshUsage?.());
+      { transcript: (w, d) => handlers.current.transcript(w, d), turnEnd: () => handlers.current.turnEnd(), tool: (n, a) => handlers.current.tool(n, a),
+        history: () => handlers.current.history?.() ?? "", refreshUsage: () => handlers.current.refreshUsage?.(),
+        context: () => handlers.current.context?.() ?? {}, ended: (m) => { play("stop"); handlers.current.ended?.(m); } }, // read per call: a voice swap needs the latest
+      { voice: sp.voice, style: sp.style, rate: sp.rate },
+    ).then(() => {
+      if (liveActive()) play("start"); // connected (a failed or cancelled start stays silent)
+      handlers.current.refreshUsage?.();
+    });
   };
   /** Starts or ends voice mode (this click is the gesture the mic and audio need). */
   const toggleLive = () => {
-    if (on) { stopLive(); handlers.current.turnEnd(); return; }
+    if (on) { stopLive(); play("stop"); return; } // stopLive closes the transcript rows too
     begin();
   };
   // Voice mode was on when the page changed (e.g. into recruiter mode): pick the conversation back up.
@@ -85,13 +97,17 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
     try { resume = sessionStorage.getItem(RESUME_KEY) === "1"; sessionStorage.removeItem(RESUME_KEY); } catch { /* no carry-over */ }
     if (resume) beginRef.current();
   }, []);
+  // The dock's voice invite starts voice mode too: its click dispatches this synchronously, so the gesture carries over.
+  useEffect(() => { const go = () => beginRef.current(); window.addEventListener(VOICE_START, go); return () => window.removeEventListener(VOICE_START, go); }, []);
 
   // Space-hold in the empty prompt; Esc ends voice mode / silences speech / cancels recording before the dock's own Esc.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && (keys.current.busy || keys.current.speaking || keys.current.on)) {
+      // (not while a window, the Artboard or a dialog has focus: those own their Esc)
+      // (and not during a tour: its first Esc pauses it, the next stops it, and voice mode stays on)
+      if (e.key === "Escape" && !tourRunning() && (keys.current.busy || keys.current.speaking || keys.current.on) && !escElsewhere(e, pop.current?.closest(".agent") ?? null)) {
         e.stopPropagation(); stopSpeaking(); stop(true); setOpen(false);
-        if (keys.current.on) { stopLive(); handlers.current.turnEnd(); }
+        if (keys.current.on) { stopLive(); play("stop"); } // the same falling pair as the button
         return;
       }
       if (e.key !== " " || e.metaKey || e.ctrlKey || e.altKey || keys.current.on) return;
@@ -116,18 +132,27 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
   return (
     <>
       {on ? (
-        <span className="vo-stage" aria-live="polite">
-          <span className="vo-orb" ref={orb} aria-hidden="true" onClick={unmuteLive}><i /><i /><i /></span>
-          <span className="vo-eq" aria-hidden="true">{[0, 1, 2, 3, 4].map((k) => <i key={k} style={{ ["--k" as string]: k }} />)}</span>
+        // with the panel closed, a press anywhere on the stage that isn't one of its own buttons brings the chat back
+        <span className="vo-stage" ref={stage} aria-live="polite" data-reveal={reveal ? "" : undefined}
+          onClick={reveal && ((e) => { if (!(e.target as Element).closest("button")) reveal(); })}>
+          <LiveStage />
           {lv.muted
             ? <button type="button" className="vo-unmute" onClick={unmuteLive}>Tap to hear RAG</button>
-            : <span className="vo-phase" ref={label}>{PHASE_TEXT[lv.phase]}</span>}
+            : <>
+              {/* words only where they matter: a warning before voice mode ends by itself wins over the co-pilot's offer */}
+              {lv.warning === "idle" ? <span className="vo-phase vo-warn">Ending soon, it&apos;s quiet. <button type="button" className="vo-keep" onClick={keepLive}>Keep going</button></span>
+                : lv.warning === "time" ? <span className="vo-phase vo-warn">About a minute left</span>
+                : hint && <span className="vo-phase vo-hint">{hint}</span>}</>}
+          <Standby />
+          {reveal && <button type="button" className="vo-btn vo-reveal" aria-label="Show the conversation" title="Show chat"
+            // this button goes once the chat opens: keep keyboard focus in the dock rather than dropping it to <body>
+            onClick={() => { reveal(); liveBtn.current?.focus({ preventScroll: true }); }}><Icon name="chevron-down" /></button>}
         </span>
       ) : (
         <span className="vo-status" role="status" aria-live="polite" data-state={lv.message ? "error" : state}>{lv.message || message}</span>
       )}
       <span className="vo-cap">
-      <button type="button" className="vo-btn vo-live" aria-pressed={on} onClick={toggleLive} disabled={lv.phase === "connecting"}
+      <button type="button" ref={liveBtn} className="vo-btn vo-live" aria-pressed={on} onClick={toggleLive} disabled={lv.phase === "connecting"}
         aria-label={on ? "End voice mode" : "Voice mode"} data-tip={on ? "End voice (Esc)" : "Talk with RAG"}>
         {on ? <Icon name="x" /> : <i className="vo-seed" aria-hidden="true" />}
       </button>
@@ -165,23 +190,7 @@ export default function Voice({ onTranscript, live }: { onTranscript: (text: str
         </button>
         {open && (
           <span className="vo-pop" role="dialog" aria-label="Voice settings">
-            <span className="vo-k">Voice</span>
-            <span className="vo-chips" role="radiogroup" aria-label="Voice">
-              {VOICES.map((v) => (
-                <button key={v.id} type="button" role="radio" aria-checked={sp.voice === v.id} title={v.note} onClick={() => setVoicePrefs({ voice: v.id })}>{v.id}</button>
-              ))}
-            </span>
-            <span className="vo-note">{VOICES.find((v) => v.id === sp.voice)?.note}</span>
-            <span className="vo-k">Style</span>
-            <span className="vo-chips" role="radiogroup" aria-label="Style">
-              {(Object.keys(STYLES) as StyleId[]).map((s) => (
-                <button key={s} type="button" role="radio" aria-checked={sp.style === s} onClick={() => setVoicePrefs({ style: s })}>{STYLE_NAMES[s]}</button>
-              ))}
-            </span>
-            <label className="vo-k vo-rate">Speed <b>{sp.rate.toFixed(2)}x</b>
-              <input type="range" min={RATE_MIN} max={RATE_MAX} step={0.05} value={sp.rate} onChange={(e) => setVoicePrefs({ rate: +e.target.value })} />
-            </label>
-            <button type="button" className="vo-try" onClick={() => (sp.speaking ? stopSpeaking() : void speak(PREVIEW, true))}>{sp.speaking ? "Stop" : "Preview"}</button>
+            <VoiceSettings live={on} />
           </span>
         )}
       </span>

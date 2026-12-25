@@ -2,7 +2,9 @@ import { COMMANDS, isAdminCommand, parseCommand } from "@/lib/agent/commands";
 import { findEntry } from "@/lib/agent/targets";
 import { GAMES, PLAY } from "@/lib/play/games";
 import type { Content } from "@/lib/content/types";
+import { TOUR_KINDS, isTourKind, type TourKind } from "@/lib/agent/tour";
 import { adminMode, runAdmin } from "./adminCommands";
+import { setSfx, sfxOn } from "./sfx";
 import type { Design, NewItem, Turn } from "./types";
 
 /** Everything a slash command may touch; the hook supplies it so this file stays free of React. */
@@ -25,12 +27,19 @@ export type SlashCtx = {
   openPlay: (id?: string) => void;
   lite: boolean;
   setLite: (on: boolean) => void;
-  /** Copies the conversation link; only meaningful once a turn has been answered (`canShare`). */
+  /** Copies the conversation link and logs the outcome as a row; only meaningful once a turn has been answered (`canShare`). */
   share: () => void;
   canShare: boolean;
+  /** True once anything was asked: the same test as the header's Copy and Download buttons. */
+  canExport: boolean;
   download: () => void;
   scroll: (ids: string[]) => void;
-  copy: (text: string, msg: string) => void;
+  /** Copies text; resolves to whether the clipboard took it. */
+  copy: (text: string, msg: string) => Promise<boolean>;
+  /** Erases this browser's conversation memory and shared details (/api/agent/forget); logs its own row. */
+  forget: () => void;
+  /** Starts a narrated tour of the site at once; logs its own row. */
+  tour: (kind: TourKind) => void;
 };
 
 /** Local time in the owner's current city, e.g. "7:42 PM PST". */
@@ -105,12 +114,19 @@ export function runSlash(raw: string, c: SlashCtx): void {
       tool("Lite", a || "toggle", on ? "Performance mode on" : "Performance mode off", () => c.setLite(!on));
       break;
     }
+    case "/sound": {
+      const a = arg.toLowerCase();
+      const on = a === "on" ? true : a === "off" ? false : !sfxOn();
+      setSfx(on);
+      tool("Sound", a || "toggle", on ? "Sound effects on" : "Sound effects off", () => setSfx(!on));
+      break;
+    }
     case "/share":
       if (!c.canShare) tool("Share", "", "Ask something first, then there is a conversation to share");
-      else { c.share(); tool("Share", "link", "Copying a read-only link"); }
+      else c.share(); // its row says whether the link was copied, or shows it to copy by hand
       break;
     case "/download":
-      if (!c.turns.length) tool("Download", "markdown", "Nothing to download yet");
+      if (!c.canExport) tool("Download", "markdown", "Nothing to download yet");
       else { c.download(); tool("Download", "markdown", "Saved as Markdown"); }
       break;
     case "/voice": tool("Voice", "push-to-talk", "Hold the mic button in the prompt bar, speak, then release; the transcript lands in the input for you to send"); break;
@@ -128,15 +144,23 @@ export function runSlash(raw: string, c: SlashCtx): void {
       tool("SwitchDesign", pick.id, `Applied ${pick.name}`, () => d.setDesign(prev));
       break;
     }
+    case "/tour": {
+      const k = arg.trim().toLowerCase() || "quick";
+      if (isTourKind(k)) c.tour(k); else tool("Tour", arg, `Pick one: ${TOUR_KINDS.join(", ")}`);
+      break;
+    }
     case "/now": tool("LocalTime", c.content.now.city, `${localTime(c.content.now.tz)} · building ${c.content.now.building}`); break;
     case "/clear": c.clear(); break;
     case "/export": case "/copy": {
-      if (!c.turns.length) { tool("Export", "markdown", "Nothing to export yet"); break; }
-      c.copy(c.exportMd(), "Chat copied");
-      tool("Export", "markdown", `${c.turns.length} turn${c.turns.length === 1 ? "" : "s"} copied`);
+      if (!c.canExport) { tool("Export", "markdown", "Nothing to export yet"); break; }
+      const n = c.turns.length;
+      // the row reports what the clipboard actually did
+      void c.copy(c.exportMd(), "Chat copied").then((ok) => tool("Export", "markdown",
+        ok ? `${n ? `${n} turn${n === 1 ? "" : "s"}` : "The chat"} copied as Markdown` : "Could not copy: the browser blocked the clipboard. /download saves it instead"));
       break;
     }
     case "/usage": c.usage(); break;
+    case "/forget": c.forget(); break;
     case "/history": tool("History", "recent", c.history.slice(0, 6).join(" · ") || "No prompts yet"); break;
     case "/fullscreen": c.toggleFull(); break;
     case "/quit": c.close(); break;

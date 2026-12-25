@@ -10,7 +10,7 @@ const FLASH_MS = 800;
 
 /** Count the Dots: dots flash for 0.8 seconds and you guess how many; three rounds, scored as mean percent off. */
 export default function Dots() {
-  return <Replay>{(again) => <Round onAgain={again} />}</Replay>;
+  return <Replay id="dots">{(again) => <Round onAgain={again} />}</Replay>;
 }
 
 /** One game: flash, guess, reveal the true count, repeat. */

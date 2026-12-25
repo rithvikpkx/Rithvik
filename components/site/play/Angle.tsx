@@ -10,7 +10,7 @@ const newRound = () => angleRound(Math.random(), Math.random());
 
 /** Angle Approximator: estimate the angle between two rays; five rounds, scored as mean degrees off. */
 export default function Angle() {
-  return <Replay>{(again) => <Round onAgain={again} />}</Replay>;
+  return <Replay id="angle">{(again) => <Round onAgain={again} />}</Replay>;
 }
 
 /** One game: slider guess, lock in to reveal the true angle, advance after a short pause. */

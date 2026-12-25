@@ -56,9 +56,34 @@ export function bucketLabel(t: number | string, range: "24h" | "7d"): string {
   return range === "24h" ? fmtClock(t) : `${DOW[d.getUTCDay()]} ${fmtClock(t)}`;
 }
 
-/** The headline state from the newest checks: no data, failing now, or operational. */
-export function healthState(recent: Check[]): { tone: "none" | "bad" | "good"; text: string } {
+/** A health check older than this means the pinger stopped: the page must not keep saying "operational". */
+export const CHECK_STALE_MS = 15 * 60_000;
+
+/** The headline state from the newest check as of `now`: no data (none yet, or the newest is older than
+ *  CHECK_STALE_MS), failing now, or operational. */
+export function healthState(recent: Check[], now: number): { tone: "none" | "bad" | "good"; text: string } {
   if (!recent.length) return { tone: "none", text: "Waiting for the first health check" };
-  if (!recent[recent.length - 1].ok) return { tone: "bad", text: "Experiencing issues" };
+  const last = recent[recent.length - 1];
+  const at = toMs(last.t);
+  // an unparseable or old stamp is no evidence the site is up right now
+  if (!Number.isFinite(at) || now - at > CHECK_STALE_MS) return { tone: "none", text: "No recent health check" };
+  if (!last.ok) return { tone: "bad", text: "Experiencing issues" };
   return { tone: "good", text: "All systems operational" };
+}
+
+/** True when a payload generated at `t` is older than `maxMs` as of `now` (or its stamp is unreadable), so a cached
+ *  read should be replaced by a fresh one. */
+export function isStale(t: number | string, now: number, maxMs: number): boolean {
+  const at = toMs(t);
+  return !Number.isFinite(at) || now - at > maxMs;
+}
+
+/** How old a payload is, for the "updated" line: "just now", "4 min ago", "3 h ago", "2 d ago". */
+export function fmtAge(t: number | string, now: number): string {
+  const s = Math.max(0, (now - toMs(t)) / 1000);
+  if (!Number.isFinite(s)) return "";
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86_400) return `${Math.floor(s / 3600)} h ago`;
+  return `${Math.floor(s / 86_400)} d ago`;
 }

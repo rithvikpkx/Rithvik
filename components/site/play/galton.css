@@ -1,0 +1,18 @@
+/* Galton Board toy (components/site/play/Galton.tsx): the copy and controls on the left, the board on a canvas that
+   fills the rest. Colours come from the look through play.css's --accent / --fg / --bg-soft / --line names. */
+.play-pane[data-pane="galton"], .play-pane[data-pane="morph"] { height: 100%; }
+.play-body:has(> .play-pane[data-pane="galton"]) { overflow: hidden; }
+.gt { display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: clamp(16px, 3vw, 32px); height: 100%; min-height: 360px; }
+.gt-copy { display: flex; flex-direction: column; justify-content: center; gap: 14px; min-width: 0; }
+.gt-stats { margin: 0; padding: 12px 14px; border-radius: var(--r-sm); background: var(--bg-soft); color: var(--fg); font: 500 13px/1.6 var(--font-l); font-variant-numeric: tabular-nums; white-space: pre; min-height: calc(3 * 1.6em + 24px); }
+.gt-lean { display: grid; gap: 6px; }
+.gt-lean input { width: 100%; accent-color: var(--accent); }
+.gt-copy .btn { align-self: flex-start; }
+.gt-stage { position: relative; min-width: 0; min-height: 0; }
+.gt-board { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; touch-action: none; border-radius: var(--r-sm); }
+@media (max-width: 760px) {
+  .gt { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(320px, 1fr); }
+  .gt-copy .g-help { display: none; }
+  .play-body:has(> .play-pane[data-pane="galton"]) { overflow: auto; }
+  .gt-board { touch-action: pan-y; } /* the pane scrolls here: a vertical swipe on the board must still scroll it (sideways still leans) */
+}

@@ -15,8 +15,8 @@ export default async function VisitorPage({ params }: { params: Promise<{ id: st
   if (!found) notFound();
   const messages = (await messagesFor(found.chats.map((c) => c.id))) as unknown as Map<string, MessageRow[]>;
   return (
-    <AdminFrame tab="visitors" live={false}>
-      <VisitorInspector v={found.visitor} visits={found.visits} chats={found.chats} messages={messages} base="/admin" now={await serverNow()} />
+    <AdminFrame tab="visitors">
+      <VisitorInspector v={found.visitor} visits={found.visits} chats={found.chats} messages={messages} base="/admin" now={await serverNow()} memory={found.memory} />
     </AdminFrame>
   );
 }

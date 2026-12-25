@@ -15,6 +15,18 @@ function toHtml(text: string) {
 
 type FormProps = { subject: string; body?: string; agentSessionId?: string };
 
+const MAX_BODY = 15000; // characters; the route caps the HTML form at 20,000, and escaping plus <p>/<br> adds some
+
+/** The message for a failed send: a 4xx carries the route's own reason ("Message is too long."), which retrying can't
+ *  fix, so show it; anything else (5xx, unreadable body) is worth a retry. */
+async function sendError(res: Response): Promise<string> {
+  if (res.status >= 400 && res.status < 500) {
+    const msg = await res.json().then((j: { error?: unknown }) => j.error, () => null);
+    if (typeof msg === "string" && msg && msg.length < 120) return msg;
+  }
+  return "Couldn't send. Please try again.";
+}
+
 /** The email form: posts the same payload as the old composer to /api/contact. Used in the floating window and inline
  *  (recruiter mode); `idPrefix` keeps field ids unique when both are on the page, `onSent` runs after a send. */
 export function ComposerForm({ subject: initialSubject, body: initialBody = "", agentSessionId, idPrefix: p = "cmp", onSent }: FormProps & { idPrefix?: string; onSent?: () => void }) {
@@ -58,7 +70,7 @@ export function ComposerForm({ subject: initialSubject, body: initialBody = "", 
           agentSessionId, pageUrl: location.href, design: design?.current, referrer: document.referrer }),
       });
       if (res.ok) { toast("Sent. I'll reply to " + from.trim()); setSubject(""); setBody(""); setBusy(false); setConfirming(false); onSent?.(); return; }
-      setError(res.status === 429 ? "You've sent a few already. Try again in a bit." : "Couldn't send. Please try again.");
+      setError(res.status === 429 ? "You've sent a few already. Try again in a bit." : await sendError(res));
     } catch {
       setError("Couldn't send. Please try again.");
     }
@@ -89,7 +101,7 @@ export function ComposerForm({ subject: initialSubject, body: initialBody = "", 
           </div>
           <div className="cmp-row grow">
             <label htmlFor={`${p}-body`} className="sr-only">Message</label>
-            <textarea className="field" id={`${p}-body`} rows={7} placeholder="Hi Rithvik," value={body}
+            <textarea className="field" id={`${p}-body`} rows={7} placeholder="Hi Rithvik," value={body} maxLength={MAX_BODY}
               onChange={(e) => setBody(e.target.value)} aria-invalid={!!bad.body} aria-describedby={`${p}-err-body`} />
             {err(bad.body, `${p}-err-body`, "Write a message first")}
           </div>
@@ -104,7 +116,7 @@ export function ComposerForm({ subject: initialSubject, body: initialBody = "", 
         </footer>
         {confirming && (
           <div className="cmp-confirm" role="alertdialog" aria-modal="true" aria-labelledby={`${p}-cf-h`} aria-describedby={`${p}-cf-d`}
-            onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); editAddress(); } }}>
+            onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); editAddress(); } }}>
             <div className="cmp-confirm-card">
               <p className="cmp-confirm-k"><Icon name="mail" /> Check your email address</p>
               <h3 id={`${p}-cf-h`}>Is this right?</h3>
@@ -133,9 +145,10 @@ export function ComposerForm({ subject: initialSubject, body: initialBody = "", 
 
 /** The v7 floating email window. */
 export default function ComposerWindow(props: FormProps) {
-  const { close } = useSite();
+  const { close, layers } = useSite();
   return (
-    <Window title="New message" icon="mail" label="New message" name="email" className="composer-win" place="corner" onClose={() => close("composer")} initialFocus="#cmp-from">
+    <Window title="New message" icon="mail" label="New message" name="email" className="composer-win" place="corner" onClose={() => close("composer")} initialFocus="#cmp-from"
+      opened={layers.composer}>
       <ComposerForm {...props} onSent={() => close("composer")} />
     </Window>
   );

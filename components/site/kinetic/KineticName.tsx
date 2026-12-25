@@ -46,9 +46,9 @@ export function Letters({ text, from = 0 }: { text: string; from?: number }) {
   ));
 }
 
-/** One editable name part as letter cells. */
-function Part({ text, edit, className, from }: { text: string; edit: string; className?: string; from: number }) {
-  return <span className={`kn-part ${className ?? ""}`.trim()} data-edit={edit}><Letters text={text} from={from} /></span>;
+/** One editable name part as letter cells (`hidden`: out of the accessibility tree, when a readable copy sits beside it). */
+function Part({ text, edit, className, from, hidden }: { text: string; edit: string; className?: string; from: number; hidden?: boolean }) {
+  return <span className={`kn-part ${className ?? ""}`.trim()} data-edit={edit} aria-hidden={hidden || undefined}><Letters text={text} from={from} /></span>;
 }
 
 /** The hero name with per-letter kinetics: letters near the pointer gain energy (`--k`, 0..1) and spring away
@@ -170,9 +170,12 @@ export default function KineticName({ first, last, look, className, firstClass =
   }
   return (
     <span ref={ref} className={`kn ${className ?? ""}`.trim()} data-kn={look} {...rootProps}>
-      <Part text={first} edit="name.first" className={firstClass} from={0} />{" "}
-      <Part text={last} edit="name.last" className={lastClass} from={[...first.replace(/ /g, "")].length} />
+      {/* screen readers get the name once, as words: the letter cells (which some looks scramble) are hidden from them,
+          so the h1 and the hero region aren't read out letter by letter */}
+      <Part text={first} edit="name.first" className={firstClass} from={0} hidden />{" "}
+      <Part text={last} edit="name.last" className={lastClass} from={[...first.replace(/ /g, "")].length} hidden />
       {children && <span className="kn-fx" aria-hidden="true">{children}</span>}
+      <span className="sr-only">{first} {last}</span>
     </span>
   );
 }

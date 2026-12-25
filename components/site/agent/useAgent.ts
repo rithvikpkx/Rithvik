@@ -1,12 +1,27 @@
 "use client";
 import { speak, stopSpeaking } from "./speech";
 import { cursorOn, perform } from "./cursor";
-import { RESUME_KEY, liveActive, liveQuiet } from "./live";
+import { RESUME_KEY, comment, liveActive, liveId, liveQuiet } from "./live";
+import { play } from "./sfx";
+import { LOOK_WAIT, lookAllowed, operate } from "../play/bus";
+import { needsClick, operateLabel } from "@/lib/agent/operate";
 import { adminHeaders } from "@/lib/admin-tab";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { loadHistory, pushHistory, saveHistory, stepHistory } from "@/lib/agent/history";
+import { historyMessages, loadHistory, pushHistory, saveHistory, stepHistory } from "@/lib/agent/history";
+import { IGNORE_SELECTOR } from "@/lib/agent/ask";
+import { isTyping } from "./keys";
+import { panelCoversPage } from "./highlight";
+import { lookPoint, reveal } from "./visible";
 import { resolveTarget } from "@/lib/agent/targets";
 import { parseArtifact } from "@/lib/agent/artifacts";
+import { parseDiagram } from "@/lib/agent/diagram";
+import { clampMeter, cleanNames, xraySpecs } from "@/lib/agent/xray";
+import { meterNow } from "@/lib/agent/session-meter";
+import { sketchOnBoard } from "./whiteboard";
+import { parseWalk, type CodeWalk } from "@/lib/agent/code";
+import { startCodeWalk } from "./codeWalk";
+import { parseResumeWalk, RESUME_SHOWN } from "@/lib/agent/resume-walk";
+import { startResumeWalk } from "./resumeWalk";
 import { collectContext } from "@/lib/agent/context";
 import { citedNumbers } from "@/lib/agent/highlight";
 import { capOffers, MAX_OFFERS } from "@/lib/agent/offers";
@@ -18,18 +33,25 @@ import type { Content } from "@/lib/content/types";
 import type { ComposerMeta } from "../SiteProvider";
 import { formatAge, usageLines, type Usage } from "@/lib/agent/status";
 import { buildTranscriptMarkdown, transcriptFilename } from "@/lib/transcript";
+import { feedDelta, flushTurns, liveTurns, type TurnOp, type Who } from "@/lib/voice-turns";
 import { runSlash } from "./slash";
 import { answerStarter } from "./starters";
 import type { Design, Item, NewItem, Turn } from "./types";
+import { markActing, startTour, tourControl } from "./tour";
+import { setCopilot } from "./copilot";
+import { isTourKind, type TourKind } from "@/lib/agent/tour";
+import { tourChip } from "@/lib/agent/starters";
 
 /** What the agent needs from the surrounding site. */
 export type Host = {
   content: Content;
   design: Design;
   openCase: (slug: string) => void;
-  openResume: () => void;
+  openResume: (o?: { window?: boolean }) => void;
   openComposer: (subject?: string, body?: string, meta?: ComposerMeta) => void;
   openPlay: (id?: string) => void;
+  /** Opens the code window on a walk (absent where the site has none, e.g. a lab harness). */
+  openCode?: (walk: CodeWalk) => void;
   lite: boolean;
   setLite: (on: boolean) => void;
   close: () => void;
@@ -42,9 +64,19 @@ export type Host = {
 };
 
 type Cooldown = { until: number; status: 429 | 503 };
+/** A validated tool call as runTool takes it: the stream's tool frame, plus voice mode's structured payload. */
+type ToolEvent = Extract<AgentEvent, { t: "tool" }> & { payload?: unknown };
 type Run = { ctl: AbortController; answered: boolean };
-/** A proposed action waiting to become a button: nothing runs until the visitor clicks it. */
-type Offer = { key: string; label: string; go: () => void; detail?: string[]; once?: boolean };
+/** A proposed action waiting to become a button: nothing runs until the visitor clicks it. A `go` that resolves to
+ *  false failed (the meeting send), and its button becomes clickable again. */
+type Offer = { key: string; label: string; go: () => void | Promise<boolean>; detail?: string[]; once?: boolean };
+
+/** A page selection older than this is no longer what the next question is about (ms). */
+const SELECTION_TTL = 2 * 60_000;
+/** What the opening and closing buttons of arrange_window call each window. */
+const WINDOW_NAMES: Record<string, string> = { chat: "the chat", email: "the email window", resume: "the resume", play: "Play", project: "the project", code: "the code window" };
+/** arrange_window "open" keys match the other tools' keys for the same window, so one button covers both. */
+const OPEN_KEYS: Record<string, string> = { email: "compose", resume: "resume", play: "play" };
 
 const SESSION_KEY = "rithvik-agent-session";
 /** The server-issued conversation id for this tab, or null (no storage, or no turn answered yet). */
@@ -63,14 +95,27 @@ const cited = (text: string, sources: Source[]) =>
 const LOG_KEY = "rithvik-agent-log";
 /** A full load on purpose: recruiter mode is its own root layout (the conversation is carried in sessionStorage). */
 // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- crosses root layouts
-const toRecruiter = () => location.assign("/recruiter");
+const leaveFor = (path: "/recruiter" | "/") => location.assign(path);
+/** Crosses into or out of recruiter mode; mid-conversation by voice it lets RAG finish the sentence and the next page
+ *  resumes voice mode. */
+function crossTo(path: "/recruiter" | "/") {
+  if (!liveActive()) { leaveFor(path); return; }
+  try { sessionStorage.setItem(RESUME_KEY, "1"); } catch { /* voice won't resume */ }
+  void liveQuiet().then(() => {
+    // the visitor ended voice mode while RAG finished its sentence: the next page must not start it again
+    if (!liveActive()) try { sessionStorage.removeItem(RESUME_KEY); } catch { /* nothing stored */ }
+    leaveFor(path);
+  });
+}
 
-/** The tab's saved conversation, minus action rows (their buttons can't survive a reload) and with streaming stopped. */
+/** The tab's saved conversation, minus action rows (their buttons can't survive a reload), with streaming stopped and
+ *  Undo keys dropped (their callbacks are gone with the old page). */
 function restoreLog(): { items: Item[]; turns: Turn[] } | null {
   try {
     const j = JSON.parse(sessionStorage.getItem(LOG_KEY) || "null") as { items?: Item[]; turns?: Turn[] } | null;
     if (!j?.items?.length) return null;
-    const items = j.items.filter((i) => i.kind !== "actions").map((i) => (i.kind === "answer" ? { ...i, streaming: false } : i));
+    const items = j.items.filter((i) => i.kind !== "actions").map((i): Item =>
+      i.kind === "answer" ? { ...i, streaming: false } : i.kind === "tool" && i.undo ? { ...i, undo: false } : i);
     return { items, turns: j.turns ?? [] };
   } catch { return null; }
 }
@@ -100,21 +145,28 @@ export function useAgent(host: Host) {
   const run = useRef<Run | null>(null);
   const hIdx = useRef(-1);
   const offers = useRef<Offer[]>([]); // this turn's proposals, turned into one row of buttons when the turn ends
-  const presses = useRef(new Map<number, () => void>()); // button id → its action (held here so rows stay plain data)
+  const presses = useRef(new Map<number, Offer["go"]>()); // button id → its action (held here so rows stay plain data)
   const shown = useRef<{ row: number | null; keys: string[] }>({ row: null, keys: [] }); // this turn's button row, so the late fallback offers join it
+  const meeting = useRef<{ row: number; id: number } | null>(null); // the live "Send meeting request" button; a newer request replaces it
   const undos = useRef(new Map<number, () => void>());
-  const selection = useRef(""); // last text the visitor selected on the page (not in the dock)
+  const selection = useRef({ text: "", at: 0 }); // last text the visitor selected on the page (not in the dock or a field)
 
-  // Remember the page selection so "explain this" still has it after focus moves to the prompt.
+  // Remember the page selection so "explain this" still has it after focus moves to the prompt. A press anywhere
+  // outside the dock starts over (a deselected quote must not tag along), and so does time.
   useEffect(() => {
     const onSel = () => {
       const s = document.getSelection();
       const node = s?.anchorNode instanceof Element ? s.anchorNode : s?.anchorNode?.parentElement;
       const text = s?.toString().trim() ?? "";
-      if (text && !node?.closest(".agent")) selection.current = text.slice(0, 500);
+      // Chrome and Safari report a focused field's selection here too: the composer or a login field is not page text
+      const active = document.activeElement;
+      if (!text || node?.closest(IGNORE_SELECTOR) || (active && (isTyping(active) || active.closest(IGNORE_SELECTOR)))) return;
+      selection.current = { text: text.slice(0, 500), at: Date.now() };
     };
+    const onPress = (e: PointerEvent) => { if (!(e.target instanceof Element && e.target.closest(".agent"))) selection.current = { text: "", at: 0 }; };
     document.addEventListener("selectionchange", onSel);
-    return () => document.removeEventListener("selectionchange", onSel);
+    document.addEventListener("pointerdown", onPress, true);
+    return () => { document.removeEventListener("selectionchange", onSel); document.removeEventListener("pointerdown", onPress, true); };
   }, []);
 
   /** Appends a row. `undo` (tool rows only) is held in a ref so state stays plain data and the
@@ -128,8 +180,23 @@ export function useAgent(host: Host) {
   const patch = useCallback((id: number, f: (i: Item) => Item) => setItems((p) => p.map((i) => (i.id === id ? f(i) : i))), []);
 
   /** Records a proposed action; it becomes a button at the end of the turn and never runs by itself. */
-  const offer = useCallback((key: string, label: string, go: () => void, extra?: Pick<Offer, "detail" | "once">) => {
+  const offer = useCallback((key: string, label: string, go: Offer["go"], extra?: Pick<Offer, "detail" | "once">) => {
     offers.current.push({ key, label, go, ...extra });
+  }, []);
+
+  /** Removes the live meeting button unless it was already sent (a row left with no buttons goes too). */
+  const retireMeeting = useCallback(() => {
+    const old = meeting.current;
+    meeting.current = null;
+    if (!old) return;
+    presses.current.delete(old.id);
+    setItems((p) => p.flatMap((i): Item[] => {
+      if (i.id !== old.row || i.kind !== "actions") return [i];
+      const b = i.buttons.find((x) => x.id === old.id);
+      if (!b || b.clicked) return [i];
+      const rest = i.buttons.filter((x) => x !== b);
+      return rest.length ? [{ ...i, buttons: rest, detail: undefined }] : [];
+    }));
   }, []);
 
   /** Shows the pending proposals as buttons under the answer: a new row, or appended to this turn's row when the
@@ -146,23 +213,32 @@ export function useAgent(host: Host) {
     });
     t.keys.push(...fresh.map((o) => o.key));
     const detail = fresh.find((o) => o.detail)?.detail;
+    // a newer meeting request (the visitor corrected the time) retires the old, unsent button and the details it listed
+    const m = buttons.find((b) => b.key === "meeting");
+    if (m && meeting.current?.row !== t.row) retireMeeting(); // same row: deduped by key already
     if (t.row === null) t.row = add({ kind: "actions", buttons, detail });
     else patch(t.row, (i) => (i.kind === "actions" ? { ...i, buttons: [...i.buttons, ...buttons], detail: i.detail ?? detail } : i));
-  }, [add, patch]);
+    if (m) meeting.current = { row: t.row, id: m.id };
+  }, [add, patch, retireMeeting]);
 
-  /** Runs a button's action. Buttons stay live (until /clear) so a visitor can come back to an older answer. */
+  /** Runs a button's action. Buttons stay live (until /clear) so a visitor can come back to an older answer; a send
+   *  that failed (its action resolves to false) is clickable again so it can be retried. */
   const press = useCallback((rowId: number, buttonId: number) => {
     const go = presses.current.get(buttonId);
     if (!go) return;
-    patch(rowId, (i) => (i.kind === "actions" ? { ...i, buttons: i.buttons.map((b) => (b.id === buttonId ? { ...b, clicked: true } : b)) } : i));
-    go();
+    const mark = (clicked: boolean) => patch(rowId, (i) => (i.kind === "actions" ? { ...i, buttons: i.buttons.map((b) => (b.id === buttonId ? { ...b, clicked } : b)) } : i));
+    mark(true);
+    const r = go();
+    if (r instanceof Promise) void r.then((ok) => { if (!ok) mark(false); });
   }, [patch]);
 
+  /** Scrolls the page to the first id that exists, its top at the top of what the visitor can see (beside or above the
+   *  chat, never behind it). On a phone the open panel covers the page, so it closes first. */
   const scroll = useCallback((ids: string[]) => {
     const el = ids.map((id) => document.getElementById(id)).find(Boolean);
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
-  }, []);
+    if (el && panelCoversPage()) host.close();
+    if (el) void reveal(el, "start");
+  }, [host]);
 
   /** A scroll target's display name for its button. */
   const sectionName = useCallback((target: string) => {
@@ -176,7 +252,7 @@ export function useAgent(host: Host) {
 
   /** Turns a fallback server action (a record name, never a URL the model wrote) into an offer. */
   const offerAction = useCallback((a: ChatAction) => {
-    if (a.type === "open_link") return offer(`link:${a.url}`, a.label.includes("↗") ? a.label : `${a.label} ↗`, () => window.open(a.url, "_blank", "noopener,noreferrer"));
+    if (a.type === "open_link") return offer(`link:${a.url}`, a.label.includes("↗") ? a.label : `${a.label} ↗`, () => { window.open(a.url, "_blank", "noopener,noreferrer"); });
     if (a.type === "open_composer") return offer("compose", "Draft email", () => compose(""));
     const r = resolveTarget(a.target);
     if (r.kind === "case") {
@@ -186,8 +262,9 @@ export function useAgent(host: Host) {
     offer(`scroll:${a.target}`, `↓ Go to ${sectionName(a.target)}`, () => scroll(r.kind === "scroll" ? r.ids : ["work", "top"]));
   }, [offer, compose, host, scroll, sectionName]);
 
-  /** Sends a meeting request the visitor just clicked Send on; the row shows the outcome. Only ever called from that button. */
-  const sendMeeting = useCallback(async (m: Record<string, string>) => {
+  /** Sends a meeting request the visitor just clicked Send on; the row shows the outcome. Only ever called from that
+   *  button. Resolves to whether it went, so a failed send leaves the button clickable for a retry. */
+  const sendMeeting = useCallback(async (m: Record<string, string>): Promise<boolean> => {
     const rid = add({ kind: "tool", name: "Meeting", args: m.email });
     const done = (result: string) => patch(rid, (i) => (i.kind === "tool" ? { ...i, result } : i));
     try {
@@ -197,33 +274,89 @@ export function useAgent(host: Host) {
         body: JSON.stringify({ ...m, times: (m.times ?? "").split("\n"), sessionId: readSession() }),
       });
       const j = (await res.json().catch(() => ({}))) as { error?: string };
-      done(res.ok ? `Sent. Rithvik will reply to ${m.email}` : j.error || "Could not send right now.");
+      done(res.ok ? `Sent. Rithvik will reply to ${m.email}` : `${j.error || "Could not send right now."} The button above still works.`);
+      return res.ok;
     } catch {
-      done("Could not send right now.");
+      done("Could not send right now. The button above still works.");
+      return false;
     }
   }, [add, patch]);
 
+  // A tour outlives the render that started it, so it reads the newest host when it acts.
+  const hostRef = useRef(host);
+  useEffect(() => { hostRef.current = host; });
+  /** Starts a tour on the page; typed chat captions each stop in the log. `ok` false: it didn't start, `reply` says why. */
+  const beginTour = useCallback((kind: TourKind, focus?: string) => startTour(kind, {
+    content: hostRef.current.content, openCase: (s) => hostRef.current.openCase(s), openResume: () => hostRef.current.openResume(),
+    closeLayer: (k) => { hostRef.current.arrange?.({ window: k === "case" ? "project" : k, action: "close" }); },
+    hidePanel: () => hostRef.current.close(),
+    asidePanel: () => { hostRef.current.arrange?.({ window: "chat", spot: "right", size: "small" }); },
+    openPlay: (id) => hostRef.current.openPlay(id), setLite: (on) => hostRef.current.setLite(on),
+    looks: () => {
+      const d = hostRef.current.design;
+      if (!d) return null; // a lab harness without the switcher
+      return { current: d.current, set: (id) => d.setDesign(id, undefined, { silent: true }), // the tour's line names it; no toast
+        offered: d.entries.flatMap((x) => (x.kind === "design" ? [{ id: x.id, name: x.meta.name }] : [])) };
+    },
+  }, { focus, caption: (text) => add({ kind: "answer", text, streaming: false }) }), [add]);
+  /** A tour the visitor asked for directly (/tour, the starter chip): it starts at once, logged as a row. */
+  const tourNow = useCallback((kind: TourKind) => {
+    const r = beginTour(kind);
+    add({ kind: "tool", name: "Tour", args: kind, result: r.ok ? `Narrating the ${kind} tour` : r.reply });
+  }, [add, beginTour]);
+
   /** Handles a model tool call the server already validated; the client re-checks names against content.
    *  Typed chat: side effects only become buttons, so nothing happens until the visitor clicks. Voice mode (`now`):
-   *  the visitor asked out loud, so they happen at once with a tool row, except a meeting request, which still waits. */
-  const runTool = useCallback((e: Extract<AgentEvent, { t: "tool" }>, now = false) => {
+   *  the visitor asked out loud, so they happen at once with a tool row (recruiter mode too: RAG asked first and the
+   *  visitor said yes), except a meeting request, which still waits for a click. `e.payload` is the server-built structure of a tool that has
+   *  one (ValidCall.payload; rebuild it with the feature's parser). A case may return the result text for the voice
+   *  model (or a promise of it), e.g. a toy's own state line; liveTool then sends that instead of the server's reply. */
+  const runTool = useCallback((e: ToolEvent, now = false): void | string | Promise<string> => {
     const a = e.args ?? {};
     const tool = { name: pascal(e.name), args: Object.values(a).map((v) => clip(String(v), 40)).join(", ") };
     // cursor mode is the visitor's go-ahead too: the RAG cursor acts the action out on the page, then it runs
     const cursor = cursorOn();
     const act: typeof offer = (key, label, go, extra) => {
       if (!(now || cursor) || extra?.once) return offer(key, label, go, extra);
-      if (cursor) perform(e.name, a, go); else go();
+      const mine = () => { markActing(); return go(); }; // what RAG opens itself never prompts a co-pilot remark
+      if (cursor) perform(e.name, a, mine); else mine();
       if (!key.startsWith("design:")) add({ kind: "tool", name: tool.name, args: tool.args, result: label.replace(/^[↗↓]\s*/, "") }); // a design switch logs its own row, with undo
     };
     switch (e.name) {
       case "read_code":
         add({ kind: "tool", name: "ReadCode", args: [a.repo, a.path].filter(Boolean).join(", ") || "repos", result: e.result ?? "read" });
         return;
+      case "show_code": {
+        // the page trusts no frame: the walk is rebuilt through its own parser before anything is shown
+        const walk = parseWalk(e.payload), open = host.openCode;
+        // the server already replied "Shown": say otherwise, or RAG would talk about a window nobody sees
+        if (!walk || !open) return "Rejected: the code window could not open here. Explain the code in words instead.";
+        act(`code:${walk.repo}/${walk.path}`, `Walk through ${walk.path}`, () => startCodeWalk(walk, open));
+        return;
+      }
+      case "show_resume": {
+        const walk = parseResumeWalk(e.payload); // rebuilt and re-checked: the page trusts no frame
+        const no = "Rejected: the resume can't be highlighted on this page. Describe those parts of the resume in words instead.";
+        if (!walk) return no;
+        // the server already replied "Shown": the page answers instead, once it knows a resume window came up (recruiter
+        // mode shows the resume inline and has none), or RAG would introduce a walk nobody sees
+        return new Promise<string>((done) => act("resume-walk", "Walk through the resume", () => { void startResumeWalk(walk, () => host.openResume({ window: true })).then((ok) => done(ok ? RESUME_SHOWN : no)); }));
+      }
       case "remember_visitor": // saved on the server; the row keeps it visible that the agent noted it
         add({ kind: "tool", name: "Noted", args: Object.keys(a).join(", "), result: e.result ?? "Noted for Rithvik" });
         return;
-      case "arrange_window": // window layout only: no navigation or data, so it applies at once in typed chat too
+      case "forget_me": // erased on the server; the chip goes with the memory
+        add({ kind: "tool", name: "Forget", args: "", result: e.result ?? "Forgot this visitor" });
+        setUsage((p) => ({ ...p, memory: false }));
+        return;
+      case "arrange_window":
+        // opening or closing a window is a side effect like the others: a button (at once in voice/cursor mode)
+        if (a.action === "open" || a.action === "close") {
+          const key = a.action === "close" ? `close:${a.window}` : OPEN_KEYS[a.window] ?? `open:${a.window}`;
+          act(key, `${a.action === "open" ? "Open" : "Close"} ${WINDOW_NAMES[a.window] ?? a.window}`, () => { host.arrange?.(a); });
+          return;
+        }
+        // moving, resizing or raising what is already open is layout only: no navigation or data, so it applies at once
         add({ kind: "tool", name: tool.name, args: tool.args, result: host.arrange?.(a) ?? "Not available here" });
         return;
       case "local_time":
@@ -237,8 +370,11 @@ export function useAgent(host: Host) {
       case "switch_design": {
         const d = host.design;
         const entry = d?.entries.find((x) => x.id === a.id);
-        if (!d || !entry) return;
+        // no design engine on this page (recruiter mode) or a look it doesn't list: never let the server's "done" stand
+        if (!d || !entry) return now ? "Rejected: the look can't be changed on this page." : undefined;
         const name = entry.kind === "design" ? entry.meta.name : entry.name;
+        // acting at once, the agent may not flash the page: one look change per 3 s, three per 10 s
+        if ((now || cursor) && !lookAllowed()) { if (now) return LOOK_WAIT; host.toast("The look just changed. Ask again in a moment."); return; }
         act(`design:${a.id}`, `Switch to ${name}`, () => {
           const prev = d.current;
           d.setDesign(a.id);
@@ -261,18 +397,65 @@ export function useAgent(host: Host) {
         if (!a.name || !a.email || !a.times) return;
         const detail = [`To: Rithvik`, `Name: ${a.name}`, `Email: ${a.email}`, a.company && `Company: ${a.company}`, a.role && `Role: ${a.role}`,
           `Times: ${a.times.split("\n").join(" · ")}`, a.notes && `Notes: ${a.notes}`].filter((x): x is string => !!x);
-        act("meeting", "Send meeting request", () => void sendMeeting(a), { detail, once: true });
+        act("meeting", "Send meeting request", () => sendMeeting(a), { detail, once: true });
         return;
       }
       case "open_resume": act("resume", "Open resume", host.openResume); return;
-      case "open_recruiter_mode":
-        if (location.pathname !== "/recruiter") act("recruiter", "Open recruiter mode", () => {
-          // mid-conversation by voice: let it finish the sentence, and have the next page resume the session
-          if (!liveActive()) { toRecruiter(); return; }
-          try { sessionStorage.setItem(RESUME_KEY, "1"); } catch { /* voice won't resume */ }
-          void liveQuiet().then(toRecruiter);
-        });
+      case "open_recruiter_mode": {
+        // already there: say so, or the voice would announce a switch that never comes
+        if (location.pathname === "/recruiter") return now ? "Rejected: the visitor is already in recruiter mode." : undefined;
+        const go = () => crossTo("/recruiter");
+        // by voice RAG asked out loud and the visitor said yes, so it switches over (no button, a tool row like the
+        // other voice actions); typed chat and cursor mode keep the button, since leaving the page there is a click
+        if (now && liveActive()) { add({ kind: "tool", name: tool.name, args: tool.args, result: "Switching to recruiter mode" }); go(); }
+        else offer("recruiter", "Open recruiter mode", go);
         return;
+      }
+      case "exit_recruiter_mode": { // the way back out, the same way in
+        if (location.pathname !== "/recruiter") return now ? "Rejected: the visitor is already on the full site, not in recruiter mode." : undefined;
+        const go = () => crossTo("/");
+        if (now && liveActive()) { add({ kind: "tool", name: tool.name, args: tool.args, result: "Back to the full site" }); go(); }
+        else offer("full-site", "Back to the full site", go);
+        return;
+      }
+      case "operate": { // a toy, the open project or performance mode, through the toy bus (components/site/play/bus.ts)
+        const label = operateLabel(a);
+        if (!label) return now ? "Rejected: the page can't do that." : undefined; // never let the server's "done" stand
+        const run = () => { play("click"); return operate(a.target, a.action, a, host); };
+        const why = (r: string) => (r.startsWith("Rejected") ? r.replace(/^Rejected:\s*/, "") : "");
+        // typed chat, and always for clearing the artboard or an export: a button, so nothing runs until the visitor clicks
+        if (!(now || cursor) || needsClick(a)) { offer(`op:${label}`, label, () => { void run().then((r) => { if (why(r)) host.toast(why(r)); }); }); return; }
+        // voice (and cursor mode): at once. The row is added once the toy answers, so a refusal ("no project window is
+        // open") never shows as done; the toy's state line goes back to the voice model and is offered as an aside.
+        return new Promise<string>((done) => {
+          const go = () => {
+            void run().then((r) => {
+              add({ kind: "tool", name: tool.name, args: tool.args, result: why(r) || label });
+              done(r);
+              if (now && !why(r)) comment(r);
+            });
+          };
+          if (cursor) perform(e.name, a, go); else go();
+        });
+      }
+      case "draw_diagram": { // voice only: the server grounded every label; the page lays it out and narrates it
+        const p = parseDiagram(e.payload);
+        if (!p.ok) return;
+        add({ kind: "tool", name: "Whiteboard", args: p.spec.title, result: `${p.spec.nodes.length} boxes` });
+        // the reply already went back (RAG talks while the board loads); a board that never comes is explained in words
+        void sketchOnBoard(p.spec, host).then((ok) => { if (!ok) { comment("the whiteboard did not load; explain in words"); host.toast("The whiteboard didn't load"); } });
+        return;
+      }
+      case "show_xray": { // voice only: RAG's own pipeline with this conversation's numbers (all server-built, re-checked here)
+        const p = (e.payload ?? {}) as { meter?: unknown; names?: unknown };
+        const { diagram, stats } = xraySpecs(clampMeter(p.meter), cleanNames(p.names));
+        const card = () => { const s = parseArtifact(stats); if (s.ok) add({ kind: "artifact", spec: s.spec }); };
+        // phones and performance mode get the numbers as a card; so does a whiteboard that didn't load
+        if (host.lite || window.innerWidth < 640) { card(); return; }
+        add({ kind: "tool", name: "XRay", args: "", result: "Drawing the pipeline" });
+        void sketchOnBoard(diagram, host).then((ok) => { if (!ok) card(); });
+        return;
+      }
       case "start_game": {
         const g = GAMES.find((x) => x.id === a.id);
         if (g) act(`game:${g.id}`, `Play ${g.name}`, () => host.openPlay(g.id));
@@ -286,25 +469,66 @@ export function useAgent(host: Host) {
         }
         act("compose", "Draft email", () => compose(a.subject ?? "", a.body ?? ""));
         return;
+      case "start_tour": { // typed: a "Start the tour" button; voice: at once, and the voice hears the tour's own reply
+        if (!isTourKind(a.kind)) return;
+        const kind = a.kind, focus = a.focus;
+        if (!now) { act("tour", "Start the tour", () => { const r = beginTour(kind, focus); if (!r.ok) add({ kind: "note", text: r.reply }); }); return; }
+        const r = beginTour(kind, focus);
+        add({ kind: "tool", name: tool.name, args: tool.args, result: r.ok ? `Narrating the ${kind} tour` : r.reply });
+        return r.reply;
+      }
+      case "tour_control": { // steering a tour already on screen: applies at once
+        const r = tourControl(a.action ?? "");
+        add({ kind: "tool", name: tool.name, args: tool.args, result: r });
+        return r;
+      }
+      case "set_copilot": { // voice only ("stop commenting"): the switch in the voice picker follows
+        const on = a.state === "on";
+        setCopilot(on);
+        add({ kind: "tool", name: tool.name, args: tool.args, result: on ? "Co-pilot on" : "Co-pilot off" });
+        return on ? "Co-pilot remarks are on." : "Co-pilot remarks are off: no more unprompted remarks. Say so in a few words.";
+      }
     }
-  }, [add, offer, compose, host, scroll, sectionName, sendMeeting]);
+  }, [add, offer, compose, host, scroll, sectionName, sendMeeting, beginTour]);
 
-  const copy = useCallback((text: string, msg: string) => {
-    navigator.clipboard?.writeText(text).then(() => host.toast(msg), () => {});
+  /** Copies text and says how it went (a toast either way). Resolves to whether the clipboard took it. */
+  const copy = useCallback(async (text: string, msg: string): Promise<boolean> => {
+    try {
+      await navigator.clipboard.writeText(text); // throws when there is no clipboard API (insecure context) or it is refused
+      host.toast(msg);
+      return true;
+    } catch {
+      host.toast("Could not copy: the browser blocked the clipboard");
+      return false;
+    }
   }, [host]);
 
-  /** Copies a read-only link to this conversation (the server mints it for the session this tab holds). */
-  const share = useCallback(async () => {
+  /** Copies a read-only link to this conversation (the server mints it for the session this tab holds). Where the
+   *  browser won't take it, the link goes into the chat as a row to copy by hand. `log` (from /share) always adds the row. */
+  const share = useCallback(async (log = false) => {
     if (!sessionId) return;
+    const row = (result: string) => add({ kind: "tool", name: "Share", args: "link", result });
+    // Started while the click is still the current gesture: Safari only allows clipboard writes then, and the link
+    // needs a server round trip first, so the clipboard is handed a promise of the text instead of the text.
+    const link = createShareLink(sessionId).then((r) => { if (!r.ok) throw new Error(r.error); return location.origin + r.path; });
+    let copied = false;
     try {
-      const r = await createShareLink(sessionId);
-      if (!r.ok) return host.toast(r.error);
-      await navigator.clipboard.writeText(location.origin + r.path);
-      host.toast("Link copied · expires in 30 days");
+      if (typeof ClipboardItem === "undefined" || !navigator.clipboard.write) throw new Error("no ClipboardItem");
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": link.then((u) => new Blob([u], { type: "text/plain" })) })]);
+      copied = true;
     } catch {
-      host.toast("Could not copy the link");
+      try { await navigator.clipboard.writeText(await link); copied = true; } catch { /* shown in the chat below instead */ }
     }
-  }, [host, sessionId]);
+    let url: string;
+    try { url = await link; } catch (e) {
+      const why = e instanceof Error && e.message ? e.message : "Could not create a link";
+      host.toast(why);
+      if (log) row(why);
+      return;
+    }
+    if (copied) { host.toast("Link copied · expires in 30 days"); if (log) row("Link copied · expires in 30 days"); }
+    else { host.toast("Copy the link from the chat"); row(`Copy this link (expires in 30 days): ${url}`); }
+  }, [add, host, sessionId]);
 
   // The export reads the latest rows through a ref, so the callbacks below stay stable.
   const itemsRef = useRef(items);
@@ -332,9 +556,9 @@ export function useAgent(host: Host) {
     try {
       const r = await fetch("/api/chat/usage", { cache: "no-store", headers: adminHeaders() });
       if (!r.ok) return;
-      const j = (await r.json()) as { admin?: boolean; limit?: number; remaining?: number; reset?: number | null; voice?: { limit: number; remaining: number; reset: number | null } | null };
+      const j = (await r.json()) as { admin?: boolean; limit?: number; remaining?: number; reset?: number | null; voice?: { limit: number; remaining: number; reset: number | null } | null; memory?: boolean };
       setUsage((p) => (j.admin ? { ...p, admin: true }
-        : { ...p, limit: j.limit, remaining: j.remaining, reset: j.reset ?? undefined, voice: j.voice ? { limit: j.voice.limit, remaining: j.voice.remaining, reset: j.voice.reset ?? undefined } : p.voice }));
+        : { ...p, limit: j.limit, remaining: j.remaining, reset: j.reset ?? undefined, voice: j.voice ? { limit: j.voice.limit, remaining: j.voice.remaining, reset: j.voice.reset ?? undefined } : p.voice, memory: j.memory === true }));
     } catch { /* the status bar keeps what it had */ }
   }, []);
 
@@ -351,6 +575,22 @@ export function useAgent(host: Host) {
       }
     } catch { /* fall back to what the last response said */ }
     patch(rid, (i) => (i.kind === "tool" ? { ...i, result: "This visitor, this session", lines: usageLines(u, process.env.NEXT_PUBLIC_CHAT_MODEL, Date.now()) } : i));
+  }, [add, patch]);
+
+  /** "Forget me" from /forget or the status-line chip: erases this browser's memory and shared details on the server,
+   *  then reports what happened as a row. */
+  const forgetMe = useCallback(async () => {
+    const rid = add({ kind: "tool", name: "Forget", args: "", result: "forgetting…" });
+    let result = "Could not reach the server; try again, or email Rithvik to delete everything";
+    try {
+      const r = await fetch("/api/agent/forget", { method: "POST", headers: adminHeaders() });
+      if (r.ok) {
+        const j = (await r.json()) as { forgotten?: boolean };
+        result = j.forgotten ? "Forgot this visitor · logs follow /privacy; email Rithvik to delete everything" : "Nothing remembered about this browser";
+        setUsage((p) => ({ ...p, memory: false }));
+      } else if (r.status === 429) result = "Too many requests; try again later";
+    } catch { /* keeps the could-not-reach result */ }
+    patch(rid, (i) => (i.kind === "tool" ? { ...i, result } : i));
   }, [add, patch]);
 
   /** Marks every answer row of the turn as finished. */
@@ -379,8 +619,10 @@ export function useAgent(host: Host) {
     setBusySince(Date.now());
     const gone = () => run.current !== me; // interrupted or cleared: stop touching the transcript
     const at = Date.now();
-    const context = collectContext({ design: host.design?.current, caseSlug: host.caseSlug ?? undefined, selection: selection.current || undefined });
-    selection.current = ""; // a quote applies to one question
+    const sel = selection.current;
+    const quote = sel.text && Date.now() - sel.at < SELECTION_TTL ? sel.text : undefined;
+    const context = collectContext({ design: host.design?.current, caseSlug: host.caseSlug ?? undefined, selection: quote }, lookPoint());
+    selection.current = { text: "", at: 0 }; // a quote applies to one question
     let sources: Source[] = [];
     let answer = "";
     const finish = () => {
@@ -403,8 +645,9 @@ export function useAgent(host: Host) {
         signal: me.ctl.signal,
         body: JSON.stringify({
           message: q,
-          // Same slice the server keeps (5 messages); only completed exchanges, no notices or interrupted turns.
-          messages: turns.flatMap((t) => [{ role: "user", content: t.q }, { role: "assistant", content: t.a }]).slice(-5),
+          // Whole exchanges only (6 messages), so the oldest answer never arrives without its question; completed
+          // turns only, no notices or interrupted turns.
+          messages: historyMessages(turns),
           offered: turns.slice(-2).flatMap((t) => t.suggestions),
           context,
           sessionId: readSession() ?? undefined,
@@ -510,6 +753,8 @@ export function useAgent(host: Host) {
     run.current = null;
     r?.ctl.abort();
     offers.current = [];
+    shown.current = { row: null, keys: [] }; // the old button row is gone: later buttons start a new one
+    meeting.current = null;
     presses.current.clear();
     undos.current.clear();
     setBusySince(null);
@@ -524,7 +769,7 @@ export function useAgent(host: Host) {
   const submit = useCallback((raw: string): boolean => {
     const q = raw.trim();
     if (!q) return false;
-    const isSlash = q.startsWith("/");
+    const isSlash = q.startsWith("/"), chip = tourChip(q);
     if (!isSlash && cooldown && cooldown.until > Date.now()) {
       add({ kind: "note", tone: "warn", text: "Rate limited. Slash commands still work; questions resume when the timer clears." });
       return false;
@@ -540,13 +785,16 @@ export function useAgent(host: Host) {
         add, clear, scroll, copy, turns, exportMd, usage: showUsage, history: next,
         content: host.content, design: host.design, toggleFull: host.toggleFull, close: host.close,
         openCase: host.openCase, openResume: host.openResume, openComposer: compose,
-        openPlay: host.openPlay, lite: host.lite, setLite: host.setLite, share, canShare: !!sessionId && turns.length > 0, download: downloadChat,
+        openPlay: host.openPlay, lite: host.lite, setLite: host.setLite, share: () => void share(true), canShare: !!sessionId && turns.length > 0, download: downloadChat,
+        canExport: items.some((i) => i.kind === "user"), // the same test as the header's Copy/Download buttons
+        forget: () => void forgetMe(), tour: tourNow,
       });
     }
+    else if (chip) tourNow(chip); // a tour chip: the visitor's own click starts it
     // Starter chips answer instantly from content, with no /api/chat call.
     else if (!answerStarter(q, host.content, add, (a) => setTurns((p) => [...p, { q, a, suggestions: [], at: Date.now() }]))) void converse(q);
     return true;
-  }, [add, clear, compose, converse, cooldown, copy, exportMd, downloadChat, history, host, interrupt, scroll, sessionId, share, showUsage, turns]);
+  }, [add, clear, compose, converse, cooldown, copy, exportMd, downloadChat, forgetMe, history, host, interrupt, items, scroll, sessionId, share, showUsage, turns, tourNow]);
 
   /** ↑/↓ through prompt history; returns the text to put in the input, or null when there is none. */
   const recall = useCallback((dir: 1 | -1): string | null => {
@@ -555,6 +803,8 @@ export function useAgent(host: Host) {
     hIdx.current = r.idx;
     return r.value;
   }, [history]);
+  /** Ends a history walk (the recalled line was edited or cleared): the next ↑ starts from the newest prompt again. */
+  const resetRecall = useCallback(() => { hIdx.current = -1; }, []);
 
   const undo = useCallback((id: number) => {
     const f = undos.current.get(id);
@@ -565,59 +815,72 @@ export function useAgent(host: Host) {
   }, [patch]);
 
   // ---- voice mode (GPT-Live): its transcripts land in the log as ordinary question and answer rows ----
-  const liveRow = useRef<{ who: "user" | "agent"; id: number; text: string } | null>(null);
-  const liveQ = useRef("");
+  // Full duplex: the two speakers' deltas interleave, so lib/voice-turns keeps one open row per speaker.
+  const live = useRef(liveTurns());
+  const liveIds = useRef<Partial<Record<Who, number>>>({}); // each speaker's open row in `items`
   const liveTools = useRef<{ name: string; result: string }[]>([]); // actions taken this voice turn, for the log
-  /** Closes the open live row: an answer stops streaming and joins the history as a turn. */
-  const liveTurnEnd = useCallback(() => {
-    const cur = liveRow.current;
-    liveRow.current = null;
-    if (!cur) return;
-    if (cur.who === "user") { liveQ.current = cur.text; return; }
-    patch(cur.id, (i) => (i.kind === "answer" ? { ...i, streaming: false } : i));
-    const q = liveQ.current, a = cur.text, tools = liveTools.current;
-    liveQ.current = ""; liveTools.current = [];
-    setTurns((p) => [...p, { q, a, suggestions: [], at: Date.now() }]);
+  /** Records one finished voice turn: in the history (which seeds a resumed session) and in the server log. */
+  const liveCommit = useCallback((q: string, a: string) => {
+    const tools = liveTools.current;
+    liveTools.current = [];
+    if (a) setTurns((p) => [...p, { q, a, suggestions: [], at: Date.now() }]); // a question with no answer isn't a turn yet
     // into the server log too, so the dashboard and share links include voice turns
     void fetch("/api/voice/log", { method: "POST", headers: { "Content-Type": "application/json", ...adminHeaders() }, body: JSON.stringify({ sessionId: readSession(), user: q, agent: a, tools }) })
       .then((r) => r.json()).then((j: { sessionId?: string }) => { if (j.sessionId && j.sessionId !== readSession()) { writeSession(j.sessionId); setSessionId(j.sessionId); } })
       .catch(() => { /* the log is best-effort */ });
-  }, [patch]);
-  /** Appends live transcript text, opening a new row whenever the speaker changes. */
-  const liveText = useCallback((who: "user" | "agent", delta: string) => {
-    const cur = liveRow.current;
-    if (cur && cur.who === who) {
-      cur.text += delta;
-      const t = cur.text;
-      patch(cur.id, (i) => (i.kind === "user" || i.kind === "answer" ? { ...i, text: t } : i));
-      return;
+  }, []);
+  /** Applies the grouping's changes to the transcript: rows open, grow and close; answers stop streaming; turns log. */
+  const liveApply = useCallback((ops: TurnOp[]) => {
+    const ids = liveIds.current;
+    for (const op of ops) {
+      if (op.t === "open") ids[op.who] = add(op.who === "user" ? { kind: "user", text: op.text } : { kind: "answer", text: op.text, streaming: true });
+      else if (op.t === "text") {
+        const id = ids[op.who], t = op.text;
+        if (id !== undefined) patch(id, (i) => (i.kind === "user" || i.kind === "answer" ? { ...i, text: t } : i));
+      } else if (op.t === "close") {
+        const id = ids[op.who];
+        delete ids[op.who];
+        if (id !== undefined) patch(id, (i) => (i.kind === "answer" ? { ...i, streaming: false } : i));
+      } else liveCommit(op.q, op.a);
     }
-    liveTurnEnd();
-    const text = delta.replace(/^\s+/, "");
-    const id = add(who === "user" ? { kind: "user", text } : { kind: "answer", text, streaming: true });
-    liveRow.current = { who, id, text };
-  }, [add, patch, liveTurnEnd]);
+  }, [add, patch, liveCommit]);
+  /** Ends voice mode's open rows and logs what is left (voice mode stopped). Safe to call more than once. */
+  const liveTurnEnd = useCallback(() => liveApply(flushTurns(live.current)), [liveApply]);
+  /** Voice mode ended by itself: a lasting row says why and how to pick it back up. */
+  const liveEnded = useCallback((message: string) => add({ kind: "note", tone: "warn", text: message }), [add]);
+  /** Appends one live transcript delta to its speaker's row. */
+  const liveText = useCallback((who: Who, delta: string) => liveApply(feedDelta(live.current, who, delta, Date.now())), [liveApply]);
 
   /** Voice mode: one tool call from the live model. The server validates it (the same gate as typed chat); then it
    *  runs here at once and the result text goes back to the model. */
   const liveTool = useCallback(async (name: string, args: string): Promise<string> => {
-    let j: { call?: { id: string; name: string; args: Record<string, string>; result?: string; artifact?: unknown } | null; reply?: string } = {};
+    let j: { call?: { id: string; name: string; args: Record<string, string>; result?: string; artifact?: unknown; payload?: unknown } | null; reply?: string } = {};
     try {
       const res = await fetch("/api/voice/tool", {
         method: "POST", headers: { "Content-Type": "application/json", ...adminHeaders() },
-        body: JSON.stringify({ name, arguments: args, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+        // lid: this conversation's budgets; X-ray's meter rides along only for show_xray (the server clamps it)
+        body: JSON.stringify({ name, arguments: args, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, lid: liveId(), ...(name === "show_xray" ? { meter: meterNow() } : {}) }),
       });
       j = await res.json();
     } catch { return "Rejected: the action could not run."; }
     const c = j.call;
-    liveTools.current.push({ name, result: j.reply ?? "" });
+    let own: void | string | Promise<string> = undefined; // the page's own result, when the tool has one (a toy's new state)
     if (c) {
+      // each voice action gets its own button row: the last typed turn's row (and its cap) belongs to that turn
+      offers.current = [];
+      shown.current = { row: null, keys: [] };
       if (c.artifact) { const p = parseArtifact(c.artifact); if (p.ok) add({ kind: "artifact", spec: p.spec }); }
-      else runTool({ t: "tool", id: c.id, name: c.name, args: c.args, result: c.result }, true);
+      else own = runTool({ t: "tool", id: c.id, name: c.name, args: c.args, result: c.result, ...(c.payload !== undefined ? { payload: c.payload } : {}) }, true);
       flushOffers();
     }
-    return j.reply ?? "Rejected.";
+    const reply = typeof own === "string" || own instanceof Promise ? await Promise.resolve(own).catch(() => "Rejected: the action failed.") : j.reply ?? "Rejected.";
+    liveTools.current.push({ name, result: reply });
+    return reply;
   }, [add, runTool, flushOffers]);
 
-  return { refreshUsage, liveText, liveTurnEnd, liveTool, items, turns, usage, canExport: items.some((i) => i.kind === "user"), copyChat, downloadChat, canShare: !!sessionId && turns.length > 0, share, history, busySince, cooldown, submit, interrupt, press, recall, undo, clear, copy };
+  /** What the visitor is looking at (design, open case sheet, section in view), without a selection: voice mode's start
+   *  context and its page feed. */
+  const pageContext = useCallback(() => collectContext({ design: host.design?.current, caseSlug: host.caseSlug ?? undefined }, lookPoint()), [host]);
+
+  return { refreshUsage, forgetMe, liveText, liveTurnEnd, liveEnded, liveTool, pageContext, items, turns, usage, canExport: items.some((i) => i.kind === "user"), copyChat, downloadChat, canShare: !!sessionId && turns.length > 0, share, history, busySince, cooldown, submit, interrupt, press, recall, resetRecall, undo, clear, copy };
 }

@@ -1,0 +1,84 @@
+/* Departures: the split-flap cell (the hero name and every section title) and the Dot Matrix portrait effect. */
+
+/* ───────── the flap cell ─────────
+   Each letter cell (.kn-l, from the kinetic name) is a fixed card on a hinge: ::before is the card (two halves, the
+   split between them), the glyph is drawn as two halves too (.kn-g::before = top half of data-b, .kn-g::after =
+   bottom half of data-a) so the split runs through it, and while a flap falls .kn-l::after is that flap (data-f,
+   turned by --fa, lit by --fl). board.ts writes the attributes; with no JS the plain glyph shows on the card. */
+:root[data-design="departures"] .dp-flap {
+  --tw: .7em; --th: 1.16em; --tg: .075em; --tr: .08em; --gy: .085em; --ink: #F2EFE6;
+  --card: linear-gradient(180deg, #303137 0%, #26272C 49.3%, #050506 49.3% 50.7%, #191A1E 50.7%, #222328 100%);
+}
+:root[data-design="departures"] .dp-flap :is(.kn-part, .kn-w) { display: flex; gap: var(--tg); }
+:root[data-design="departures"] .dp-flap .kn-part { flex-wrap: wrap; row-gap: .14em; }
+/* a blank card between words, as on a real board */
+:root[data-design="departures"] .dp-flap .kn-w + .kn-w::before { content: ""; flex: none; width: var(--tw); height: var(--th); border-radius: var(--tr); background: var(--card); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 .05em .1em rgba(0, 0, 0, .55); }
+:root[data-design="departures"] .dp-flap .kn-l { position: relative; flex: none; width: var(--tw); height: var(--th); border-radius: var(--tr); perspective: 3.6em; }
+:root[data-design="departures"] .dp-flap .kn-l::before { content: ""; position: absolute; inset: 0; visibility: visible; border-radius: inherit; background: var(--card);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), inset 0 -1px 0 rgba(0, 0, 0, .5), 0 .05em .1em rgba(0, 0, 0, .55); }
+/* the glyph fills its card; its own text shows only before board.ts takes over (no JS, edit mode) */
+:root[data-design="departures"] .dp-flap .kn-g { inset: 0; left: 0; top: 0; translate: none; display: grid; place-items: center; padding-top: var(--gy); overflow: hidden; border-radius: var(--tr);
+  font-size: 1.06em; line-height: 1; color: var(--ink); text-transform: uppercase; }
+:root[data-design="departures"] .dp-flap .kn-g[data-a] { color: transparent; }
+:root[data-design="departures"] .dp-flap .kn-g[data-a]::before,
+:root[data-design="departures"] .dp-flap .kn-g[data-a]::after { position: absolute; inset: 0; display: grid; place-items: center; padding-top: var(--gy); color: var(--ink); text-transform: uppercase; }
+:root[data-design="departures"] .dp-flap .kn-g[data-a]::before { content: attr(data-b); clip-path: inset(0 0 calc(50% + .025em) 0); }
+:root[data-design="departures"] .dp-flap .kn-g[data-a]::after { content: attr(data-a); clip-path: inset(calc(50% + .025em) 0 0 0); }
+/* the falling flap: a card half with its glyph, turning on the hinge (the centre line) */
+:root[data-design="departures"] .dp-flap .kn-l[data-h]::after { content: attr(data-f); position: absolute; inset: 0; display: grid; place-items: center; padding-top: var(--gy); border-radius: var(--tr);
+  font-size: 1.06em; line-height: 1; color: var(--ink); text-transform: uppercase; background: var(--card);
+  transform: rotateX(var(--fa, 0deg)); filter: brightness(var(--fl, 1)); }
+:root[data-design="departures"] .dp-flap .kn-l[data-h="t"]::after { clip-path: inset(0 0 50% 0); }
+:root[data-design="departures"] .dp-flap .kn-l[data-h="b"]::after { clip-path: inset(50% 0 0 0); }
+
+/* ───────── Dot Matrix ─────────
+   Layers over the photo (portrait-fx.tsx): a dark LED panel, three dot stages (SVG filters) and the sharp photo, each
+   revealed by the same ragged diagonal front (--dp-sweep, slid from 100% 0% to 0% 100%) one after another, so the
+   picture boots up coarse to sharp. Off, they power down in reverse. The hover patch is a hole of radius
+   --dp-dm-r × each layer's share in the finer layers, so the coarser ones show through it. */
+@property --dp-dm-r { syntax: "<length>"; inherits: true; initial-value: 0px; }
+[data-pfx="departures"] { --pfx-off: inset(0); --pfx-on: inset(0); --pfx-cap-bg: rgba(8, 8, 10, .82); --pfx-cap-fg: #FFC533; --dp-dm-x: 50%; --dp-dm-y: 50%;
+  transition: --dp-dm-r 760ms cubic-bezier(.3, .7, .2, 1); }
+[data-pfx="departures"][data-dm-hover] { --dp-dm-r: 58px; transition-duration: 240ms; }
+[data-pfx="departures"] .pfx-scan { display: none; }
+[data-pfx="departures"] .pfx-cap b { font-family: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif; font-size: 11px; font-weight: 600; letter-spacing: .2em; }
+/* the panel: unlit LEDs on black; it powers on first and goes dark last */
+[data-pfx="departures"] .dp-dm-panel { background: radial-gradient(circle, #2B2116 0 .8px, transparent 1.3px) 0 0 / 6px 6px, radial-gradient(120% 100% at 30% 100%, #120E09, #040303 70%);
+  opacity: 0; transition: opacity 280ms ease 860ms; }
+[data-pfx="departures"][data-on] .dp-dm-panel { opacity: 1; transition: opacity 140ms ease 0ms; }
+[data-pfx="departures"] .dp-dm { --dp-hole: 0; --dp-on: 470ms; --dp-off: 0ms;
+  -webkit-mask-image: var(--dp-sweep), radial-gradient(circle calc(var(--dp-dm-r) * var(--dp-hole)) at var(--dp-dm-x) var(--dp-dm-y), transparent 62%, #000 100%);
+  mask-image: var(--dp-sweep), radial-gradient(circle calc(var(--dp-dm-r) * var(--dp-hole)) at var(--dp-dm-x) var(--dp-dm-y), transparent 62%, #000 100%);
+  -webkit-mask-size: 300% 300%, 100% 100%; mask-size: 300% 300%, 100% 100%;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  -webkit-mask-position: 100% 0%, 0 0; mask-position: 100% 0%, 0 0;
+  -webkit-mask-composite: source-in; mask-composite: intersect;
+  transition: -webkit-mask-position 420ms cubic-bezier(.5, 0, .3, 1) var(--dp-off), mask-position 420ms cubic-bezier(.5, 0, .3, 1) var(--dp-off);
+  will-change: transform; /* its own layer: the mask moves, the filtered dots under it are drawn once */ }
+[data-pfx="departures"][data-on] .dp-dm { -webkit-mask-position: 0% 100%, 0 0; mask-position: 0% 100%, 0 0;
+  transition: -webkit-mask-position 540ms cubic-bezier(.45, .05, .3, 1) var(--dp-on), mask-position 540ms cubic-bezier(.45, .05, .3, 1) var(--dp-on); }
+@starting-style {
+  [data-pfx="departures"][data-on] .dp-dm { -webkit-mask-position: 100% 0%, 0 0; mask-position: 100% 0%, 0 0; }
+  [data-pfx="departures"][data-on] .dp-dm-panel { opacity: 0; }
+}
+/* the stages, coarse to sharp: on in that order, off in reverse; each sits on its own unlit grid so it hides the one below */
+[data-pfx="departures"] .dp-dm-0 { --dp-on: 120ms; --dp-off: 420ms; }
+[data-pfx="departures"] .dp-dm-1 { --dp-on: 470ms; --dp-off: 280ms; --dp-hole: .34; }
+[data-pfx="departures"] .dp-dm-2 { --dp-on: 820ms; --dp-off: 140ms; --dp-hole: .64; }
+[data-pfx="departures"] .dp-dm-3 { --dp-on: 1170ms; --dp-off: 0ms; --dp-hole: 1; }
+[data-pfx="departures"] :is(.dp-dm-0, .dp-dm-1, .dp-dm-2) { background: radial-gradient(circle, #2B2116 0 .8px, transparent 1.3px) 0 0 / var(--dp-pitch) var(--dp-pitch), #050404; }
+[data-pfx="departures"] .dp-dm > i { position: absolute; inset: 0; background-size: cover; background-position: center; }
+/* resolved: the sharp picture behind a faint pixel grid, the board still showing through */
+[data-pfx="departures"] .dp-dm-3::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, rgba(0, 0, 0, .26) 1px, transparent 1px) 0 0 / 3px 3px, linear-gradient(rgba(0, 0, 0, .2) 1px, transparent 1px) 0 0 / 3px 3px; }
+[data-pfx="departures"] .dp-dm-probe { display: none; }
+
+/* calm: no boot sequence; the effect is the finest LED stage, still */
+html.lite [data-pfx="departures"], html.lite [data-pfx="departures"] * { transition: none !important; }
+html.lite [data-pfx="departures"][data-on] .dp-dm-3 { -webkit-mask-position: 100% 0%, 0 0; mask-position: 100% 0%, 0 0; }
+html.lite [data-pfx="departures"] { --dp-dm-r: 0px !important; }
+@media (prefers-reduced-motion: reduce) {
+  [data-pfx="departures"], [data-pfx="departures"] * { transition: none !important; }
+  [data-pfx="departures"][data-on] .dp-dm-3 { -webkit-mask-position: 100% 0%, 0 0; mask-position: 100% 0%, 0 0; }
+  [data-pfx="departures"] { --dp-dm-r: 0px !important; }
+}

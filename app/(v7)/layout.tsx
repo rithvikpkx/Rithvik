@@ -6,25 +6,20 @@ import EditModeOverlays from "@/components/site/EditModeOverlays";
 import ThemeStyleInjector from "@/components/ThemeStyleInjector";
 import { BOOT_SCRIPT, designById, fontsHref, htmlAttrsFor, isDarkColor } from "@/lib/designs/registry";
 import { getLook, getPalettes } from "@/lib/designs/server";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_URL, cards } from "@/lib/seo";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
-const siteUrl = "https://rithvik.ai"; // the apex is the serving host (www 307s to it); see CLAUDE.md
-const ogAlt = "Rithvik Praveen Kumar — CS + Math @ Purdue"; // kept in sync with app/opengraph-image.alt.txt
-const description =
-  "Software and AI engineer studying CS + Math at Purdue. Brain-computer interfaces, computer vision, and ML small enough for a microcontroller.";
+const siteUrl = SITE_URL; // the apex is the serving host (www 307s to it); see CLAUDE.md
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: { default: "Rithvik Praveen Kumar", template: "%s · Rithvik Praveen Kumar" },
-  description,
-  openGraph: {
-    type: "website", url: siteUrl, siteName: "Rithvik Praveen Kumar", title: "Rithvik Praveen Kumar", description, locale: "en_US",
-    // Declaring openGraph suppresses the opengraph-image file convention, so point at the route by hand.
-    images: [{ url: "/opengraph-image.png", width: 1200, height: 630, alt: ogAlt }],
-  },
-  twitter: { card: "summary_large_image", title: "Rithvik Praveen Kumar", description, images: [{ url: "/opengraph-image.png", width: 1200, height: 630, alt: ogAlt }] },
+  title: { default: SITE_NAME, template: `%s · ${SITE_NAME}` },
+  description: SITE_DESCRIPTION,
+  // no og:url here: every sub-page inherits these cards, and a shared url would attribute them all to the homepage
+  // (sub-pages set their own through pageMeta)
+  ...cards(SITE_NAME, SITE_DESCRIPTION),
   robots: { index: true, follow: true },
   alternates: { canonical: siteUrl },
 };

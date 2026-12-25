@@ -8,14 +8,18 @@
 .vo-spk[aria-pressed="true"], .vo-set[aria-expanded="true"] { color: var(--a-accent); }
 .vo-live[aria-pressed="true"] { color: var(--a-fg); background: color-mix(in srgb, var(--a-accent) 18%, transparent); }
 
-/* ---------- voice mode: the bar comes alive. The orb loop writes --lvl (the visitor's voice) and --out (the agent's)
-   on .agent-bar and its phase in data-live; everything below reads only those. ---------- */
-.agent-bar[data-live] { --v: max(var(--lvl, 0), var(--out, 0));
-  border-color: color-mix(in srgb, var(--a-accent) calc(40% + var(--v) * 60%), var(--a-line));
-  box-shadow: 0 0 0 calc(1px + var(--v) * 5px) color-mix(in srgb, var(--a-accent) 22%, transparent), 0 0 calc(20px + var(--v) * 46px) color-mix(in srgb, var(--a-accent) calc(14% + var(--v) * 30%), transparent);
+/* ---------- voice mode: LiveStage writes the loudness of whoever is talking (--v, 0..1) and the phase (data-live) on
+   .agent-bar; everything below reads only those ---------- */
+.agent-bar[data-live] { min-height: 60px; border-color: color-mix(in srgb, var(--a-accent) calc(40% + var(--v, 0) * 60%), var(--a-line));
+  box-shadow: 0 0 0 calc(1px + var(--v, 0) * 5px) color-mix(in srgb, var(--a-accent) 22%, transparent), 0 0 calc(20px + var(--v, 0) * 46px) color-mix(in srgb, var(--a-accent) calc(14% + var(--v, 0) * 30%), transparent);
   transition: border-color 120ms linear; }
 .vo-stage { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; order: -1; } /* takes the prompt's place */
 .agent-bar[data-live] .ab-input, .agent-bar[data-live] .ab-kbd { display: none; }
+/* the chat panel is closed: the stage stands in for the hidden prompt, so pressing it (or its chevron) reopens the chat */
+.vo-stage[data-reveal] { cursor: pointer; }
+.vo-reveal { width: 30px; height: 30px; margin-left: auto; }
+.vo-reveal .ic { rotate: 180deg; }
+/* the stage (LiveStage.tsx): orb, word, bars */
 .vo-orb { position: relative; flex: none; width: 30px; height: 30px; scale: calc(1 + var(--v, 0) * .55); transition: scale 90ms linear; }
 .vo-orb i { position: absolute; inset: 0; border-radius: 46% 54% 52% 48% / 52% 46% 54% 48%; mix-blend-mode: screen; opacity: .85;
   background: radial-gradient(circle at 35% 30%, #fff 0 8%, transparent 40%), conic-gradient(from 0deg, var(--a-accent), color-mix(in srgb, var(--a-accent) 40%, #9b7bff), color-mix(in srgb, var(--a-accent) 50%, #5ad1ff), var(--a-accent));
@@ -27,41 +31,83 @@
 /* thinking: the orb tightens and spins fast; ready: a slow idle breath */
 .agent-bar[data-live="thinking"] .vo-orb i { animation-duration: 1.2s, 1.1s; }
 .agent-bar[data-live="thinking"] .vo-orb { scale: .9; }
-.agent-bar[data-live="ready"] .vo-orb, .agent-bar[data-live="connecting"] .vo-orb { animation: vo-idle 2.6s ease-in-out infinite; }
+.agent-bar[data-live="ready"] .vo-orb, .agent-bar[data-live="connecting"] .vo-orb, .agent-bar[data-live="switching"] .vo-orb { animation: vo-idle 2.6s ease-in-out infinite; }
 @keyframes vo-idle { 50% { scale: 1.12; } }
-.agent-bar[data-live="connecting"] .vo-orb { opacity: .5; }
-/* the equaliser: five bars riding the louder voice, each with its own gain and phase */
-.vo-eq { display: flex; align-items: center; gap: 3px; height: 22px; }
-.vo-eq i { width: 3px; border-radius: 2px; background: var(--a-accent); height: calc(4px + var(--v, 0) * (10px + 8px * sin(var(--k) * 1.3rad + 1rad)));
-  min-height: 3px; animation: vo-bob 1.1s ease-in-out infinite; animation-delay: calc(var(--k) * -.17s); opacity: .9; transition: height 80ms linear; }
-@keyframes vo-bob { 50% { translate: 0 1.5px; } }
-.agent-bar[data-live="speaking"] .vo-eq i { background: color-mix(in srgb, var(--a-accent) 60%, #fff); }
-.agent-bar[data-live="thinking"] .vo-eq i { height: 4px; animation: vo-wave .9s ease-in-out infinite; animation-delay: calc(var(--k) * -.12s); }
-@keyframes vo-wave { 50% { height: 14px; } }
+.agent-bar[data-live="connecting"] .vo-orb, .agent-bar[data-live="switching"] .vo-orb, .agent-bar[data-live="resting"] .vo-orb { opacity: .5; }
+.ls { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; }
+.ls .vb { color: color-mix(in srgb, var(--a-fg) 58%, var(--a-bg)); } /* the visitor in grey, RAG in the accent colour */
+.agent-bar:is([data-live="speaking"], [data-live="thinking"]) .ls .vb { color: var(--a-accent); }
+.ls-word { flex: none; width: 80px; font: 400 13.5px/1 var(--a-text); color: var(--a-fg); }
+.ls .vb { flex: 1; }
+.agent-bar:is([data-live="resting"], [data-live="connecting"]) .vb { opacity: .5; }
+@media (prefers-reduced-motion: reduce) { .vo-orb { transition: none; } .vo-orb, .vo-orb i { animation: none !important; } }
+html.lite .vo-orb, html.lite .vo-orb i { animation: none !important; }
+/* the voice bars (VoiceBars.tsx): full height, scaled by the frame loop */
+.vb { min-width: 0; height: 38px; display: flex; align-items: center; justify-content: center; gap: 4px; overflow: hidden; }
+.vb i { flex: none; width: 4px; height: 100%; border-radius: 4px; background: currentColor; transform: scaleY(.1); }
+@media (max-width: 560px) { .ls { gap: 8px; } .ls-word { width: 68px; font-size: 13px; } .vb { gap: 2px; } .vb i { width: 3px; } }
 .vo-phase { font: 400 13px/1.2 var(--a-mono); color: var(--a-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.agent-bar[data-live="listening"] .vo-phase, .agent-bar[data-live="speaking"] .vo-phase { color: var(--a-fg); }
-/* the picker: a small card above the bar */
+/* the co-pilot's offer (copilot.ts) while the session rests: readable, in the accent, fading in */
+.vo-hint { color: var(--a-fg); animation: vo-rest-in 260ms var(--a-ease) both; }
+@media (prefers-reduced-motion: reduce) { .vo-hint { animation: none; } }
+html.lite .vo-hint { animation: none; }
+/* a warning before voice mode ends by itself (live.ts): in the accent, with "Keep going" for a quiet stretch */
+.vo-warn { color: var(--a-accent); display: inline-flex; align-items: center; gap: 6px; animation: vo-rest-in 260ms var(--a-ease) both; }
+.vo-keep { padding: 2px 8px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
+.vo-keep:hover { background: color-mix(in srgb, var(--a-accent) 14%, transparent); }
+.vo-keep:focus-visible { outline: 2px solid var(--a-accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .vo-warn { animation: none; } }
+html.lite .vo-warn { animation: none; }
+/* the voice settings card (VoiceSettings.tsx): above the bar, the picked voice at the top, every voice as a row */
 .vo-setw { position: relative; display: grid; }
-.vo-pop { position: absolute; z-index: 5; right: 0; bottom: calc(100% + 12px); width: min(300px, calc(100vw - 32px)); display: grid; gap: 8px; padding: 14px; border-radius: 12px; background: var(--a-bg); color: var(--a-fg); border: 1px solid var(--a-line); box-shadow: 0 18px 40px -16px rgb(0 0 0 / .55); font: 400 12px/1.3 var(--a-mono); text-align: left; }
-.vo-k { color: var(--a-muted); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
-.vo-chips { display: flex; flex-wrap: wrap; gap: 5px; }
-.vo-chips button, .vo-try { border: 1px solid var(--a-line); background: transparent; color: var(--a-fg); border-radius: 6px; padding: 4px 8px; font: inherit; text-transform: capitalize; cursor: pointer; }
-.vo-chips button[aria-checked="true"] { border-color: var(--a-accent); color: var(--a-accent); }
-.vo-chips button:focus-visible, .vo-try:focus-visible { outline: 2px solid var(--a-accent); outline-offset: 1px; }
-.vo-note { color: var(--a-muted); margin-top: -2px; }
-.vo-rate { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
-.vo-rate b { color: var(--a-fg); font-weight: 500; }
-.vo-rate input { grid-column: 1 / -1; width: 100%; accent-color: var(--a-accent); }
-.vo-try { justify-self: start; }
+.vo-pop { position: absolute; z-index: 5; right: 0; bottom: calc(100% + 12px); width: min(372px, calc(100vw - 32px)); max-height: calc(100dvh - 120px); overflow-y: auto; overscroll-behavior: contain;
+  display: grid; gap: 14px; padding: 16px; border-radius: 20px; background: var(--a-bg); color: var(--a-fg); border: 1px solid var(--a-line);
+  box-shadow: 0 30px 70px -28px rgb(0 0 0 / .6); font: 400 13px/1.3 var(--a-text); text-align: left; scrollbar-width: thin; }
+.vs-hero { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px 16px; }
+.vs-hero .vb { grid-column: 1 / -1; color: var(--a-accent); }
+.vs-who { display: grid; gap: 5px; min-width: 0; }
+.vs-name { font: 600 26px/1 var(--a-text); letter-spacing: -.02em; text-transform: capitalize; }
+.vs-note { color: var(--a-muted); }
+.vs-play { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border: 0; border-radius: 50%; background: var(--a-fg); color: var(--a-bg); cursor: pointer; transition: scale 160ms var(--a-spring); }
+.vs-play:hover { scale: 1.08; } .vs-play:active { scale: .94; }
+.vs-play:disabled { opacity: .4; cursor: default; scale: 1; }
+.vs-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.vs-pills button { height: 28px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--a-line); background: transparent; color: var(--a-muted); font: 400 12.5px/1 var(--a-text); cursor: pointer; transition: border-color 160ms ease, color 160ms ease; }
+.vs-pills button[aria-pressed="true"] { border-color: color-mix(in srgb, var(--a-fg) 45%, transparent); color: var(--a-fg); }
+.vs-list { display: grid; gap: 2px; max-height: min(236px, 34dvh); overflow-y: auto; overscroll-behavior: contain; margin: 0 -6px; padding: 3px; scrollbar-width: thin; }
+.vs-row { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 8px; border: 0; border-radius: 9px; background: transparent; color: var(--a-fg); font: 500 13px/1.2 var(--a-text); text-align: left; cursor: pointer; transition: background 160ms ease; }
+.vs-row span:first-child { flex: none; width: 74px; text-transform: capitalize; }
+.vs-row span:last-child { color: var(--a-muted); font-weight: 400; font-size: 12.5px; }
+.vs-row:hover { background: color-mix(in srgb, var(--a-fg) 6%, transparent); }
+.vs-row[aria-checked="true"] { background: color-mix(in srgb, var(--a-fg) 10%, transparent); }
+.vs-fine { color: var(--a-muted); font-size: 12px; margin-top: -4px; }
+.vo-cap { text-transform: capitalize; }
+.vs-rate { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 8px; color: var(--a-muted); }
+.vs-rate b { color: var(--a-fg); font: 500 12.5px/1 var(--a-mono); }
+.vs-rate input { grid-column: 1 / -1; width: 100%; height: 26px; margin: 0; accent-color: var(--a-fg); cursor: pointer; }
+.vs-sws { display: flex; gap: 8px; }
+.vs-sw { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--a-line); background: color-mix(in srgb, var(--a-fg) 3%, transparent); color: var(--a-fg); font: 400 12.5px/1 var(--a-text); cursor: pointer; touch-action: manipulation; }
+.vs-track { position: relative; flex: none; width: 26px; height: 16px; border-radius: 999px; background: color-mix(in srgb, var(--a-fg) 16%, transparent); transition: background 160ms ease; }
+.vs-track span { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--a-bg); box-shadow: 0 1px 2px rgb(0 0 0 / .3); transition: translate 200ms var(--a-spring); }
+.vs-sw[aria-checked="true"] .vs-track { background: var(--a-fg); }
+.vs-sw[aria-checked="true"] .vs-track span { translate: 10px 0; }
+.vs-aloud { display: none; }
+.vo-pop button:focus-visible { outline: 2px solid var(--a-accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .vs-row, .vs-play, .vs-track, .vs-track span { transition: none; } }
+/* phones: the capsule keeps voice mode and settings only (the keyboard has its own dictation; read-aloud moves into
+   the settings card), so the prompt keeps room to type */
+@media (max-width: 560px) {
+  .vo-cap .vo-mic, .vo-cap .vo-spk { display: none; }
+  .vs-aloud { display: flex; }
+}
 .vo-spk[data-speaking="true"] { background: color-mix(in srgb, var(--a-accent) 16%, transparent); }
 .vo-status { font: 400 12px/1 var(--a-mono); color: var(--a-muted); max-width: 11em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vo-status:empty { display: none; }
 .vo-status[data-state="error"] { color: var(--a-accent); }
 @media (max-width: 560px) { .vo-status { max-width: 6.5em; } }
-@media (prefers-reduced-motion: reduce) { .vo-btn, .vo-orb, .vo-eq i { transition: none; } .vo-orb, .vo-orb i, .vo-eq i { animation: none !important; } }
-html.lite .vo-orb, html.lite .vo-orb i, html.lite .vo-eq i { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .vo-btn { transition: none; } }
 
-/* ---------- the voice capsule: voice mode (a seed of the orb), dictation, read-aloud and settings in one glass pill ---------- */
+/* ---------- the voice capsule: voice mode, dictation, read-aloud and settings in one glass pill ---------- */
 .vo-cap { display: inline-flex; align-items: center; gap: 1px; padding: 3px; border-radius: 999px; flex: none;
   background: color-mix(in srgb, var(--a-fg) 5%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a-fg) 10%, transparent), inset 0 1px 0 color-mix(in srgb, #fff 10%, transparent); }
 .vo-cap .vo-btn { width: 32px; height: 32px; }
@@ -73,6 +119,8 @@ html.lite .vo-orb, html.lite .vo-orb i, html.lite .vo-eq i { animation: none !im
   box-shadow: 0 0 10px -2px color-mix(in srgb, var(--a-accent) 70%, transparent); animation: vo-spin 7s linear infinite, vo-seed 3s ease-in-out infinite; transition: scale 260ms var(--a-spring); }
 @keyframes vo-seed { 50% { border-radius: 44% 56% 54% 46% / 54% 44% 56% 46%; } }
 .vo-live:hover .vo-seed { scale: 1.18; box-shadow: 0 0 16px 0 color-mix(in srgb, var(--a-accent) 70%, transparent); }
+@media (prefers-reduced-motion: reduce) { .vo-seed { animation: none; } }
+html.lite .vo-seed { animation: none; }
 /* read-aloud on: a small lit pip instead of a slash */
 .vo-spk[aria-pressed="true"]::before { content: ""; position: absolute; bottom: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--a-accent); box-shadow: 0 0 6px var(--a-accent); }
 .vo-spk[aria-pressed="false"] { opacity: .6; }
@@ -81,9 +129,83 @@ html.lite .vo-orb, html.lite .vo-orb i, html.lite .vo-eq i { animation: none !im
   background: var(--a-fg); color: var(--a-bg); font: 500 11.5px/1 var(--a-mono); opacity: 0; transition: opacity 140ms ease, translate 220ms var(--a-spring); width: auto; height: auto; transform: none; }
 @media (hover: hover) and (pointer: fine) { .vo-cap .vo-btn[data-tip]:hover::after { opacity: 1; translate: -50% 0; } }
 .vo-cap .vo-btn[aria-expanded="true"]::after { opacity: 0 !important; }
-@media (prefers-reduced-motion: reduce) { .vo-seed { animation: none; } }
-html.lite .vo-seed { animation: none; }
+
 /* the shortcut chip steps aside while you type */
 .agent-bar:has(.ab-input:not(:placeholder-shown)) .ab-kbd { opacity: 0; width: 0; padding: 0; border-width: 0; margin: 0; overflow: hidden; }
 .ab-kbd { transition: opacity 160ms ease; }
 .vo-unmute { border: 1px solid var(--a-accent); background: color-mix(in srgb, var(--a-accent) 14%, transparent); color: var(--a-fg); border-radius: 999px; padding: 5px 12px; font: 500 12.5px/1 var(--a-mono); cursor: pointer; }
+
+/* ---------- voice mode, emphasised while the visitor hasn't found it (.agent[data-voice-fresh], components/site/agent/voiceHint) ---------- */
+/* the bar's seed: a soft ring breathes out of it every few seconds, then rests */
+.agent[data-voice-fresh] .vo-live:not([aria-pressed="true"]):not(:disabled)::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; pointer-events: none;
+  border: 1.5px solid var(--a-accent); opacity: 0; animation: vo-ping 3.6s cubic-bezier(.2, .6, .3, 1) infinite; }
+@keyframes vo-ping { 0% { opacity: .8; scale: .8; } 45%, 100% { opacity: 0; scale: 1.8; } }
+
+/* the invite card (VoiceInvite.tsx): above the prompt in the open dock */
+.vo-invite { display: flex; align-items: center; gap: 12px; margin: 8px 12px 0; padding: 9px 9px 9px 12px; border-radius: var(--a-box-r); color: var(--a-fg);
+  background: color-mix(in srgb, var(--a-accent) 7%, transparent); border: 1px solid color-mix(in srgb, var(--a-accent) 30%, var(--a-line));
+  animation: vi-in 320ms var(--a-ease) both; }
+@keyframes vi-in { from { opacity: 0; transform: translateY(6px); } }
+.vo-invite .vo-orb { width: 28px; height: 28px; animation: vo-idle 3.2s ease-in-out infinite; }
+.vo-invite .vo-orb i { mix-blend-mode: normal; } /* screen would wash out on light looks */
+.vo-invite[data-clip="loading"] .vo-orb { opacity: .55; }
+.vo-invite[data-clip="playing"] .vo-orb { animation-duration: .8s; } /* talking: a quick breath and a faster swirl */
+.vo-invite[data-clip="playing"] .vo-orb i { animation-duration: 1.3s, 1.8s; }
+.vi-text { flex: 1; min-width: 0; margin: 0; display: grid; gap: 3px; font: 400 12.5px/1.45 var(--a-mono); }
+.vi-k { color: var(--a-accent); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; }
+.vi-cap { color: var(--a-muted); transition: color 200ms ease; }
+.vo-invite[data-clip="playing"] .vi-cap { color: var(--a-fg); }
+.vi-acts { display: flex; align-items: center; gap: 6px; flex: none; }
+.vi-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 999px; font: 500 12.5px/1 var(--a-mono); white-space: nowrap; cursor: pointer;
+  touch-action: manipulation; transition: border-color 160ms ease, color 160ms ease, box-shadow 160ms ease, transform 160ms var(--a-ease); }
+.vi-btn:active { transform: scale(.96); }
+.vi-btn .ic { width: 13px; height: 13px; }
+.vi-hear { border: 1px solid var(--a-line); background: transparent; color: var(--a-fg); }
+.vi-hear:hover, .vi-hear[aria-pressed="true"] { border-color: var(--a-accent); color: var(--a-accent); }
+/* the primary: the send button's fg-on-bg pair (readable on every look), lit by a seed of the orb */
+.vi-talk { border: 0; padding-left: 8px; background: var(--a-fg); color: var(--a-bg); }
+.vi-talk:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--a-accent) 35%, transparent); }
+.vi-x { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 50%; background: none; color: var(--a-muted); cursor: pointer; }
+.vi-x:hover { color: var(--a-fg); background: color-mix(in srgb, var(--a-fg) 8%, transparent); }
+.vi-x .ic { width: 14px; height: 14px; }
+.vi-btn:focus-visible, .vi-x:focus-visible { outline: 2px solid var(--a-accent); outline-offset: 2px; }
+/* phone width (the dock spans the screen): the line on top, the buttons in a row under it */
+@media (max-width: 640px) {
+  .vo-invite { flex-wrap: wrap; align-items: flex-start; row-gap: 8px; }
+  .vi-text { flex-basis: calc(100% - 40px); }
+  .vi-acts { width: 100%; }
+  .vi-talk { flex: 1; }
+  .vi-x { margin-left: auto; }
+}
+/* stills: no ping, a faint resting ring; the card and its orb don't move */
+@media (prefers-reduced-motion: reduce) {
+  .agent[data-voice-fresh] .vo-live:not([aria-pressed="true"]):not(:disabled)::before { animation: none; opacity: .5; scale: 1; }
+  .vo-invite, .vi-btn { animation: none; transition: none; }
+}
+html.lite .agent[data-voice-fresh] .vo-live:not([aria-pressed="true"]):not(:disabled)::before { animation: none; opacity: .5; scale: 1; }
+html.lite .vo-invite { animation: none; }
+
+/* ---------- standby (Standby.tsx): GPT-Live parks the session after a quiet stretch and speech wakes it ---------- */
+/* resting: the orb dims and slows to a long, shallow breath; the bar's glow settles */
+.vo-rest { position: relative; display: inline-flex; flex: none; }
+.vo-rest-chip { display: inline-flex; align-items: center; gap: 5px; height: 20px; min-width: 20px; justify-content: center; padding: 0 6px; border: 1px solid var(--a-line); border-radius: 999px;
+  background: transparent; color: var(--a-muted); font: 400 11px/1 var(--a-mono); white-space: nowrap; cursor: help; touch-action: manipulation; animation: vo-rest-in 260ms var(--a-ease) both; }
+.vo-rest[data-state="resting"] .vo-rest-chip { padding: 0; width: 20px; opacity: .8; }
+.vo-rest[data-state="waking"] .vo-rest-chip { color: var(--a-fg); border-color: color-mix(in srgb, var(--a-accent) 45%, var(--a-line)); }
+.vo-rest-chip:hover { color: var(--a-fg); opacity: 1; }
+.vo-rest-chip:focus-visible { outline: 2px solid var(--a-accent); outline-offset: 2px; }
+.vo-rest-chip .ic { width: 11px; height: 11px; }
+@keyframes vo-rest-in { from { opacity: 0; scale: .8; } }
+/* the tip: kept in the DOM while the chip shows, so hover only flips visibility (nothing new for a screen reader) */
+.vo-rest-tip { position: absolute; z-index: 5; left: 0; bottom: calc(100% + 10px); width: max-content; max-width: min(260px, calc(100vw - 48px)); padding: 8px 10px; border-radius: 8px;
+  background: var(--a-fg); color: var(--a-bg); font: 400 11.5px/1.45 var(--a-mono); text-align: left; white-space: normal; pointer-events: none;
+  visibility: hidden; opacity: 0; translate: 0 4px; transition: opacity 140ms ease, translate 220ms var(--a-spring), visibility 0s linear 220ms; }
+.vo-rest-tip[data-open="true"], .vo-rest-chip:focus-visible + .vo-rest-tip { visibility: visible; opacity: 1; translate: 0 0; transition-delay: 0s; }
+@media (hover: hover) and (pointer: fine) { .vo-rest-chip:hover + .vo-rest-tip { visibility: visible; opacity: 1; translate: 0 0; transition-delay: 0s; } }
+/* stills: the dim stays, the motion goes */
+@media (prefers-reduced-motion: reduce) { .vo-rest-chip { animation: none; } .vo-rest-tip { transition: none; translate: none; } }
+html.lite .vo-rest-chip { animation: none; }
+
+/* the co-pilot dot on the status line (StatusLine.tsx): voice mode with co-pilot remarks on */
+.agent-status .s-copilot { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.agent-status .s-copilot i { width: 6px; height: 6px; border-radius: 50%; background: var(--a-accent); }

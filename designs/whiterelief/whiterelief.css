@@ -1,0 +1,243 @@
+/* White Relief: the site carved in white plaster under one gallery lamp, high on the right (so every shadow falls
+   down and to the left). A classical serif cut into the wall, a plain grotesque for reading, a quiet mono for labels.
+   Colour arrives only as glaze, as on a della Robbia roundel: cobalt, leaf green, lemon, and the old gold the Purdue P
+   takes on under the pointer. Tokens first, then the hero, the sections, chrome, Play, responsive, calm. */
+:root[data-design="whiterelief"] {
+  --wr-plaster: #EFEBE4; --wr-ivory: #F6F3EE; --wr-shade: #E4DED4; --wr-deep: #D3CBBE;
+  --wr-ink: #2A2622; --wr-ink2: #3E352D; --wr-mut: #5E554C; --wr-name-ink: #6B6157; --wr-wet-ink: #3A3129;
+  --wr-cobalt: #2B4A9B; --wr-cobalt-deep: #1B2F6E; --wr-leaf: #5E8C3A; --wr-lemon: #E8C547;
+  --wr-serif: "Cormorant Garamond", "Cormorant", Garamond, "Times New Roman", Georgia, serif;
+  --wr-sans: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --wr-mono: "DM Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* plaster tooth (a tiled fractal noise at a whisper of alpha) */
+  --wr-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .3 0 0 0 0 .24 .09 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* a six-petal rosette in plaster, lit from the upper right */
+  --wr-rosette: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-20 -20 40 40'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.68' cy='.28' r='.95'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='.55' stop-color='%23F1ECE4'/%3E%3Cstop offset='1' stop-color='%23C9BFB0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cg fill='url(%23g)' stroke='%23B5AA99' stroke-width='.5'%3E%3Cellipse cy='-10' rx='5' ry='8.6'/%3E%3Cellipse cy='-10' rx='5' ry='8.6' transform='rotate(60)'/%3E%3Cellipse cy='-10' rx='5' ry='8.6' transform='rotate(120)'/%3E%3Cellipse cy='-10' rx='5' ry='8.6' transform='rotate(180)'/%3E%3Cellipse cy='-10' rx='5' ry='8.6' transform='rotate(240)'/%3E%3Cellipse cy='-10' rx='5' ry='8.6' transform='rotate(300)'/%3E%3Ccircle r='5.2'/%3E%3C/g%3E%3C/svg%3E");
+  /* the noisy front colour grows through (the Work disc's glaze, inverted by mask-composite) */
+  --wr-bloom: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cfilter id='f' x='-25%25' y='-25%25' width='150%25' height='150%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.04' numOctaves='2' seed='4'/%3E%3CfeDisplacementMap in='SourceGraphic' scale='36' xChannelSelector='R' yChannelSelector='G'/%3E%3C/filter%3E%3Ccircle cx='100' cy='100' r='60' filter='url(%23f)'/%3E%3C/svg%3E");
+  --wr-cast: -6px 9px 16px -7px rgba(70, 52, 34, .34); /* a shadow under the lamp */
+  --wr-raised: inset -1px 1px 0 rgba(255, 255, 255, .95), inset 1px -1.5px 0 rgba(96, 78, 58, .16); /* a lit top-right lip, a shaded bottom-left one */
+  --wr-sunk: inset 2px -2px 5px -1px rgba(96, 78, 58, .22), inset -1px 1px 0 rgba(96, 78, 58, .1), 0 0 0 1px rgba(255, 255, 255, .7);
+  /* chrome */
+  --ui-bg: var(--wr-ivory); --ui-fg: var(--wr-ink); --ui-muted: var(--wr-mut); --ui-accent: var(--wr-cobalt); --ui-accent-fg: #FFFFFF;
+  --ui-line: rgba(42, 38, 34, .18); --ui-field: rgba(42, 38, 34, .05); --ui-font: var(--wr-sans); --ui-mono: var(--wr-mono);
+  --ui-r: 6px; --ui-blur: none;
+  --ui-shadow: 0 0 0 1px rgba(90, 72, 54, .16), var(--wr-raised), -14px 22px 44px -22px rgba(70, 52, 34, .45);
+  --agent-font: var(--wr-mono); --agent-text-font: var(--wr-sans); --agent-r: 10px;
+  /* portrait: the photo set in the wall like a medallion (the shader carves the bead and the wreath round it) */
+  --pt-ring: rgba(90, 72, 54, .28); --pt-ring-w: 1px; --pt-photo-bg: var(--wr-shade); --pt-photo-r: 50%;
+  --pt-shadow: -7px 11px 22px -10px rgba(70, 52, 34, .5);
+  --pt-node-bg: var(--wr-ivory); --pt-node-fg: var(--wr-ink); --pt-node-line: rgba(90, 72, 54, .22); --pt-node-r: 50%;
+  /* cable: a cord of plaster with a cobalt glaze pulse */
+  --pt-sheath: #CFC7BA; --pt-sheath-w: 3px; --pt-body: .6; --pt-edge: rgba(96, 78, 58, .4); --pt-edge-w: 1px; --pt-sheen: rgba(255, 255, 255, .85);
+  --pt-core: #B9AF9F; --pt-glow: var(--wr-cobalt); --pt-head: #4A69C0; --pt-halo: .16;
+  --pt-pulse-a: #C7D3F5; --pt-pulse-m: #4A69C0; --pt-pulse-b: var(--wr-cobalt-deep);
+  /* knowledge graph */
+  --kg-edge: rgba(42, 38, 34, .16); --kg-edge-lit: var(--wr-cobalt); --kg-label: var(--wr-ink2); --kg-font: var(--wr-mono);
+  --kg-me: var(--wr-cobalt); --kg-field: var(--wr-shade); --kg-project: var(--wr-cobalt); --kg-role: var(--wr-leaf); --kg-school: #B39A64; --kg-place: #C2643A;
+  --kg-skill: rgba(42, 38, 34, .4); --kg-card-bg: var(--wr-ivory); --kg-card-fg: var(--wr-ink);
+  /* the shared layout */
+  --ly-head-bg: rgba(239, 235, 228, .9); --ly-line: rgba(42, 38, 34, .13); --ly-soft: #E7E1D7; --ly-display: var(--wr-serif);
+  --ly-name-font: var(--wr-serif); --ly-name-weight: 700; --ly-name-track: -.012em; --ly-head-font: var(--wr-sans);
+  --qz-r: 4px; --qz-tail: 6px; --warp: .7;
+  scrollbar-color: #C9C0B2 var(--wr-plaster);
+}
+:root[data-design="whiterelief"] body { background: var(--wr-plaster); color: var(--wr-ink); }
+:root[data-design="whiterelief"] ::selection { background: #C9D4F2; color: var(--wr-ink); }
+:root[data-design="whiterelief"] :focus-visible { outline: 2px solid var(--wr-cobalt); outline-offset: 3px; }
+
+/* ───────── base: one plaster wall ───────── */
+:root[data-design="whiterelief"] .wr { font: 400 16.5px/1.62 var(--wr-sans); color: var(--wr-ink); background: var(--wr-grain), var(--wr-plaster); }
+:root[data-design="whiterelief"] .wr a { color: inherit; }
+
+/* ───────── header: small capitals on the lintel above the panel; the current one underscored in glaze ───────── */
+:root[data-design="whiterelief"] .ly-head { font-size: 12.5px; letter-spacing: .12em; text-transform: uppercase; }
+:root[data-design="whiterelief"] .ly-head[data-past] { box-shadow: 0 1px 0 rgba(255, 255, 255, .8), 0 8px 18px -14px rgba(70, 52, 34, .4); }
+:root[data-design="whiterelief"] .ly-brand-n { font: 700 18px/1 var(--wr-serif); letter-spacing: .06em; text-transform: none; }
+:root[data-design="whiterelief"] .ly-brand .ly-mk { color: var(--wr-cobalt); }
+:root[data-design="whiterelief"] .ly-nav a { position: relative; color: var(--wr-mut); font-weight: 600; }
+:root[data-design="whiterelief"] .ly-nav a:hover { color: var(--wr-ink); }
+:root[data-design="whiterelief"] .ly-nav a::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 4px; height: 2px; border-radius: 2px; pointer-events: none;
+  background: linear-gradient(90deg, var(--wr-cobalt-deep), #4A69C0 50%, var(--wr-cobalt)); transform: scaleX(0); transform-origin: 0 50%; transition: transform 340ms cubic-bezier(.65, 0, .35, 1); }
+:root[data-design="whiterelief"] .ly-nav a[aria-current="true"] { background: none; color: var(--wr-ink); }
+:root[data-design="whiterelief"] .ly-nav a[aria-current="true"]::after { transform: none; }
+/* "I am Rithvik": a raised plaster plaque */
+:root[data-design="whiterelief"] .ly-iam { height: 36px; border: 0; border-radius: 4px; background: linear-gradient(200deg, #FFFFFF, var(--wr-ivory) 50%, var(--wr-shade)); color: var(--wr-ink);
+  font: 700 12px/1 var(--wr-sans); letter-spacing: .14em; box-shadow: 0 0 0 1px rgba(90, 72, 54, .2), var(--wr-raised), var(--wr-cast); transition: transform 160ms ease, box-shadow 160ms ease; }
+@media (hover: hover) and (pointer: fine) { :root[data-design="whiterelief"] .ly-iam:hover { background: linear-gradient(200deg, #FFFFFF, var(--wr-ivory) 50%, var(--wr-shade)); transform: translate(1px, -1px); box-shadow: 0 0 0 1px rgba(90, 72, 54, .22), var(--wr-raised), -9px 13px 20px -8px rgba(70, 52, 34, .42); } }
+:root[data-design="whiterelief"] .ly-iam:active { transform: none; box-shadow: 0 0 0 1px rgba(90, 72, 54, .22), var(--wr-sunk); }
+
+/* ───────── hero: the carved panel (shader host); the copy on open plaster ───────── */
+/* the same wall in CSS, for the moment before the shader draws and for a browser without WebGL */
+:root[data-design="whiterelief"] .wr-relief { position: absolute; inset: 0; z-index: -1; overflow: hidden;
+  background: radial-gradient(60% 55% at 88% 10%, rgba(255, 238, 210, .45), transparent 70%), var(--wr-grain), var(--wr-plaster); }
+:root[data-design="whiterelief"] .wr-relief canvas { display: block; }
+:root[data-design="whiterelief"] .ly-name { --wr-lx: .8; --wr-ly: -.6; color: var(--wr-name-ink); }
+:root[data-design="whiterelief"] .ly-last { font-weight: 600; font-style: italic; }
+:root[data-design="whiterelief"] .ly-status { display: flex; align-items: center; gap: 12px; font: 500 clamp(1.15rem, 1.7vw, 1.45rem)/1.3 var(--wr-serif); font-style: italic; color: var(--wr-ink2); }
+:root[data-design="whiterelief"] .ly-status::before { content: ""; flex: none; width: 22px; height: 22px; background: var(--wr-rosette) center / contain no-repeat; filter: drop-shadow(-1.5px 2px 1.5px rgba(70, 52, 34, .32)); }
+:root[data-design="whiterelief"] .ly-line { color: var(--wr-mut); }
+:root[data-design="whiterelief"] .ly-recruit { border: 0; border-radius: 4px; background: linear-gradient(200deg, #FFFFFF, var(--wr-ivory) 55%, var(--wr-shade)); -webkit-backdrop-filter: none; backdrop-filter: none;
+  box-shadow: 0 0 0 1px rgba(90, 72, 54, .18), var(--wr-raised), var(--wr-cast); }
+@media (hover: hover) and (pointer: fine) { :root[data-design="whiterelief"] .ly-recruit:hover { box-shadow: 0 0 0 1px var(--wr-cobalt), var(--wr-raised), var(--wr-cast); } }
+:root[data-design="whiterelief"] .ly-recruit-k { font-weight: 600; }
+/* the photo is set into the wall: the shader cuts its bead and wreath; here only its own edge */
+:root[data-design="whiterelief"] .pt .cl-orbit::before { content: none; } /* no glow disc: the wreath is carved there */
+:root[data-design="whiterelief"] .pt .cl-fil { color: #A99E8E; }
+:root[data-design="whiterelief"] .pt .cl-orbit .cl-link { stroke-opacity: 0; }
+:root[data-design="whiterelief"] .pt .cl-orbit .cl-spoke { stroke-opacity: .7; stroke-width: 1; stroke-dasharray: 1 4; }
+/* the buttons are raised plaster medallions; hovered, they take the cobalt glaze */
+:root[data-design="whiterelief"] :is(.ly, .pt) .cl-node { border: 0; font-family: var(--wr-sans); font-weight: 600; letter-spacing: .02em;
+  background: radial-gradient(circle at 66% 28%, #FFFFFF, var(--wr-ivory) 45%, var(--wr-shade)); box-shadow: 0 0 0 1px rgba(90, 72, 54, .18), var(--wr-raised), var(--wr-cast); }
+@media (hover: hover) and (pointer: fine) { :root[data-design="whiterelief"] :is(.ly, .pt) .cl-node:hover { background: radial-gradient(circle at 66% 28%, #8FA6E6, #3A5BB4 32%, var(--wr-cobalt) 62%, var(--wr-cobalt-deep));
+  box-shadow: inset -1px 1px 1px rgba(255, 255, 255, .5), inset 1px -2px 4px rgba(10, 20, 60, .4), -9px 14px 22px -8px rgba(27, 47, 110, .45); } }
+
+/* ───────── sections: each opens on a carved moulding; titles cut into the wall ───────── */
+:root[data-design="whiterelief"] .wr-sec { position: relative; }
+:root[data-design="whiterelief"] .wr-orn { display: flex; align-items: center; gap: 14px; height: 30px; margin-bottom: clamp(18px, 2.4vw, 30px); }
+:root[data-design="whiterelief"] .wr-boss { flex: none; width: 30px; height: 30px; background: var(--wr-rosette) center / contain no-repeat; filter: drop-shadow(-2px 3px 2px rgba(70, 52, 34, .3)); }
+/* the bead: a rounded moulding (lit on top, shaded below) with a thin fillet under it */
+:root[data-design="whiterelief"] .wr-bead { flex: 1; height: 12px;
+  background: linear-gradient(180deg, transparent 0 1px, #FFFFFF 1px 2.5px, var(--wr-ivory) 3.5px, var(--wr-shade) 6px, #C9C0B2 7.5px, rgba(96, 78, 58, .18) 8.5px, transparent 9.5px),
+    linear-gradient(180deg, transparent 10px, rgba(255, 255, 255, .9) 10px 11px, rgba(96, 78, 58, .16) 11px 12px) 0 0 / 100% 100% no-repeat;
+  -webkit-mask: linear-gradient(90deg, #000 70%, transparent); mask: linear-gradient(90deg, #000 70%, transparent); }
+:root[data-design="whiterelief"] .wr-h2 { font: 600 clamp(2.8rem, 6vw, 5.4rem)/.98 var(--wr-serif); letter-spacing: -.01em; color: var(--wr-ink2);
+  text-shadow: .018em -.018em 0 rgba(255, 255, 255, .95), -.03em .045em .05em rgba(70, 52, 34, .26); }
+
+/* work: the disc is a plaster tondo. Every facet is plaster until it is the one shown: then its glaze floods out from
+   the hub through a noisy front (a grey backdrop filter whose mask has a growing hole); a hovered facet blushes */
+:root[data-design="whiterelief"] .wk-disc { filter: drop-shadow(-10px 16px 14px rgba(70, 52, 34, .26)); }
+:root[data-design="whiterelief"] .wk-facet, :root[data-design="whiterelief"] .wk-facet[data-on] { filter: none; }
+:root[data-design="whiterelief"] .wk-facet::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  -webkit-backdrop-filter: grayscale(1) contrast(.5) brightness(1.36) sepia(.1); backdrop-filter: grayscale(1) contrast(.5) brightness(1.36) sepia(.1);
+  background: radial-gradient(70% 70% at 78% 18%, rgba(255, 255, 255, .22), transparent 70%), var(--wr-grain);
+  -webkit-mask: var(--wr-bloom) 50% 50% / 0% 0% no-repeat, linear-gradient(#000, #000); -webkit-mask-composite: xor;
+  mask: var(--wr-bloom) 50% 50% / 0% 0% no-repeat exclude, linear-gradient(#000, #000);
+  transition: -webkit-mask-size 1.2s cubic-bezier(.3, .7, .3, 1), mask-size 1.2s cubic-bezier(.3, .7, .3, 1); }
+:root[data-design="whiterelief"] .wk-facet[data-on]::after { -webkit-mask-size: 360% 360%, 100% 100%; mask-size: 360% 360%, 100% 100%; }
+@media (hover: hover) and (pointer: fine) { :root[data-design="whiterelief"] .wk-facet:not([data-on]):hover::after { -webkit-mask-size: 95% 95%, 100% 100%; mask-size: 95% 95%, 100% 100%; } }
+:root[data-design="whiterelief"] .wk-hub { background: radial-gradient(circle at 66% 30%, #FFFFFF, var(--wr-ivory) 45%, var(--wr-shade)); color: var(--wr-cobalt);
+  box-shadow: 0 0 0 1px rgba(90, 72, 54, .2), inset -2px 2px 1px rgba(255, 255, 255, .95), inset 3px -4px 7px rgba(96, 78, 58, .2), 0 0 0 7px var(--wr-ivory), 0 0 0 8px rgba(90, 72, 54, .16); }
+:root[data-design="whiterelief"] .wk-notch { border-right-color: var(--wr-cobalt); }
+:root[data-design="whiterelief"] .wk-list { border-top-color: rgba(42, 38, 34, .2); }
+:root[data-design="whiterelief"] .wk-list > li { border-bottom: 1px solid rgba(42, 38, 34, .12); box-shadow: 0 1px 0 rgba(255, 255, 255, .7); }
+:root[data-design="whiterelief"] .wk-t { font-family: var(--wr-serif); font-weight: 600; font-size: clamp(1.4rem, 2.1vw, 1.8rem); letter-spacing: 0; }
+:root[data-design="whiterelief"] .wk-item::before { height: 2px; border-radius: 1px; background: linear-gradient(90deg, var(--wr-cobalt-deep), #4A69C0); }
+:root[data-design="whiterelief"] .wk-kind { font-family: var(--wr-mono); }
+@media (hover: hover) and (pointer: fine) { :root[data-design="whiterelief"] .wk-item:hover .wk-t { color: var(--wr-cobalt); } }
+
+/* about: tiles are raised plaster plaques; the stack's chips are small tiles; numbers in the serif */
+:root[data-design="whiterelief"] .ab-tile, :root[data-design="whiterelief"] .ab-play { border: 0; border-radius: 6px; background: var(--wr-grain), linear-gradient(210deg, #FBF9F5, var(--wr-ivory) 45%, #EAE4DA);
+  box-shadow: 0 0 0 1px rgba(90, 72, 54, .14), var(--wr-raised), var(--wr-cast); }
+:root[data-design="whiterelief"] .ab-v, :root[data-design="whiterelief"] .ab-big { font-family: var(--wr-serif); font-weight: 600; letter-spacing: -.01em; }
+:root[data-design="whiterelief"] .ab-k { font-family: var(--wr-mono); color: var(--wr-mut); }
+:root[data-design="whiterelief"] .ab-k .ic { color: var(--wr-cobalt); }
+:root[data-design="whiterelief"] .ab-place[data-key="now"] .ab-clock { color: var(--wr-cobalt); }
+:root[data-design="whiterelief"] .ab-place[data-key="now"] .ab-k::after { background: var(--wr-leaf); box-shadow: 0 0 0 3px rgba(94, 140, 58, .2); }
+:root[data-design="whiterelief"] .ab-seg { background: var(--wr-shade); border-radius: 5px; box-shadow: var(--wr-sunk); }
+:root[data-design="whiterelief"] .ab-seg button { border-radius: 3px; }
+:root[data-design="whiterelief"] .ab-seg button[aria-pressed="true"] { background: var(--wr-ivory); color: var(--wr-ink); box-shadow: var(--wr-raised), -2px 3px 5px -2px rgba(70, 52, 34, .35); }
+:root[data-design="whiterelief"] .ab-chip { border: 0; border-radius: 4px; background: linear-gradient(210deg, #FFFFFF, var(--wr-ivory) 50%, var(--wr-shade)); box-shadow: 0 0 0 1px rgba(90, 72, 54, .2), var(--wr-raised), -2px 3px 5px -2px rgba(70, 52, 34, .35); }
+:root[data-design="whiterelief"] .ab-play[data-loose] .ab-chip[data-held] { box-shadow: 0 0 0 1px rgba(90, 72, 54, .2), var(--wr-raised), -10px 14px 18px -6px rgba(70, 52, 34, .4); }
+:root[data-design="whiterelief"] .ab-go { border-radius: 4px; background: var(--wr-cobalt); color: #FFFFFF; box-shadow: inset -1px 1px 0 rgba(255, 255, 255, .35), -2px 3px 6px -2px rgba(27, 47, 110, .45); }
+:root[data-design="whiterelief"] .ab-play[data-mode="logos"] .ab-chip::after { background: var(--wr-cobalt); color: #FFFFFF; }
+
+/* questions: plaster tablets with the question cut in; turned over, a cobalt-glazed tile with the answer in white */
+:root[data-design="whiterelief"] .qz-face { border: 0; background: var(--wr-grain), linear-gradient(210deg, #FBF9F5, var(--wr-ivory) 45%, #E8E2D8); box-shadow: 0 0 0 1px rgba(90, 72, 54, .16), var(--wr-raised), var(--wr-cast); }
+:root[data-design="whiterelief"] .qz-tile { --warp-line: rgba(90, 72, 54, .3); }
+:root[data-design="whiterelief"] .qz-back { --ui-fg: #FFFFFF; --ui-muted: #D6DEF6; --ly-line: rgba(255, 255, 255, .22); color: #FFFFFF;
+  background: radial-gradient(120% 90% at 100% 0%, rgba(255, 255, 255, .16), transparent 55%), linear-gradient(200deg, #3A5BB4, var(--wr-cobalt) 50%, var(--wr-cobalt-deep));
+  box-shadow: 0 0 0 4px var(--wr-ivory), 0 0 0 5px rgba(90, 72, 54, .18), inset -1px 1px 0 rgba(255, 255, 255, .3), var(--wr-cast); }
+:root[data-design="whiterelief"] .qz-n { color: var(--wr-cobalt); font-family: var(--wr-mono); }
+:root[data-design="whiterelief"] .qz-back .qz-n { color: #E8EDFB; }
+:root[data-design="whiterelief"] .qz-q { font-family: var(--wr-serif); font-weight: 600; font-size: 1.32em; letter-spacing: 0; line-height: 1.15; }
+:root[data-design="whiterelief"] .qz-ask .qz-front { box-shadow: 0 0 0 1px var(--wr-cobalt), var(--wr-raised), var(--wr-cast); }
+:root[data-design="whiterelief"] .qz-input { font: 400 15px/1.5 var(--wr-sans); }
+:root[data-design="whiterelief"] .qz-go { background: var(--wr-cobalt); color: #FFFFFF; box-shadow: inset -1px 1px 0 rgba(255, 255, 255, .35), -2px 3px 6px -2px rgba(27, 47, 110, .45); }
+
+/* contact: a plaster panel in a bead-and-reel moulding with a glazed rosette at each corner; the field is sunk */
+:root[data-design="whiterelief"] .wr-panel { position: relative; padding: 22px; border-radius: 6px; background:
+    radial-gradient(ellipse 6px 3.4px at 50% 50%, #FFFFFF, #EFEAE2 55%, #C6BCAD 90%, transparent 100%) 0 5px / 20px 12px repeat-x,
+    radial-gradient(circle 1.8px at 50% 50%, #FFFFFF, #CFC6B8 80%, transparent 100%) 10px 5px / 20px 12px repeat-x,
+    radial-gradient(ellipse 6px 3.4px at 50% 50%, #FFFFFF, #EFEAE2 55%, #C6BCAD 90%, transparent 100%) 0 calc(100% - 5px) / 20px 12px repeat-x,
+    radial-gradient(circle 1.8px at 50% 50%, #FFFFFF, #CFC6B8 80%, transparent 100%) 10px calc(100% - 5px) / 20px 12px repeat-x,
+    var(--wr-grain), linear-gradient(210deg, #FBF9F5, var(--wr-ivory) 50%, #E9E3D9);
+  box-shadow: 0 0 0 1px rgba(90, 72, 54, .16), var(--wr-raised), -16px 26px 46px -22px rgba(70, 52, 34, .45); }
+:root[data-design="whiterelief"] .wr-corner { position: absolute; width: 34px; height: 34px; border-radius: 50%; pointer-events: none;
+  background: var(--wr-rosette) center / 70% no-repeat, radial-gradient(circle at 64% 30%, #8FA6E6, #3A5BB4 30%, var(--wr-cobalt) 62%, var(--wr-cobalt-deep));
+  box-shadow: 0 0 0 3px var(--wr-ivory), 0 0 0 4px rgba(90, 72, 54, .18), -3px 5px 8px -3px rgba(70, 52, 34, .4); }
+:root[data-design="whiterelief"] .wr-corner:nth-child(1) { left: -10px; top: -10px; }
+:root[data-design="whiterelief"] .wr-corner:nth-child(2) { right: -10px; top: -10px; }
+:root[data-design="whiterelief"] .wr-corner:nth-child(3) { left: -10px; bottom: -10px; }
+:root[data-design="whiterelief"] .wr-corner:nth-child(4) { right: -10px; bottom: -10px; }
+:root[data-design="whiterelief"] .wr-field { position: relative; padding: clamp(28px, 4.5vw, 62px) clamp(18px, 4.5vw, 62px) clamp(12px, 2vw, 24px); border-radius: 3px;
+  background: var(--wr-grain), linear-gradient(200deg, #F1EDE6, #EAE4DA); box-shadow: var(--wr-sunk), inset 6px -8px 14px -10px rgba(96, 78, 58, .4); }
+:root[data-design="whiterelief"] .ly-contact-k { color: var(--wr-cobalt); font-family: var(--wr-serif); font-style: italic; font-size: 1.15rem; letter-spacing: .01em; text-transform: none; }
+:root[data-design="whiterelief"] .ly-contact-h { font: 600 clamp(2.2rem, 4.4vw, 3.8rem)/1.02 var(--wr-serif); letter-spacing: -.01em; color: var(--wr-ink2);
+  text-shadow: .018em -.018em 0 rgba(255, 255, 255, .9), -.03em .045em .05em rgba(70, 52, 34, .22); }
+:root[data-design="whiterelief"] .ly-contact-s { color: var(--wr-mut); }
+:root[data-design="whiterelief"] .ly .cl::before { background: radial-gradient(closest-side, rgba(255, 238, 210, .5), transparent); }
+:root[data-design="whiterelief"] .ly .cl:not(.cl-orbit) .cl-fil { color: #A99E8E; }
+:root[data-design="whiterelief"] .ly .cl:not(.cl-orbit) .cl-fil line { stroke-opacity: .7; stroke-dasharray: 1 5; }
+
+/* footer: the one quiet line */
+:root[data-design="whiterelief"] .ly-foot-mini { font-family: var(--wr-mono); font-size: 11.5px; color: var(--wr-mut); }
+:root[data-design="whiterelief"] .ly-foot-who { font: 600 16px/1 var(--wr-serif); letter-spacing: .04em; color: var(--wr-ink); }
+
+/* ───────── chrome: agent, windows, sheet, toast ───────── */
+[data-design="whiterelief"] .agent { --agent-prompt: "❧"; --agent-dot: "•"; --agent-dot-live: "◦"; --agent-caret: #2B4A9B; } /* a printer's fleuron for a prompt */
+:root[data-design="whiterelief"] .agent-bar { padding-left: 16px; border: 0; box-shadow: 0 0 0 1px rgba(90, 72, 54, .2), var(--wr-raised), -12px 18px 30px -12px rgba(70, 52, 34, .45); }
+:root[data-design="whiterelief"] .agent[data-open="true"] .agent-bar { box-shadow: none; }
+:root[data-design="whiterelief"] .agent-bar:focus-within { box-shadow: 0 0 0 1.5px var(--wr-cobalt), var(--wr-raised), -12px 18px 30px -12px rgba(70, 52, 34, .45); }
+:root[data-design="whiterelief"] .ab-prompt { color: var(--wr-cobalt); }
+:root[data-design="whiterelief"] .ab-input { font: 400 15px/1.4 var(--wr-mono); caret-color: var(--wr-cobalt); }
+:root[data-design="whiterelief"] .ab-input:focus-visible { outline: 0; }
+:root[data-design="whiterelief"] .ab-send { border-radius: 5px; background: var(--wr-cobalt); color: #FFFFFF; box-shadow: inset -1px 1px 0 rgba(255, 255, 255, .35); }
+:root[data-design="whiterelief"] .ab-send.busy { background: var(--wr-ink2); }
+:root[data-design="whiterelief"] .agent-title { font: 700 17px/1 var(--wr-serif); letter-spacing: .04em; }
+:root[data-design="whiterelief"] .at-mark { color: var(--wr-cobalt); }
+:root[data-design="whiterelief"] .t-chip, :root[data-design="whiterelief"] .t-key { border-radius: 4px; }
+:root[data-design="whiterelief"] .t-key.primary { background: var(--wr-cobalt); border-color: var(--wr-cobalt-deep); color: #FFFFFF; }
+:root[data-design="whiterelief"] .agent-status { background: var(--wr-shade); }
+:root[data-design="whiterelief"] .win { border: 0; box-shadow: 0 0 0 1px rgba(90, 72, 54, .22), var(--wr-raised), -18px 28px 56px -24px rgba(70, 52, 34, .5); }
+:root[data-design="whiterelief"] .win-bar { background: linear-gradient(200deg, #FBF9F5, var(--wr-shade)); box-shadow: inset 0 -1px 0 rgba(90, 72, 54, .16); }
+:root[data-design="whiterelief"] .win-title { font: 700 16px/1 var(--wr-serif); letter-spacing: .04em; }
+:root[data-design="whiterelief"] .ui-btn { border-radius: 4px; }
+:root[data-design="whiterelief"] .ui-btn.primary { background: var(--wr-cobalt); color: #FFFFFF; border-color: var(--wr-cobalt-deep); }
+:root[data-design="whiterelief"] input.field, :root[data-design="whiterelief"] textarea.field { border-radius: 4px; background: #FBF9F5; }
+:root[data-design="whiterelief"] .sheet-scrim { background: rgba(42, 38, 34, .36); }
+:root[data-design="whiterelief"] .sheet-body { background: var(--wr-grain), var(--wr-ivory); border-radius: 8px 8px 0 0; box-shadow: 0 -1px 0 rgba(255, 255, 255, .9), 0 -14px 40px -18px rgba(70, 52, 34, .5); }
+:root[data-design="whiterelief"] .case h1 { font: 600 clamp(2.6rem, 5.8vw, 4.4rem)/1 var(--wr-serif); letter-spacing: -.01em; }
+:root[data-design="whiterelief"] .case-kind { font: 400 12px/1 var(--wr-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--wr-cobalt); }
+:root[data-design="whiterelief"] .case .chip { border-radius: 4px; background: var(--wr-shade); }
+:root[data-design="whiterelief"] .toast { border: 0; border-radius: 5px; box-shadow: 0 0 0 1px rgba(90, 72, 54, .2), var(--wr-raised), var(--wr-cast); }
+:root[data-design="whiterelief"] .play-win { --font-d: var(--wr-serif); --chip-bg: var(--wr-shade); --rec-pill-bg: var(--wr-shade); --rec-label: var(--wr-cobalt); --rec-label-ink: #FFFFFF; }
+:root[data-design="whiterelief"] .play-body { background: var(--wr-grain), var(--wr-ivory); }
+:root[data-design="whiterelief"] .g-title { font: 600 2.1rem/1.1 var(--wr-serif); letter-spacing: 0; }
+
+/* ───────── Play field: the workshop bench. A sunk plaster tray, toys in plaster and glaze ───────── */
+:root[data-design="whiterelief"] .pf-wrap {
+  --pf-bg: var(--wr-grain), linear-gradient(200deg, #F1EDE6, #E6E0D6); --pf-fog: #E9E3D9; --pf-grid: rgba(90, 72, 54, .16); --pf-face: #FBF9F5; --pf-edge: rgba(90, 72, 54, .28);
+  --pf-a: var(--wr-cobalt); --pf-b: var(--wr-leaf); --pf-c: var(--wr-lemon); --pf-ink: var(--wr-ink); --pf-line: rgba(42, 38, 34, .2); --pf-tag: var(--wr-ivory);
+  --pf-label: conic-gradient(var(--wr-cobalt), #4A69C0, var(--wr-cobalt-deep), var(--wr-cobalt)); --pf-r: 6px; --pf-vinyl: #2E2A26; --pf-pod: var(--wr-ink2);
+  --pf-shadow: -8px 12px 20px -8px rgba(70, 52, 34, .42); --pf-font: var(--wr-mono);
+}
+
+/* ───────── responsive ───────── */
+@media (max-width: 860px) {
+  :root[data-design="whiterelief"] .ly-head { letter-spacing: .05em; font-size: 11.5px; }
+  :root[data-design="whiterelief"] .ly-nav a::after { left: 7px; right: 7px; }
+  :root[data-design="whiterelief"] .ly-hero { padding-bottom: 72px; } /* room for the panel's foot and the bow under the wreath */
+  :root[data-design="whiterelief"] .wr-panel { padding: 16px 12px; }
+}
+@media (max-width: 480px) {
+  :root[data-design="whiterelief"] .ly-nav a::after { left: 4px; right: 4px; }
+  :root[data-design="whiterelief"] .wr-orn { gap: 10px; }
+  :root[data-design="whiterelief"] .wr-boss { width: 24px; height: 24px; }
+  :root[data-design="whiterelief"] .wr-corner { width: 26px; height: 26px; }
+}
+
+/* ───────── performance mode + reduced motion: a designed still ───────── */
+:root.lite[data-design="whiterelief"] .ly-nav a::after, :root.lite[data-design="whiterelief"] .ly-iam, :root.lite[data-design="whiterelief"] .wk-facet::after { transition: none; }
+:root.lite[data-design="whiterelief"] .wk-disc { filter: none; }
+@media (prefers-reduced-motion: reduce) { :root[data-design="whiterelief"] .ly-nav a::after, :root[data-design="whiterelief"] .ly-iam, :root[data-design="whiterelief"] .wk-facet::after { transition: none; } }

@@ -1,4 +1,5 @@
 /** Pure types and filter parsing for the /admin/chats pages (no server imports, so node:test can load it). */
+import { fromWall } from "../calendar/ics.ts";
 
 export type SessionRow = {
   id: string;
@@ -64,9 +65,35 @@ export function escapeLike(s: string): string {
   return s.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
-/** The day after a YYYY-MM-DD date, as an exclusive upper bound for `created_at`. */
-export function dayAfter(ymd: string): string {
-  return new Date(Date.parse(`${ymd}T00:00:00Z`) + 86_400_000).toISOString();
+/** The owner's timezone for the admin date filters (West Lafayette, Indiana): his "Nov 9" is a day in this zone. */
+export const OWNER_DAY_TZ = "America/Indiana/Indianapolis";
+
+/** Midnight at the start of a YYYY-MM-DD date in `tz`, as an inclusive lower bound for `created_at`. The admin's
+ *  "Nov 9" means his Nov 9, not UTC's, which starts and ends hours apart from it. */
+export function dayStart(ymd: string, tz = "UTC"): string {
+  return new Date(fromWall(Date.parse(`${ymd}T00:00:00Z`), tz)).toISOString();
+}
+
+/** The midnight after a YYYY-MM-DD date in `tz`, as an exclusive upper bound for `created_at`. */
+export function dayAfter(ymd: string, tz = "UTC"): string {
+  // wall-clock arithmetic, then one conversion: a DST day is 23 or 25 hours long
+  return new Date(fromWall(Date.parse(`${ymd}T00:00:00Z`) + 86_400_000, tz)).toISOString();
+}
+
+/** Model tag of voice-mode rows (/api/voice/log): their text was transcribed and reported by the browser. */
+export const VOICE_MODEL = "voice";
+
+/** Whether a stored row may appear on a public share page: everything but the client-reported voice agent text,
+ *  which the server never saw (the realtime audio runs browser to OpenAI) and so cannot vouch for as the agent's. */
+export function isShareable(m: { role: string; model: string | null }): boolean {
+  return !(m.role === "assistant" && m.model === VOICE_MODEL);
+}
+
+/** Splits ids into chunks small enough for one PostgREST `in()` filter, which travels in the URL. */
+export function chunks<T>(xs: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < xs.length; i += size) out.push(xs.slice(i, i + size));
+  return out;
 }
 
 /** "City, Region, CC" from whatever geo parts exist, or an em dash. */

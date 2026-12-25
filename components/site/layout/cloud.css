@@ -1,0 +1,31 @@
+/* The contact cloud (ContactCloud.tsx): four big round buttons (icon over label) floating in a box, a faint filament
+   between them. Two homes: the Contact section (.ly .cl) and, as .cl-orbit, around the hero portrait (.pt). Skins theme
+   both through the portrait node tokens (--pt-node-bg/-fg/-line/-r, --pt-glow, --ui-accent); --cl-size sets the
+   section's diameter, --pt-cl-size the hero's. (:is(.ly, .pt): the /lab harness renders the portrait outside .ly.) */
+:is(.ly, .pt) .cl { --cl-size: 84px; position: relative; width: 100%; height: clamp(290px, 27vw, 350px); margin-top: clamp(20px, 3vw, 36px); touch-action: pan-y; }
+:is(.ly, .pt) .cl::before { content: ""; position: absolute; inset: 4% 8%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--pt-glow, var(--ui-accent)) 15%, transparent), transparent); pointer-events: none; }
+:is(.ly, .pt) .cl-fil { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+:is(.ly, .pt) .cl-fil line { stroke: currentColor; stroke-opacity: .3; stroke-width: 1.25; stroke-dasharray: 2 6; stroke-linecap: round; }
+:is(.ly, .pt) .cl-node { position: absolute; left: 0; top: 0; width: var(--cl-size); height: var(--cl-size); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 0; border-radius: var(--pt-node-r, 50%); border: 1px solid var(--pt-node-line, var(--ui-line)); background: var(--pt-node-bg, var(--ui-bg)); font: 500 12px/1 var(--ui-font); letter-spacing: .01em; text-decoration: none; cursor: pointer; box-shadow: 0 14px 30px -16px rgba(0, 0, 0, .45); will-change: translate; transition: scale 220ms var(--ease-out), box-shadow 220ms ease, background-color 200ms ease, color 200ms ease, border-color 200ms ease; }
+:is(.ly, .pt) .cl a.cl-node, :is(.ly, .pt) .cl button.cl-node { color: var(--pt-node-fg, var(--ui-fg)); } /* one notch up: a look's `a { color: inherit }` (Prism's dark room) must not win */
+:is(.ly, .pt) .cl-node .logo, :is(.ly, .pt) .cl-node .ic { width: 30px; height: 30px; flex: none; }
+:is(.ly, .pt) .cl-node:active { scale: .95; }
+@media (hover: hover) and (pointer: fine) { :is(.ly, .pt) .cl-node:hover { scale: 1.1; background: var(--ui-accent); border-color: var(--ui-accent); box-shadow: 0 22px 40px -16px rgba(0, 0, 0, .55), 0 0 0 6px color-mix(in srgb, var(--ui-accent) 22%, transparent); z-index: 1; }
+  :is(.ly, .pt) .cl a.cl-node:hover, :is(.ly, .pt) .cl button.cl-node:hover { color: var(--ui-accent-fg, var(--ui-bg)); } }
+:is(.ly, .pt) .cl-node:focus-visible { scale: 1.1; z-index: 1; }
+@media (max-width: 520px) { :is(.ly, .pt) .cl { --cl-size: 76px; height: 360px; } :is(.ly, .pt) .cl-node .logo, :is(.ly, .pt) .cl-node .ic { width: 26px; height: 26px; } }
+
+/* around the hero portrait: the box is the square figure, the photo (the hub) sits in its middle, the buttons are
+   sized as a share of the figure, and faint spokes run from the photo's rim to each one */
+.pt .cl-orbit { position: absolute; inset: 0; width: auto; height: auto; margin: 0; }
+.pt .cl-orbit::before { inset: 0; }
+.pt .cl-orbit .cl-node { width: var(--pt-cl-size, 64px); height: var(--pt-cl-size, 64px); gap: 4px; animation: cl-in 560ms var(--ease-out, cubic-bezier(.23, 1, .32, 1)) backwards; animation-delay: calc(260ms + var(--i, 0) * 70ms); }
+.pt .cl-orbit .cl-node .logo, .pt .cl-orbit .cl-node .ic { width: 34%; height: 34%; }
+.pt .cl-orbit .cl-node > span { font-size: min(1em, 11px); white-space: nowrap; } /* on the span, so a look's own button font can't outgrow the small hero button */
+.pt .cl-orbit .cl-spoke { stroke-opacity: .2; stroke-width: 1; stroke-dasharray: 1 5; }
+@keyframes cl-in { from { opacity: 0; transform: scale(.6); } } /* transform, not scale: the hover `scale` stays free once it has run */
+@media (max-width: 400px) { .pt .cl-orbit .cl-node { gap: 2px; } .pt .cl-orbit .cl-node > span { font-size: min(1em, 10px); } }
+
+@media (prefers-reduced-motion: reduce) { :is(.ly, .pt) .cl-node, .pt .cl-orbit .cl-node { transition: none; animation: none; } }
+html.lite :is(.ly, .pt) .cl-node { transition: none; will-change: auto; box-shadow: none; }
+html.lite .pt .cl-orbit .cl-node { animation: none; }

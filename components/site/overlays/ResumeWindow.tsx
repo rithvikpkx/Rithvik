@@ -1,12 +1,42 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import dynamic from "next/dynamic";
+import { useCallback, useContext, useEffect, useRef, useState, useTransition } from "react";
 import { track } from "@/lib/track/bus";
 import Window from "../windows/Window";
 import { useSite } from "../SiteProvider";
-import { useEditMode } from "@/components/EditModeProvider";
-import { resumeSyncing, syncResumeNow, uploadResume } from "@/app/admin/resume-actions";
+import { EditModeContext } from "@/components/EditModeProvider";
+import { resumeSyncing, syncResumeNow } from "@/app/admin/resume-actions";
+import { uploadResumeFile } from "@/lib/resume/upload-client";
+import { RESUME_PAGE_PX } from "@/lib/resume/pure";
+
+// Its own chunk: the walk bar brings the voice runtime with it, and recruiter mode imports this file's helpers up front.
+const ResumeWalkBar = dynamic(() => import("./ResumeWalkBar"), { ssr: false });
 
 type Meta = { sha: string | null; syncedAt?: string; source?: "gdoc" | "upload"; pinned?: boolean };
+
+const fits = new WeakMap<HTMLIFrameElement, ResizeObserver>();
+/** Below this frame width the Doc's page zoomed to fit is too small to read (about 7px text on a phone): it reflows instead. */
+const REFLOW_BELOW = 560;
+/** Zooms the framed resume page (laid out at the Doc's own width, RESUME_PAGE_PX) to the frame's width, now and on
+ *  every resize, so it wraps exactly like the Doc; a phone-narrow frame reflows the text at full size instead. Same
+ *  origin, so the parent can style it. */
+export function fitResumeFrame(f: HTMLIFrameElement) {
+  const html = f.contentDocument?.documentElement, body = f.contentDocument?.body;
+  if (!html || !body) return;
+  const fit = () => {
+    if (!f.clientWidth) return;
+    const narrow = f.clientWidth < REFLOW_BELOW;
+    html.style.zoom = narrow ? "" : String(f.clientWidth / RESUME_PAGE_PX);
+    // inline !important beats the page's own fixed-width rule (cleanResumeHtml)
+    body.style.setProperty("width", narrow ? "auto" : "", narrow ? "important" : "");
+    body.style.setProperty("padding", narrow ? "16px" : "", narrow ? "important" : "");
+  };
+  fit();
+  fits.get(f)?.disconnect(); // a reload brings a new document: one observer per frame
+  const ro = new ResizeObserver(fit);
+  ro.observe(f);
+  fits.set(f, ro);
+}
 
 /** Loads /api/resume/meta (null while loading; `{ sha: null }` on failure, so the summary shows). `fresh` skips the CDN copy. */
 export function useResumeMeta() {
@@ -40,9 +70,7 @@ function ResumeAdmin({ pinned, onChanged }: { pinned: boolean; onChanged: () => 
         const f = e.target.files?.[0];
         e.target.value = ""; // allow re-picking the same file
         if (!f) return;
-        const fd = new FormData();
-        fd.set("file", f);
-        run(() => uploadResume(fd));
+        run(() => uploadResumeFile(f)); // signed-URL upload: a FormData body over 1 MB never reached the action
       }} />
       <span className="win-fine" role="status">{pinned && !status ? "Pinned upload: daily sync is paused" : status}</span>
     </div>
@@ -51,9 +79,10 @@ function ResumeAdmin({ pinned, onChanged }: { pinned: boolean; onChanged: () => 
 
 /** The resume window: the synced PDF (Google Doc is master) when one exists, else a paper-style summary built from site content. */
 export default function ResumeWindow() {
-  const { content: c, close: closeLayer } = useSite();
+  const { content: c, close: closeLayer, layers } = useSite();
   const close = () => closeLayer("resume");
-  const { isEditing } = useEditMode();
+  // Null-safe: /recruiter and the lab harnesses mount this window without EditModeProvider (no admin strip there).
+  const isEditing = useContext(EditModeContext)?.isEditing ?? false;
   const [meta, reload] = useResumeMeta();
   const file = `${c.name.replace(/\s+/g, "-")}-Resume.pdf`;
   const e = c.education;
@@ -67,6 +96,8 @@ export default function ResumeWindow() {
   // the synced Google Doc shows as real page content (/resume.html), which session replays can record and phones
   // render; an uploaded PDF, or a failed export, uses the PDF viewer
   const [docFailed, setDocFailed] = useState(false);
+  // the loaded resume page itself, for the walk bar (a resume walk glows its lines); a new load is a new document
+  const [page, setPage] = useState<Document | null>(null);
   // How long the resume stayed open and how far down it was read (the HTML view reports its scroll), on close.
   const depth = useRef(0);
   useEffect(() => {
@@ -84,12 +115,12 @@ export default function ResumeWindow() {
   const when = meta?.syncedAt && new Date(meta.syncedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   return (
     <Window
-      title={file} icon="file-text" label="Resume" name="resume" className="resume-win" onClose={close}
+      title={file} icon="file-text" label="Resume" name="resume" className="resume-win" onClose={close} opened={layers.resume}
       actions={pdfUrl && <>{docUrl && <a className="ui-btn" href={pdfUrl} target="_blank" rel="noopener">Open PDF</a>}<a className="ui-btn" href={pdfUrl} download={file}>Download</a></>}
     >
       {loading && <ResumeSkeleton />}
       {docUrl && <iframe className="pdf-frame doc-frame" src={docUrl} title="Resume" data-loading={loading || undefined} sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-        onLoad={(e) => { const t = e.currentTarget.contentDocument?.body?.innerText ?? ""; if (t.length < 80) setDocFailed(true); else { setReady(true); watchDepth(e.currentTarget); } }} />}
+        onLoad={(e) => { const t = e.currentTarget.contentDocument?.body?.innerText ?? ""; if (t.length < 80) setDocFailed(true); else { fitResumeFrame(e.currentTarget); setReady(true); setPage(e.currentTarget.contentDocument); watchDepth(e.currentTarget); } }} />}
       {showPdf && !phone && <iframe className="pdf-frame" src={`${pdfUrl}#view=FitH`} title="Resume" data-loading={loading || undefined} onLoad={() => setReady(true)} />}
       {showPdf && phone && (
         <div className="pdf-viewport pdf-open"><a className="ui-btn" href={pdfUrl} target="_blank" rel="noopener">Open PDF</a></div>
@@ -120,6 +151,7 @@ export default function ResumeWindow() {
           <p>{Object.entries(c.stack).slice(0, 2).map(([k, v], i) => <span key={k}>{i ? " · " : ""}<b>{k}:</b> {v.join(", ")}</span>)}</p>
         </div>
       </div>}
+      <ResumeWalkBar doc={docUrl ? page : null} busy={loading} />
       {isEditing && <ResumeAdmin pinned={!!meta?.pinned} onChanged={() => reload(true)} />}
       {/* Work authorization lives only here and in the agent: findable for whoever looks, never a headline. */}
       <p className="win-foot"><span>{loading ? "Loading the latest resume…" : pdfUrl ? `${meta?.source === "upload" ? "Uploaded" : "Synced from Google Docs"} · ${when}` : "Summary of the site content"}</span>{c.workAuth && <span className="win-fine">Work authorization: {c.workAuth}</span>}</p>

@@ -4,6 +4,7 @@ import { adminClient } from "@/lib/supabase-server";
 import { complete, AUX_MODEL } from "@/lib/openai";
 import { describeEvent, offset } from "@/lib/track/views";
 import { isUuid } from "@/lib/agent/obs";
+import { forgetVisitor } from "@/lib/track/store";
 import { requireAuth } from "./auth-helper";
 
 const PROMPT = `You read the activity log of one visit to Rithvik Praveen Kumar's portfolio website and write a short, factual briefing for Rithvik.
@@ -31,7 +32,7 @@ export async function explainVisit(visitId: string): Promise<{ story?: string; e
   const profile = who ? Object.entries(who).filter(([, x]) => x !== null && x !== "").map(([k, x]) => `${k}: ${x}`).join(", ") : "unknown";
   const input = `Visitor: ${profile}\nVisit: started ${v.started_at}, entry ${v.entry_url ?? "?"}, from ${v.referrer ?? "direct"}, design ${v.design ?? "?"}, viewport ${v.viewport ?? "?"}\n\nEvents (offset from start):\n${log || "(none)"}\n\nQuestions they asked the agent:\n${(asked ?? []).map((m) => `- ${String(m.content).slice(0, 300)}`).join("\n") || "(none)"}`;
   try {
-    const r = await complete({ model: AUX_MODEL, maxTokens: 700, reasoningEffort: "low", messages: [{ role: "system", content: PROMPT }, { role: "user", content: input }] });
+    const r = await complete({ model: AUX_MODEL, maxTokens: 700, reasoningEffort: "low", feature: "summary", messages: [{ role: "system", content: PROMPT }, { role: "user", content: input }] });
     const story = r.content.trim().slice(0, 2000);
     if (!story) return { error: "No summary came back." };
     await db.from("visits").update({ story, story_at: new Date().toISOString() }).eq("id", visitId);
@@ -41,4 +42,14 @@ export async function explainVisit(visitId: string): Promise<{ story?: string; e
     console.error("[visits] explain failed:", e instanceof Error ? e.message : e);
     return { error: "Could not write the summary right now." };
   }
+}
+
+/** The owner's Forget button on a visitor page: does exactly what the visitor's own "forget me" does (memory row
+ *  deleted, self-given details cleared, memory turned off for that browser). Admin only. */
+export async function forgetVisitorMemory(fd: FormData): Promise<void> {
+  await requireAuth();
+  const id = fd.get("id");
+  if (!isUuid(id)) return;
+  await forgetVisitor(id);
+  revalidatePath(`/admin/visitors/${id}`);
 }

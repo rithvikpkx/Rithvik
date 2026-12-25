@@ -1,0 +1,308 @@
+/* Night Dunes: a night walk. Deep ultramarine sky, everything else drawn in two inks: black and cream, lettered by
+   hand. One warm colour, the fire, is kept for the camp at the end (the Contact tent and its zipper pull).
+   Tokens first, then the world (the land, the walker, signposts, the camp), the header and hero, the sections
+   (crest, title), the shared bodies, the Fog Map still, the tent, the chrome, and the calm still. */
+:root[data-design="nightdunes"] {
+  --nd-ink: #0C0B12; --nd-cream: #F1E6CA; --nd-fire: #F4A63C; --nd-soft: #DDD3BC; --nd-mut: #CFC7B2;
+  --nd-sky0: #0C1464; --nd-sky1: #14219A; --nd-sky2: #1B2DB6; --nd-deep: #0D1140; --nd-blue: #4C63F2; --nd-pale: #A9B6FF;
+  --nd-panel: rgba(9, 10, 34, .68); --nd-line: rgba(241, 230, 202, .3); --nd-line2: rgba(241, 230, 202, .55);
+  --nd-brush: "Caveat Brush", "Caveat", "Segoe Print", "Bradley Hand", cursive; --nd-hand: "Caveat", "Segoe Print", "Bradley Hand", cursive;
+  --nd-body: "Lora", Georgia, "Times New Roman", serif; --nd-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --nd-box: 22px 9px 19px 11px; /* a box ruled by hand: no two corners alike */
+  --nd-s: .8; /* the land's scale: a stage unit is --nd-s tenths of a vh */
+  /* chrome */
+  --ui-bg: var(--nd-deep); --ui-fg: var(--nd-cream); --ui-muted: var(--nd-mut); --ui-accent: var(--nd-cream); --ui-accent-fg: var(--nd-ink);
+  --ui-line: rgba(241, 230, 202, .3); --ui-field: rgba(241, 230, 202, .09); --ui-font: var(--nd-body); --ui-mono: var(--nd-mono);
+  --ui-r: 12px; --ui-blur: none;
+  --ui-shadow: 0 0 0 1.5px rgba(241, 230, 202, .5), 0 0 0 4px var(--nd-ink), 0 30px 70px -24px rgba(2, 4, 40, .9);
+  --agent-font: var(--nd-mono); --agent-text-font: var(--nd-body); --agent-r: 14px;
+  --warp: .8; --warp-line: var(--nd-line2);
+  /* portrait: the moon. A cream limb, an inked double rim, a halo */
+  --pt-ring: var(--nd-cream); --pt-ring-w: 6px; --pt-photo-bg: var(--nd-cream); --pt-photo-r: 50%;
+  --pt-shadow: 0 0 0 8.5px var(--nd-ink), 0 0 0 10px rgba(241, 230, 202, .6), 0 0 90px 14px rgba(241, 230, 202, .26);
+  --pt-node-bg: var(--nd-ink); --pt-node-fg: var(--nd-cream); --pt-node-line: var(--nd-cream); --pt-node-r: 50%;
+  /* cable: an ink line with a cream core; the pulse runs cream to the two blues */
+  --pt-sheath: var(--nd-ink); --pt-sheath-w: 3px; --pt-body: .7; --pt-edge: rgba(241, 230, 202, .5); --pt-edge-w: 1px; --pt-sheen: rgba(255, 255, 255, .25);
+  --pt-core: var(--nd-cream); --pt-glow: var(--nd-cream); --pt-head: #FFFFFF; --pt-halo: .25; --pt-pulse-a: var(--nd-cream); --pt-pulse-m: var(--nd-pale); --pt-pulse-b: var(--nd-blue);
+  /* the shared layout */
+  --ly-head-bg: rgba(11, 17, 92, .82); --ly-line: var(--nd-line); --ly-soft: var(--nd-panel); --ly-display: var(--nd-brush); --ly-head-font: var(--nd-hand);
+  --ly-name-font: var(--nd-brush); --ly-name-weight: 400; --ly-name-track: 0;
+  --qz-r: 20px; --qz-tail: 7px;
+  color-scheme: dark; scrollbar-color: #2A3BD0 #0C1464;
+}
+@media (max-width: 860px) { :root[data-design="nightdunes"] { --nd-s: .56; } }
+:root[data-design="nightdunes"] body { background: #101A80; color: var(--nd-cream); }
+/* no WebGL: the same night as a gradient, a few stars as dots */
+:root.no-gl[data-design="nightdunes"] body { background: radial-gradient(1.5px 1.5px at 12% 18%, #F1E6CA 99%, transparent), radial-gradient(1.5px 1.5px at 38% 9%, #F1E6CA 99%, transparent), radial-gradient(2px 2px at 71% 14%, #F1E6CA 99%, transparent), radial-gradient(1.5px 1.5px at 86% 30%, #F1E6CA 99%, transparent), radial-gradient(1.5px 1.5px at 55% 34%, #F1E6CA 99%, transparent), linear-gradient(180deg, #0C1464, #14219A 46%, #1B2DB6 78%, #1F33C0) fixed; }
+:root[data-design="nightdunes"] ::selection { background: var(--nd-cream); color: var(--nd-ink); }
+:root[data-design="nightdunes"] :focus-visible { outline: 2px dashed var(--nd-cream); outline-offset: 3px; }
+
+/* ───────── base ───────── */
+:root[data-design="nightdunes"] .nd { font: 400 16.5px/1.62 var(--nd-body); color: var(--nd-cream); }
+:root[data-design="nightdunes"] .nd a { color: inherit; }
+@keyframes nd-twinkle { 0%, 100% { opacity: .9; transform: scale(1) rotate(0deg); } 50% { opacity: .25; transform: scale(.55) rotate(18deg); } }
+@keyframes nd-scarf { 0%, 100% { transform: rotate(-3deg) scaleX(1); } 50% { transform: rotate(7deg) scaleX(1.08); } }
+@keyframes nd-flicker { 0%, 100% { opacity: .9; transform: translate(-50%, -62%) scale(1); } 35% { opacity: .7; transform: translate(-50%, -62%) scale(.93); } 70% { opacity: 1; transform: translate(-50%, -62%) scale(1.05); } }
+@keyframes nd-write { from { clip-path: inset(-30% 100% -40% -10%); } to { clip-path: inset(-30% -30% -40% -10%); } }
+
+/* ───────── the world: the land over the sky ─────────
+   Without the walk (no script yet, or a calm visitor) the land is one still drawing under the first screen and scrolls
+   away with the page. motion.ts sets data-walk: the world is then fixed to the screen and the scroll moves the camera. */
+:root[data-design="nightdunes"] .nd-world { --nd-u: calc(var(--nd-s) * .1vh); position: absolute; z-index: 0; left: 0; top: 0; width: 100%; height: 100vh; overflow: hidden; contain: strict; pointer-events: none; }
+:root[data-design="nightdunes"] .nd[data-walk] .nd-world { position: fixed; inset: 0; height: auto; }
+:root[data-design="nightdunes"] .nd-band { position: absolute; left: 0; bottom: 0; width: calc(var(--nd-u) * var(--len)); height: calc(var(--nd-u) * var(--h)); }
+:root[data-design="nightdunes"] .nd[data-walk] :is(.nd-band, .nd-walker) { will-change: transform; }
+:root[data-design="nightdunes"] .nd-band > svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; }
+/* pen lines keep their width on screen whatever the land's scale, and never fall under a visible hair */
+:root[data-design="nightdunes"] .nd-band path { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+:root[data-design="nightdunes"] .nd-band .nd-d-fill { fill: var(--nd-ink); stroke: none; }
+:root[data-design="nightdunes"] .nd-d-bold { stroke: var(--nd-cream); opacity: .95; }
+:root[data-design="nightdunes"] .nd-d-fine { stroke: var(--nd-cream); opacity: .55; }
+:root[data-design="nightdunes"] .nd-far .nd-d-bold { stroke-width: max(1px, calc(var(--nd-u) * 1.6)); }
+:root[data-design="nightdunes"] .nd-far .nd-d-fine { stroke-width: max(.75px, calc(var(--nd-u) * .8)); }
+/* the middle band is the bright strip the walker reads against: cream sand inked in black */
+:root[data-design="nightdunes"] .nd-mid .nd-d-fill { fill: var(--nd-cream); }
+:root[data-design="nightdunes"] .nd-mid :is(.nd-d-bold, .nd-d-fine) { stroke: var(--nd-ink); }
+:root[data-design="nightdunes"] .nd-mid .nd-d-bold { stroke-width: max(1.2px, calc(var(--nd-u) * 2.4)); }
+:root[data-design="nightdunes"] .nd-mid .nd-d-fine { stroke-width: max(.8px, calc(var(--nd-u) * 1.2)); opacity: .7; }
+:root[data-design="nightdunes"] .nd-near .nd-d-bold { stroke-width: max(1.5px, calc(var(--nd-u) * 3)); }
+:root[data-design="nightdunes"] .nd-near .nd-d-fine { stroke-width: max(.9px, calc(var(--nd-u) * 1.5)); }
+:root[data-design="nightdunes"] .nd-fore .nd-t-edge { stroke: var(--nd-cream); stroke-width: max(2.4px, calc(var(--nd-u) * 6.3)); }
+:root[data-design="nightdunes"] .nd-fore .nd-t-ink { stroke: var(--nd-ink); stroke-width: max(1.4px, calc(var(--nd-u) * 3.7)); }
+/* the walker: 84 x 140 units, standing on its feet */
+:root[data-design="nightdunes"] .nd-walker { position: absolute; left: 0; bottom: 0; width: calc(var(--nd-u) * 84); height: calc(var(--nd-u) * 140); transform-origin: 50% 100%; }
+:root[data-design="nightdunes"] .nd-walker svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+:root[data-design="nightdunes"] .nd-w-edge { fill: none; stroke: var(--nd-cream); stroke-linecap: round; stroke-linejoin: round; }
+:root[data-design="nightdunes"] .nd-w-ink { fill: none; stroke: var(--nd-ink); stroke-linecap: round; stroke-linejoin: round; }
+:root[data-design="nightdunes"] .nd-w-body { fill: var(--nd-ink); stroke: var(--nd-cream); stroke-width: 1.5; stroke-linejoin: round; }
+:root[data-design="nightdunes"] .nd-w-scarf { fill: var(--nd-cream); stroke: var(--nd-ink); stroke-width: 1.2; stroke-linejoin: round; transform-box: view-box; transform-origin: 28px 28px; }
+:root[data-design="nightdunes"] .nd-walker[data-walking] .nd-w-scarf { animation: nd-scarf 1.9s ease-in-out infinite; }
+/* signposts: one where each section begins, placed on the ridge by motion.ts (--x / --y in units, --r its lean) */
+:root[data-design="nightdunes"] .nd-sign { position: absolute; left: calc(var(--nd-u) * var(--x, 0)); bottom: calc(var(--nd-u) * var(--y, 0)); display: none; flex-direction: column; align-items: center; transform: translate(-50%, 0) rotate(var(--r, 0deg)); transform-origin: 50% 100%; }
+:root[data-design="nightdunes"] .nd[data-walk] .nd-world[data-set] .nd-sign:not([hidden]) { display: flex; }
+:root[data-design="nightdunes"] .nd-sign b { display: block; padding: .1em .6em .2em; background: var(--nd-ink); color: var(--nd-cream); border: 1.5px solid var(--nd-cream); border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px; font: 700 clamp(13px, calc(var(--nd-u) * 25), 20px)/1.05 var(--nd-hand); white-space: nowrap; }
+:root[data-design="nightdunes"] .nd-sign i { display: block; width: max(2.5px, calc(var(--nd-u) * 4)); height: calc(var(--nd-u) * 50); margin-top: -1px; border-radius: 2px; background: var(--nd-ink); box-shadow: 0 0 0 1px var(--nd-cream); }
+/* the camp: the tent, its flag and the fire, the only warm things out here */
+:root[data-design="nightdunes"] .nd-camp { position: absolute; left: calc(var(--nd-u) * var(--x, 0)); bottom: calc(var(--nd-u) * var(--y, 0)); width: calc(var(--nd-u) * 270); height: calc(var(--nd-u) * 190); display: none; }
+:root[data-design="nightdunes"] .nd[data-walk] .nd-world[data-set] .nd-camp { display: block; }
+:root[data-design="nightdunes"] .nd-camp svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+:root[data-design="nightdunes"] .nd-c-ink { fill: var(--nd-ink); }
+:root[data-design="nightdunes"] .nd-c-cream { fill: var(--nd-cream); }
+:root[data-design="nightdunes"] .nd-c-line { fill: none; stroke: var(--nd-cream); stroke-width: 3.1; stroke-linecap: round; stroke-linejoin: round; }
+:root[data-design="nightdunes"] .nd-c-pole { fill: none; stroke: var(--nd-cream); stroke-width: 2.4; stroke-linecap: round; }
+:root[data-design="nightdunes"] .nd-c-fire { fill: var(--nd-fire); }
+:root[data-design="nightdunes"] .nd-c-core { fill: #FDE3A2; }
+:root[data-design="nightdunes"] .nd-glow { position: absolute; left: calc(var(--nd-u) * 227); top: calc(var(--nd-u) * (170 + var(--fy, 0))); width: calc(var(--nd-u) * 340); height: calc(var(--nd-u) * 260); border-radius: 50%; transform: translate(-50%, -62%); mix-blend-mode: screen;
+  background: radial-gradient(closest-side, rgba(244, 166, 60, .5), rgba(244, 150, 50, .16) 50%, rgba(244, 150, 50, 0)); }
+:root[data-design="nightdunes"] .nd-world[data-camp] .nd-glow { animation: nd-flicker 1.7s ease-in-out infinite; }
+
+/* ───────── header: lettered by hand ───────── */
+:root[data-design="nightdunes"] .ly-head { font: 700 20px/1 var(--nd-hand); }
+:root[data-design="nightdunes"] .ly-brand-n { font: 400 22px/1 var(--nd-brush); }
+:root[data-design="nightdunes"] .ly-nav a { position: relative; border-radius: 0; padding: 8px 11px 10px; color: var(--nd-soft); }
+:root[data-design="nightdunes"] .ly-nav a[aria-current="true"] { background: none; color: var(--nd-cream); }
+/* the active link is underlined with one stroke of the brush */
+:root[data-design="nightdunes"] .ly-nav a::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 3px; height: 2.5px; border-radius: 60% 40% 70% 30% / 100% 80% 90% 70%; background: var(--nd-cream); transform: scaleX(0) rotate(-1.5deg); transform-origin: 0 50%; transition: transform 250ms ease; }
+:root[data-design="nightdunes"] .ly-nav a[aria-current="true"]::after { transform: scaleX(1) rotate(-1.5deg); }
+@media (hover: hover) and (pointer: fine) { :root[data-design="nightdunes"] .ly-nav a:hover { color: var(--nd-cream); } :root[data-design="nightdunes"] .ly-nav a:hover::after { transform: scaleX(1) rotate(-1.5deg); } }
+/* "I am Rithvik": a cream paper tag, inked round */
+:root[data-design="nightdunes"] .ly-iam { height: 36px; border: 0; border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px; background: var(--nd-cream); color: var(--nd-ink); box-shadow: 0 0 0 1.5px var(--nd-ink), 0 0 0 3px rgba(241, 230, 202, .55); font: 700 19px/1 var(--nd-hand); }
+@media (hover: hover) and (pointer: fine) { :root[data-design="nightdunes"] .ly-iam:hover { background: #FBF4DE; border: 0; rotate: -1.5deg; } }
+@media (max-width: 480px) { :root[data-design="nightdunes"] .ly .ly-nav a { font-size: 16px; padding: 7px 5px 9px; } :root[data-design="nightdunes"] .ly-nav a::after { left: 5px; right: 5px; } }
+
+/* ───────── hero: the copy sits high, the land has the rest of the screen ───────── */
+:root[data-design="nightdunes"] .ly-hero { align-items: start; min-height: 100svh; padding-top: calc(var(--ly-head-h) + clamp(28px, 8.5vh, 130px)); }
+:root[data-design="nightdunes"] .ly-hero-in { align-items: start; }
+:root[data-design="nightdunes"] .nd-hero { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+/* four-point stars that twinkle while the hero is on screen */
+:root[data-design="nightdunes"] .nd-tw { position: absolute; width: max(8px, 1.1vh); aspect-ratio: 1; background: var(--nd-cream); clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); opacity: .85; }
+:root[data-design="nightdunes"] .nd[data-hero][data-walk] .nd-tw { animation: nd-twinkle 3.4s ease-in-out infinite; }
+:root[data-design="nightdunes"] .ly-name { font-size: clamp(3.4rem, 7.8vw, 7.4rem); line-height: .86; color: var(--nd-cream); padding-bottom: .12em; }
+:root[data-design="nightdunes"] .ly-status { font: 700 clamp(1.45rem, 2.1vw, 1.85rem)/1.2 var(--nd-hand); letter-spacing: 0; color: var(--nd-cream); }
+:root[data-design="nightdunes"] .ly-line { color: var(--nd-soft); }
+:root[data-design="nightdunes"] .ly-recruit { border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px; border: 1.5px solid var(--nd-line2); background: rgba(12, 11, 18, .72); -webkit-backdrop-filter: none; backdrop-filter: none; font: 500 14.5px/1.2 var(--nd-body); }
+:root[data-design="nightdunes"] .ly-recruit-k { font: 700 19px/1 var(--nd-hand); }
+/* the moon's halo, behind the portrait */
+:root[data-design="nightdunes"] .nd-halo { position: absolute; left: 50%; top: 50%; width: 92%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; pointer-events: none; background: radial-gradient(closest-side, rgba(241, 230, 202, .2), rgba(241, 230, 202, .06) 62%, transparent); }
+:root[data-design="nightdunes"] .ly .cl-node { font: 700 15px/1 var(--nd-hand); letter-spacing: 0; box-shadow: 0 0 0 3px var(--nd-ink), 0 0 0 4px rgba(241, 230, 202, .35), 0 16px 30px -16px rgba(2, 4, 40, .9); }
+:root[data-design="nightdunes"] .pt .cl-orbit .cl-node > span { font-size: min(1em, 13.5px); }
+:root[data-design="nightdunes"] :is(.ly, .pt) .cl-fil line { stroke: var(--nd-cream); stroke-opacity: .5; stroke-width: 1.5; stroke-dasharray: 3 7; }
+
+/* ───────── sections: a crest, then the title written on ───────── */
+:root[data-design="nightdunes"] .nd-sec { position: relative; }
+:root[data-design="nightdunes"] .nd-crest { display: block; width: clamp(120px, 14vw, 176px); height: auto; margin: 0 0 6px -8px; overflow: visible; }
+:root[data-design="nightdunes"] .nd-crest path { fill: none; stroke: var(--nd-cream); stroke-linecap: round; stroke-linejoin: round; }
+:root[data-design="nightdunes"] .nd-crest-a { stroke-width: 2.4; }
+:root[data-design="nightdunes"] .nd-crest-b { stroke-width: 1.4; opacity: .8; }
+:root[data-design="nightdunes"] .nd-ttl { margin-bottom: clamp(30px, 4.6vw, 60px); }
+:root[data-design="nightdunes"] .nd-ttl-w { display: block; width: fit-content; max-width: 100%; }
+:root[data-design="nightdunes"] .nd-h2 { margin-bottom: 0; font: 400 clamp(3.4rem, 7.4vw, 6.8rem)/.9 var(--nd-brush); letter-spacing: 0; color: var(--nd-cream); }
+/* the brush stroke under it */
+:root[data-design="nightdunes"] .nd-ttl-u { display: block; width: clamp(96px, 13vw, 190px); height: clamp(5px, .62vw, 9px); margin-top: .12em; border-radius: 60% 40% 70% 30% / 100% 80% 90% 70%; background: var(--nd-cream); transform: rotate(-1.4deg); transform-origin: 0 50%; }
+/* written on from the left the first time the title arrives; the stroke follows the letters */
+:root[data-design="nightdunes"] .nd[data-armed] .nd-ttl:not([data-in]) .nd-ttl-w { clip-path: inset(-30% 100% -40% -10%); }
+:root[data-design="nightdunes"] .nd[data-armed] .nd-ttl:not([data-in]) .nd-ttl-u { transform: rotate(-1.4deg) scaleX(0); }
+:root[data-design="nightdunes"] .nd[data-armed] .nd-ttl[data-in] .nd-ttl-w { animation: nd-write 900ms cubic-bezier(.45, 0, .2, 1) backwards; }
+:root[data-design="nightdunes"] .nd[data-armed] .nd-ttl-u { transition: transform 520ms cubic-bezier(.23, 1, .32, 1) 620ms; }
+
+/* work: the art disc as an inked plate, titles lettered */
+:root[data-design="nightdunes"] .wk-disc { filter: drop-shadow(0 26px 50px rgba(2, 4, 40, .8)); }
+:root[data-design="nightdunes"] .wk-hub { background: var(--nd-cream); color: var(--nd-ink); box-shadow: 0 0 0 2px var(--nd-ink), 0 0 0 3.5px rgba(241, 230, 202, .6); }
+:root[data-design="nightdunes"] .wk-notch { border-right-color: var(--nd-cream); }
+:root[data-design="nightdunes"] .wk-t { font-family: var(--nd-brush); font-weight: 400; letter-spacing: 0; }
+:root[data-design="nightdunes"] .wk-item::before { background: var(--nd-cream); border-radius: 60% 40% 70% 30% / 100% 80% 90% 70%; }
+:root[data-design="nightdunes"] .wk-kind { font: 700 16.5px/1.2 var(--nd-hand); letter-spacing: .01em; text-transform: none; color: var(--nd-soft); }
+
+/* about: night-blue cards ruled by hand */
+:root[data-design="nightdunes"] .ab-tile, :root[data-design="nightdunes"] .ab-play { border-radius: var(--nd-box); background: var(--nd-panel); box-shadow: inset 0 0 0 1.5px var(--nd-line2), 0 22px 44px -30px rgba(2, 4, 40, .9); }
+:root[data-design="nightdunes"] .ab-play { border-radius: 26px 11px 22px 13px; }
+:root[data-design="nightdunes"] .ab-k, :root[data-design="nightdunes"] .ab-gk, :root[data-design="nightdunes"] .ab-play-k { font: 700 17px/1 var(--nd-hand); letter-spacing: .01em; text-transform: none; color: var(--nd-soft); }
+:root[data-design="nightdunes"] .ab-v, :root[data-design="nightdunes"] .ab-big { font-family: var(--nd-brush); font-weight: 400; letter-spacing: 0; }
+:root[data-design="nightdunes"] .ab-l { color: var(--nd-soft); }
+:root[data-design="nightdunes"] .ab-seg { background: var(--nd-ink); }
+:root[data-design="nightdunes"] .ab-seg button, :root[data-design="nightdunes"] .ab-go { font: 700 16.5px/1 var(--nd-hand); letter-spacing: 0; }
+:root[data-design="nightdunes"] .ab-seg button[aria-pressed="true"] { background: var(--nd-cream); color: var(--nd-ink); }
+:root[data-design="nightdunes"] .ab-go { background: var(--nd-ink); }
+:root[data-design="nightdunes"] .ab-chip { background: var(--nd-cream); color: var(--nd-ink); box-shadow: 0 0 0 1.5px var(--nd-ink), 0 0 0 2.5px rgba(241, 230, 202, .5), 0 8px 16px -8px rgba(2, 4, 40, .9); }
+:root[data-design="nightdunes"] .ab-play[data-mode="text"] .ab-chip { font: 700 16.5px/1 var(--nd-hand); }
+:root[data-design="nightdunes"] .ab-play[data-mode="logos"] .ab-chip::after { background: var(--nd-ink); color: var(--nd-cream); box-shadow: 0 0 0 1px var(--nd-cream); font: 700 15px/1 var(--nd-hand); }
+:root[data-design="nightdunes"] .ab-play[data-loose] .ab-chip[data-held] { box-shadow: 0 0 0 1.5px var(--nd-ink), 0 0 0 3.5px var(--nd-cream), 0 16px 28px -10px rgba(2, 4, 40, .9); }
+
+/* ───────── Fog Map: the places sit on a night map under cloud ─────────
+   The tiles are spaced out so the land shows between and around them, and are smoked glass: it shows through dimly
+   (dark enough that cream text keeps its contrast over the palest cloud). A tile deep
+   in the clearing (--nd-lit, from motion.ts) gets a brighter rule. */
+:root[data-design="nightdunes"] .nd-about { position: relative; }
+:root[data-design="nightdunes"] .nd-about > .ab { position: relative; z-index: 1; }
+:root[data-design="nightdunes"] .nd-about .ab-place { margin-block: clamp(34px, 4.6vw, 60px); background: rgba(8, 9, 30, .74); box-shadow: inset 0 0 0 1.5px rgba(241, 230, 202, calc(.42 + var(--nd-lit, 0) * .55)), 0 0 calc(var(--nd-lit, 0) * 34px) -8px rgba(241, 230, 202, .5), 0 20px 36px -26px #02041F; }
+:root[data-design="nightdunes"] .nd-about .ab-place .ab-k .ic { color: var(--nd-cream); }
+:root[data-design="nightdunes"] .ab-place[data-key="now"] .ab-clock { color: var(--nd-cream); }
+:root[data-design="nightdunes"] .ab-place[data-key="now"] .ab-k::after { background: var(--nd-cream); box-shadow: 0 0 8px var(--nd-cream); }
+@media (max-width: 1000px) {
+  /* the places stack: only the outer two keep the wide margin */
+  :root[data-design="nightdunes"] .nd-about .ab-place { margin-block: 0; }
+  :root[data-design="nightdunes"] .nd-about .ab-tile:not(.ab-place) + .ab-place, :root[data-design="nightdunes"] .nd-about .ab-place:first-child { margin-top: 44px; }
+  :root[data-design="nightdunes"] .nd-about .ab-place:last-child { margin-bottom: 44px; }
+}
+/* the still of the same scene, for calm visitors and where there is no WebGL (motion.ts measures --nd-map-t / -h) */
+:root[data-design="nightdunes"] .nd-map { display: none; position: absolute; z-index: 0; left: -6%; right: -6%; top: var(--nd-map-t, 0px); height: var(--nd-map-h, 0px); pointer-events: none;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent), linear-gradient(transparent, #000 24%, #000 76%, transparent); -webkit-mask-composite: source-in; mask: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent), linear-gradient(transparent, #000 24%, #000 76%, transparent); mask-composite: intersect; }
+:root[data-design="nightdunes"] .nd-map i { position: absolute; inset: 0; }
+:root[data-design="nightdunes"] .nd-map-land { background:
+  repeating-radial-gradient(circle at 28% 56%, transparent 0 13px, rgba(241, 230, 202, .16) 13px 14px), repeating-radial-gradient(circle at 76% 34%, transparent 0 17px, rgba(241, 230, 202, .13) 17px 18px),
+  radial-gradient(34% 52% at 28% 56%, #26388F, transparent 72%), radial-gradient(28% 46% at 76% 34%, #1D2E84, transparent 72%), radial-gradient(18% 30% at 52% 74%, #2F55B8, transparent 70%), #0B1247; }
+:root[data-design="nightdunes"] .nd-map-cloud { background: radial-gradient(30% 48% at 6% 28%, rgba(128, 143, 219, .85), transparent 72%), radial-gradient(28% 44% at 96% 72%, rgba(128, 143, 219, .8), transparent 72%), radial-gradient(22% 38% at 62% 100%, rgba(110, 126, 208, .75), transparent 72%), radial-gradient(24% 40% at 40% 0%, rgba(110, 126, 208, .75), transparent 72%), radial-gradient(16% 30% at 90% 8%, rgba(128, 143, 219, .6), transparent 72%); }
+:root.lite[data-design="nightdunes"] .nd-map, :root.no-gl[data-design="nightdunes"] .nd-map { display: block; }
+@media (prefers-reduced-motion: reduce) { :root[data-design="nightdunes"] .nd-map { display: block; } }
+
+/* questions: cards ruled by hand; the answer side is moonlit */
+:root[data-design="nightdunes"] .qz-face { background: var(--nd-panel); border: 1.5px solid var(--nd-line2); box-shadow: 0 24px 46px -30px rgba(2, 4, 40, .9); }
+:root[data-design="nightdunes"] .qz-tile { --warp-line: var(--nd-line2); }
+:root[data-design="nightdunes"] .qz-tile[data-warp] .qz-face { box-shadow: 0 24px 46px -30px transparent; }
+:root[data-design="nightdunes"] .qz-back { background: radial-gradient(90% 80% at 50% 0%, #2638C4, #0E1560 78%); border-color: var(--nd-cream); }
+:root[data-design="nightdunes"] .qz-n, :root[data-design="nightdunes"] .qz-hint, :root[data-design="nightdunes"] .qz-flipback { font: 700 17px/1 var(--nd-hand); letter-spacing: .01em; color: var(--nd-soft); }
+:root[data-design="nightdunes"] .qz-q { font-family: var(--nd-brush); font-weight: 400; letter-spacing: 0; }
+:root[data-design="nightdunes"] .qz-ask .qz-front { border-style: dashed; border-color: var(--nd-line2); }
+:root[data-design="nightdunes"] .qz-go { background: var(--nd-cream); color: var(--nd-ink); box-shadow: 0 0 0 1.5px var(--nd-ink), 0 0 0 3px rgba(241, 230, 202, .5); }
+:root[data-design="nightdunes"] .qz-sent { color: var(--nd-cream); }
+
+/* ───────── contact: the tent. Warm inside, the flap zipped over it (contact.tsx) ───────── */
+:root[data-design="nightdunes"] .nd-tent { position: relative; isolation: isolate; overflow: hidden; border-radius: 30px 12px 26px 14px;
+  --ui-accent: var(--nd-fire); --ui-accent-fg: var(--nd-ink); --ui-muted: #E2D2B0; --pt-glow: var(--nd-fire); --pt-node-bg: #1B0E06; --pt-node-line: rgba(244, 166, 60, .7);
+  background: radial-gradient(90% 80% at 50% 112%, rgba(244, 166, 60, .55), rgba(170, 76, 22, .24) 46%, transparent 76%), linear-gradient(180deg, #2B1608, #1A0D06);
+  box-shadow: 0 0 0 2px var(--nd-ink), 0 0 0 3.5px var(--nd-line2), 0 40px 80px -40px #02041F; }
+:root[data-design="nightdunes"] .nd-tent-in { position: relative; z-index: 0; padding: clamp(34px, 5vw, 60px) clamp(54px, 9.5vw, 132px) clamp(92px, 9vw, 120px); }
+:root[data-design="nightdunes"] .nd-flap-cast { position: absolute; inset: 0; z-index: 1; pointer-events: none; filter: drop-shadow(0 8px 14px rgba(20, 6, 0, .6)); }
+/* the canvas: night ink, pen-hatched, with a cream rule; with no script it hangs open at the sides */
+:root[data-design="nightdunes"] .nd-flap { position: absolute; inset: 0; pointer-events: auto; cursor: grab; user-select: none; -webkit-user-select: none;
+  clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 7% 0, 7% 100%, 93% 100%, 93% 0, 7% 0);
+  background: repeating-linear-gradient(97deg, rgba(241, 230, 202, .075) 0 1.5px, transparent 1.5px 23px), repeating-linear-gradient(-84deg, rgba(241, 230, 202, .045) 0 1px, transparent 1px 37px), radial-gradient(120% 90% at 50% 0%, #1B1D45, #0C0B12 72%);
+  box-shadow: inset 0 0 0 1.5px rgba(241, 230, 202, .4); }
+:root[data-design="nightdunes"] .nd-tent[data-held] .nd-flap, :root[data-design="nightdunes"] .nd-tent[data-held] .nd-zip-grip { cursor: grabbing; }
+:root[data-design="nightdunes"] .nd-flap-note { position: absolute; right: calc(50% + 30px); top: 58%; rotate: -4deg; transform-origin: 100% 50%; font: 700 clamp(19px, 2.2vw, 26px)/1 var(--nd-hand); color: var(--nd-cream); white-space: nowrap; opacity: calc(1 - var(--nd-zip, 1) * 3.2); pointer-events: none; }
+:root[data-design="nightdunes"] .nd-zip { position: absolute; inset: 0; z-index: 2; display: block; width: 100%; height: 100%; pointer-events: none; }
+:root[data-design="nightdunes"] .nd-zip path { fill: none; }
+:root[data-design="nightdunes"] .nd-zip-tape { stroke: #1D1F4C; stroke-width: 9px; stroke-linejoin: round; }
+:root[data-design="nightdunes"] .nd-zip-stitch { stroke: rgba(241, 230, 202, .7); stroke-width: 1.3px; stroke-dasharray: 4.5 3.5; }
+:root[data-design="nightdunes"] .nd-zip-teeth { stroke: var(--nd-cream); stroke-linecap: butt; }
+:root[data-design="nightdunes"] .nd-zip .nd-zip-body { fill: var(--nd-cream); stroke: var(--nd-ink); stroke-width: 1.4; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .5)); }
+:root[data-design="nightdunes"] .nd-zip-bridge { fill: rgba(12, 11, 18, .28); }
+:root[data-design="nightdunes"] .nd-zip-ring { fill: none; stroke: var(--nd-ink); stroke-width: 1.8; }
+/* the pull is the one warm thing on the flap: it is the camp's colour */
+:root[data-design="nightdunes"] .nd-zip .nd-zip-tab { fill: var(--nd-fire); stroke: var(--nd-ink); stroke-width: 1.4; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .5)); }
+:root[data-design="nightdunes"] .nd-zip-hole { fill: rgba(12, 11, 18, .7); }
+:root[data-design="nightdunes"] .nd-zip-grip { position: absolute; z-index: 3; left: 0; top: 0; width: 60px; height: 92px; margin: -26px 0 0 -30px; border-radius: 30px; cursor: grab; touch-action: none; }
+:root[data-design="nightdunes"] .nd-zip-btn { position: absolute; z-index: 4; right: clamp(12px, 2vw, 22px); bottom: clamp(12px, 1.8vw, 20px); min-height: 40px; padding: 4px 16px 6px; border: 0; border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px; background: var(--nd-cream); color: var(--nd-ink); box-shadow: 0 0 0 1.5px var(--nd-ink), 0 0 0 3px rgba(241, 230, 202, .5); font: 700 19px/1 var(--nd-hand); cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { :root[data-design="nightdunes"] .nd-zip-btn:hover { background: #FBF4DE; rotate: -1.5deg; } }
+:root[data-design="nightdunes"] .ly-contact-k { font: 700 clamp(1.3rem, 1.9vw, 1.65rem)/1.1 var(--nd-hand); letter-spacing: .01em; text-transform: none; color: var(--nd-fire); }
+:root[data-design="nightdunes"] .ly-contact-h { font-weight: 400; letter-spacing: 0; line-height: .96; font-size: clamp(2.5rem, 5vw, 4.4rem); }
+:root[data-design="nightdunes"] .ly-contact-s { color: #E2D2B0; }
+:root[data-design="nightdunes"] .nd-tent .cl-node { box-shadow: 0 0 0 3px #120904, 0 0 0 4px rgba(244, 166, 60, .4), 0 16px 30px -16px #000; }
+@media (hover: hover) and (pointer: fine) { :root[data-design="nightdunes"] .nd-tent .cl-node:hover { box-shadow: 0 0 0 3px #120904, 0 0 0 4px var(--nd-fire), 0 0 34px -4px rgba(244, 166, 60, .7); } }
+:root[data-design="nightdunes"] .nd-tent .cl-fil line { stroke: var(--nd-fire); }
+
+/* footer: one line over the land. On the walk the page ends with room for the camp to rise into */
+:root[data-design="nightdunes"] .ly-foot-mini { font: 700 16.5px/1.4 var(--nd-hand); color: var(--nd-soft); }
+:root[data-design="nightdunes"] .ly-foot-mini nav { font-size: 15.5px; }
+:root[data-design="nightdunes"] .nd[data-walk] .ly-foot { padding-bottom: calc(var(--nd-s) * 54vh + 44px + env(safe-area-inset-bottom, 0px)); }
+
+/* ───────── chrome: agent, windows, sheet, toast ───────── */
+:root[data-design="nightdunes"] .agent-bar { min-height: 52px; border-radius: 26px 12px 22px 14px; background: var(--nd-ink); border-color: var(--nd-line2); box-shadow: 0 0 0 3px var(--nd-ink), 0 0 0 4px rgba(241, 230, 202, .28), 0 18px 40px -18px #02041F; }
+:root[data-design="nightdunes"] .agent-bar:focus-within { border-color: var(--nd-cream); }
+:root[data-design="nightdunes"] .ab-prompt { color: var(--nd-cream); }
+:root[data-design="nightdunes"] .ab-input { font: 400 16px/1.4 var(--nd-body); caret-color: var(--nd-cream); }
+:root[data-design="nightdunes"] .ab-input:focus-visible { outline: 0; }
+:root[data-design="nightdunes"] .ab-send { border-radius: 50%; background: var(--nd-cream); color: var(--nd-ink); }
+:root[data-design="nightdunes"] .ab-send.busy { background: var(--nd-pale); color: var(--nd-ink); }
+:root[data-design="nightdunes"] .agent-panel { background: radial-gradient(80% 50% at 50% 0%, rgba(27, 45, 182, .5), transparent 70%), var(--nd-deep); }
+:root[data-design="nightdunes"] .agent-head, :root[data-design="nightdunes"] .agent-status { background: #0A0D36; }
+:root[data-design="nightdunes"] .at-mark { color: var(--nd-cream); }
+:root[data-design="nightdunes"] .t-chip, :root[data-design="nightdunes"] .t-key, :root[data-design="nightdunes"] .agent-palette button { border-radius: 12px 5px 11px 6px; }
+:root[data-design="nightdunes"] .t-key.primary { background: var(--nd-cream); color: var(--nd-ink); border-color: var(--nd-cream); }
+:root[data-design="nightdunes"] .win { background: var(--nd-deep); border-radius: 18px 9px 16px 10px; }
+:root[data-design="nightdunes"] .win-bar { background: #0A0D36; }
+:root[data-design="nightdunes"] .win-title { font: 700 19px/1 var(--nd-hand); color: var(--nd-cream); }
+:root[data-design="nightdunes"] .win-bar .ui-ic, :root[data-design="nightdunes"] .sheet-close, :root[data-design="nightdunes"] .ui-btn { border-radius: 12px 5px 11px 6px; }
+:root[data-design="nightdunes"] .ui-btn.primary { background: var(--nd-cream); color: var(--nd-ink); border-color: var(--nd-cream); }
+:root[data-design="nightdunes"] input.field, :root[data-design="nightdunes"] textarea.field { border-radius: 10px 5px 9px 6px; background: #080A2C; }
+:root[data-design="nightdunes"] :is(input, textarea).field:focus-visible { outline: 0; border-color: var(--nd-cream); }
+:root[data-design="nightdunes"] .pdf-viewport { background: #080A2C; }
+:root[data-design="nightdunes"] .sheet-scrim { background: rgba(4, 6, 40, .74); }
+:root[data-design="nightdunes"] .sheet-body { background: var(--nd-deep); border-radius: 22px 12px 0 0; box-shadow: inset 0 1.5px 0 var(--nd-line2); }
+:root[data-design="nightdunes"] .case h1 { font: 400 clamp(2.8rem, 6vw, 4.8rem)/.92 var(--nd-brush); letter-spacing: 0; }
+:root[data-design="nightdunes"] .case-kind, :root[data-design="nightdunes"] .case-meta dt { font: 700 17px/1 var(--nd-hand); letter-spacing: .01em; text-transform: none; color: var(--nd-soft); }
+:root[data-design="nightdunes"] .case .chip, :root[data-design="nightdunes"] .nd .chip { border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px; background: transparent; border: 1.5px solid var(--nd-line2); font: 700 16px/1.2 var(--nd-hand); }
+:root[data-design="nightdunes"] .toast { border-radius: 14px 6px 12px 7px; background: var(--nd-ink); color: var(--nd-cream); box-shadow: 0 0 0 1.5px var(--nd-cream); }
+:root[data-design="nightdunes"] .sw-ic { border-radius: 10px 5px 9px 6px; }
+:root[data-design="nightdunes"] .sw-ic[aria-pressed="true"] { background: var(--nd-cream); color: var(--nd-ink); }
+:root[data-design="nightdunes"] .play-win { --btn-r: 12px; --r-sm: 10px; --r-xs: 6px; --chip-bg: rgba(241, 230, 202, .1); --rec-pill-bg: #0A0D36; --rec-label: var(--nd-cream); --rec-label-ink: var(--nd-ink); }
+:root[data-design="nightdunes"] .play-tabs button { border-radius: 12px 5px 11px 6px; font: 700 17px/1 var(--nd-hand); }
+:root[data-design="nightdunes"] .play-tabs button[aria-selected="true"] { background: var(--nd-cream); color: var(--nd-ink); }
+:root[data-design="nightdunes"] .play-body { background: radial-gradient(90% 70% at 50% 120%, rgba(27, 45, 182, .6), transparent 70%), #080A2C; }
+:root[data-design="nightdunes"] .play-win .btn { border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px; background: var(--nd-cream); color: var(--nd-ink); }
+
+/* ───────── play field: a night-blue table, ink toys with cream pen, two blues for the lights ───────── */
+:root[data-design="nightdunes"] .pf-wrap {
+  --pf-bg: radial-gradient(70% 60% at 50% 115%, rgba(27, 45, 182, .7), transparent 70%), #0A0D36; --pf-fog: #0C1464; --pf-grid: rgba(241, 230, 202, .1);
+  --pf-face: linear-gradient(160deg, #1A2794, #0D1250); --pf-edge: var(--nd-ink); --pf-a: var(--nd-cream); --pf-b: var(--nd-blue); --pf-c: var(--nd-pale); --pf-ink: var(--nd-cream);
+  --pf-line: rgba(241, 230, 202, .34); --pf-tag: var(--nd-ink); --pf-label: var(--nd-cream); --pf-vinyl: var(--nd-ink);
+  --pf-r: 14px; --pf-shadow: 0 28px 48px -26px #02041F; --pf-font: var(--nd-mono); --pf-pod: var(--nd-ink);
+}
+
+/* ───────── responsive ───────── */
+@media (max-width: 860px) {
+  :root[data-design="nightdunes"] .ly-hero { min-height: 0; padding-top: calc(var(--ly-head-h) + 26px); }
+  :root[data-design="nightdunes"] .ly-head { font-size: 18px; }
+  :root[data-design="nightdunes"] .ly-nav a { padding: 8px 7px 10px; }
+  :root[data-design="nightdunes"] .ly-nav a::after { left: 7px; right: 7px; }
+  :root[data-design="nightdunes"] .nd-tent-in { padding-inline: clamp(38px, 11vw, 60px); }
+}
+
+/* ───────── performance mode + reduced motion: a still drawing, the tent open, nothing easing ───────── */
+:root.lite[data-design="nightdunes"] :is(.nd-tw, .nd-glow, .nd-w-scarf, .nd-ttl-w) { animation: none; }
+:root.lite[data-design="nightdunes"] .ly-nav a::after, :root.lite[data-design="nightdunes"] .nd-ttl-u { transition: none; }
+:root.lite[data-design="nightdunes"] .nd-flap-cast { filter: none; }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design="nightdunes"] :is(.nd-tw, .nd-glow, .nd-w-scarf, .nd-ttl-w) { animation: none; }
+  :root[data-design="nightdunes"] .ly-nav a::after, :root[data-design="nightdunes"] .nd-ttl-u { transition: none; }
+}

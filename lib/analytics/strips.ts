@@ -39,6 +39,17 @@ export function sessionStrip(rows: StripRow[]): Strip {
 
 export type Activity = { days: number[]; keys: Record<string, number> };
 
+/** A key event as read for the activity strips (data only where it decides whether the event counts). */
+export type ActivityEvent = { visit_id: string; type: string; data?: { kind?: unknown; action?: unknown } | null };
+
+/** Whether a key event counts toward a visitor's activity: an `overlay` only when it opened a case study (one is
+ *  emitted for every window: agent, composer, resume, play), a `resume` only when it opened (not close/download). */
+export function countsAsActivity(e: ActivityEvent): boolean {
+  if (e.type === "overlay") return e.data?.kind === "case";
+  if (e.type === "resume") return e.data?.action === "open";
+  return true;
+}
+
 /** Per visitor: visits per day over the last `n` days (oldest first, today last, UTC) and counts of key events. */
 export function visitorActivity(
   visits: { id: string; visitor_id: string; started_at: string }[], events: { visit_id: string; type: string }[], now: number, n = 30,

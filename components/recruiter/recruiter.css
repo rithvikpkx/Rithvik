@@ -25,13 +25,17 @@
 
 .rt-main { max-width: var(--col); margin: 0 auto; padding: 40px 16px 24px; }
 /* wide: leave room on the right for the agent, which sits open there */
-@media (min-width: 1180px) {
+@media (min-width: 1240px) { /* = WIDE in RecruiterView.tsx; below ~1230px the open agent covered the column's right edge */
   .rt-main, .rt-foot { margin-left: max(24px, calc((100vw - var(--col) - 460px) / 2)); }
   .rt-top { padding-left: max(24px, calc((100vw - var(--col) - 460px) / 2)); padding-right: 476px; }
   :root[data-rt] .agent[data-open="true"]:not([data-detached="true"]):not([data-full="true"]) { left: auto; right: 24px; margin: 0; top: 76px; width: 420px; }
   :root[data-rt] .agent[data-open="true"]:not([data-detached="true"]):not([data-full="true"]) .agent-panel { height: auto; flex: 1; min-height: 0; }
 }
 .rt-main section { margin-top: 44px; }
+/* anchor jumps (agent, #resume, #contact) land below the sticky header, not under it */
+.rt-main :is(section, .rt-item) { scroll-margin-top: 72px; }
+/* phones: the header row keeps the name, pill and button label on one line each */
+@media (max-width: 520px) { .rt-tag, .rt-ask-t { display: none; } .rt-ask { width: 34px; padding: 0; justify-content: center; } }
 .rt-main h2 { margin: 0 0 14px; font: 650 13px/1.2 var(--ui-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--rt-muted); }
 .rt-main h3 { margin: 0; font: 600 17px/1.35 var(--ui-font); }
 .rt-main p { margin: 0 0 10px; }

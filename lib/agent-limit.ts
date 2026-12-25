@@ -15,8 +15,9 @@ export async function adminRequest(req: Request): Promise<boolean> {
   try { return await isAdmin(ADMIN_SESSION_MS); } catch { return false; }
 }
 
-/** rateLimit for the agent's routes, skipped entirely for the signed-in admin (`admin: true`, no window info). */
-export async function agentLimit(req: Request, bucket: string, key: string, perKey: number, global: number) {
+/** rateLimit for the agent's routes, skipped entirely for the signed-in admin (`admin: true`, no window info). A bucket
+ *  must always be called with the same `windowSeconds` (the RPC prunes by it). */
+export async function agentLimit(req: Request, bucket: string, key: string, perKey: number, global: number, windowSeconds = 3600) {
   if (await adminRequest(req)) return { ok: true as const, info: null, admin: true };
-  return { ...(await rateLimit(bucket, key, perKey, global)), admin: false };
+  return { ...(await rateLimit(bucket, key, perKey, global, windowSeconds)), admin: false };
 }

@@ -108,12 +108,9 @@
 :root[data-design="starlight"] .sl-acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
 
 /* channel 2: a neutral colour display inside the HUD; the photo is never touched */
-:root[data-design="starlight"] .pt-node { border-width: 1px; transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, scale 200ms var(--ease-out); }
-:root[data-design="starlight"] .pt-node::after { border-radius: 2px; border: 1px solid var(--ui-line); font: 500 10.5px/1.2 var(--sl-m); letter-spacing: .08em; text-transform: uppercase; }
-@media (hover: hover) and (pointer: fine) { :root[data-design="starlight"] .pt-node:hover { background: var(--sl-ph); border-color: var(--sl-ph); color: var(--sl-ink); } }
 
 /* ───────── sections ───────── */
-:root[data-design="starlight"] .sl-sec { position: relative; z-index: 2; max-width: 1120px; margin: 0 auto; padding: clamp(110px, 17vh, 190px) var(--sl-pad); }
+:root[data-design="starlight"] .sl-sec { position: relative; z-index: 2; max-width: 1120px; margin: 0 auto; padding: clamp(110px, 17vh, 190px) var(--sl-pad); scroll-margin-top: calc(var(--ly-head-h) + 24px - clamp(110px, 17vh, 190px)); } /* heading under the header on an anchor jump, not below the whole top padding (see layout.css .ly-sec) */
 
 /* 02 sightings: target rows; hover locks a bracket on, the IR light finds the hardware line */
 
@@ -253,7 +250,7 @@
   :root[data-design="starlight"] .sl-phos { width: 30px; padding: 0; justify-content: center; }
   :root[data-design="starlight"] .sl-acts { gap: 8px; }
   :root[data-design="starlight"] .sl-acts .sl-btn { flex: 1 1 auto; padding: 0 16px; }
-  :root[data-design="starlight"] .sl-sec { padding-top: 96px; padding-bottom: 96px; }
+  :root[data-design="starlight"] .sl-sec { padding-top: 96px; padding-bottom: 96px; scroll-margin-top: calc(var(--ly-head-h) + 24px - 96px); }
 
   :root[data-design="starlight"] .sl-toys { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   :root[data-design="starlight"] .sl-toy { min-height: 0; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto auto; column-gap: 16px; padding: 18px; }

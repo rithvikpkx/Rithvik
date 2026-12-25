@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
-import type { Game } from "@/lib/play/games";
+import { GAMES, type Game } from "@/lib/play/games";
+import { register } from "./bus";
 import { barFractions, beats, isBest } from "@/lib/play/scoring";
 
 const bestKey = (id: string) => `rithvik-play-best-${id}`;
@@ -16,9 +17,15 @@ function readBest(id: string): number | null {
 /** Resolves a CSS custom property on `el` to a canvas-ready colour string. */
 export const token = (el: Element, name: string, fallback = "#888") => getComputedStyle(el).getPropertyValue(name).trim() || fallback;
 
-/** Remounts its children (a fresh round of the game) each time `again` is called. */
-export function Replay({ children }: { children: (again: () => void) => ReactNode }) {
+/** Remounts its children (a fresh round of the game) each time `again` is called. With a game `id` the agent can do
+ *  the same through the toy bus: restart is the only action a game exposes (no score action, so none can be posted). */
+export function Replay({ id, children }: { id?: string; children: (again: () => void) => ReactNode }) {
   const [run, setRun] = useState(0);
+  useEffect(() => {
+    const name = GAMES.find((g) => g.id === id)?.name;
+    if (!id || !name) return;
+    return register(id, { restart: () => { setRun((r) => r + 1); return `Restarted ${name}: a fresh round is on screen.`; } });
+  }, [id]);
   return <div key={run} style={{ display: "contents" }}>{children(() => setRun((r) => r + 1))}</div>;
 }
 

@@ -1,4 +1,4 @@
-/** Country names and approximate centroids for the globes (pure). Rows without coordinates of their own are drawn
+/** Country names and approximate centroids for the maps (pure). Rows without coordinates of their own are drawn
  *  at their country's centroid; a country missing here is listed but not drawn.
  *  shortcut: ~120 common countries by hand, rounded to a degree; add a row when an unlisted country shows up. */
 import type { GeoPoint } from "./types";
@@ -37,9 +37,12 @@ export function countryName(code: string): string {
   }
 }
 
+/** Two places closer than about 10 km are one point. */
+const spot = (lat: number, lng: number) => `${lat.toFixed(1)},${lng.toFixed(1)}`;
+
 type CityRow = { city: string | null; region: string | null; country: string | null; lat: number | null; lng: number | null; value: number };
 
-/** Globe points from city rows: a row's own coordinates, else its country's centroid; rows landing on the same spot
+/** Map points from city rows: a row's own coordinates, else its country's centroid; rows landing on the same spot
  *  (every coordinate-less city of one country) merge into one point. */
 export function toPoints(rows: CityRow[]): GeoPoint[] {
   const out = new Map<string, GeoPoint>();
@@ -48,10 +51,16 @@ export function toPoints(rows: CityRow[]): GeoPoint[] {
     const ll = own ? [r.lat!, r.lng!] : centroid(r.country);
     if (!ll) continue;
     const label = own && r.city ? [r.city, r.region, r.country].filter(Boolean).join(", ") : r.country ? countryName(r.country) : "Unknown";
-    const key = `${ll[0].toFixed(1)},${ll[1].toFixed(1)}`;
+    const key = spot(ll[0], ll[1]);
     const p = out.get(key);
     if (p) p.value += r.value;
     else out.set(key, { lat: ll[0], lng: ll[1], value: r.value, label });
   }
   return [...out.values()].sort((a, b) => b.value - a.value);
+}
+
+/** Flags the points where someone was seen recently (`recent` comes from the last day's visitors). */
+export function markToday(points: GeoPoint[], recent: GeoPoint[]): GeoPoint[] {
+  const now = new Set(recent.map((p) => spot(p.lat, p.lng)));
+  return points.map((p) => (now.has(spot(p.lat, p.lng)) ? { ...p, today: true } : p));
 }

@@ -1,0 +1,243 @@
+/* Departures: the site as a station hall's split-flap board. A near-black housing, cards of charcoal with a hinge
+   through them, ink in cream, the times and platforms in amber, and one hot colour, the orange of the Rift's burning
+   edge. Type: Barlow Condensed for everything set on a flap, Barlow for reading, JetBrains Mono for small print.
+   Tokens first, then the hero (board, name module, plate, Rift layers), the sections (rail, flap titles), the shared
+   bodies, the chrome, and the calm still. The flap cell and the portrait effect live in fx.css. */
+:root[data-design="departures"] {
+  --fx-elastic: off; /* the flap titles are cells, not text runs: the shared rubber stretch would pull the hidden screen-reader copy */
+  --dp-bg: #0E0F12; --dp-house: #0A0A0C; --dp-s1: #141519; --dp-s2: #1B1C21; --dp-fg: #F2EFE6; --dp-soft: #D2CDC1; --dp-mut: #A8A498;
+  --dp-amber: #FFC533; --dp-amber2: #E3A91F; --dp-orange: #FF6A1A;
+  --dp-line: rgba(255, 255, 255, .09); --dp-line2: rgba(255, 255, 255, .16);
+  --dp-card: linear-gradient(180deg, #303137 0%, #26272C 49.3%, #050506 49.3% 50.7%, #191A1E 50.7%, #222328 100%);
+  --dp-flapf: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif; --dp-body: "Barlow", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --dp-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --dp-overlap: clamp(150px, 30svh, 320px); /* how far the first section slides under the hero's foot (the Rift opens onto it) */
+  /* chrome */
+  --ui-bg: #121317; --ui-fg: var(--dp-fg); --ui-muted: var(--dp-mut); --ui-accent: var(--dp-amber); --ui-accent-fg: #141414;
+  --ui-line: rgba(255, 255, 255, .15); --ui-field: rgba(255, 255, 255, .06); --ui-font: var(--dp-body); --ui-mono: var(--dp-mono);
+  --ui-r: 4px; --ui-blur: none;
+  --ui-shadow: 0 0 0 1px rgba(255, 255, 255, .09), inset 0 1px 0 rgba(255, 255, 255, .05), 0 30px 70px -24px rgba(0, 0, 0, .9);
+  --agent-font: var(--dp-mono); --agent-text-font: var(--dp-body); --agent-r: 6px;
+  --warp: .7; --warp-line: var(--dp-line2); /* hard plastic cards: they bow a little */
+  /* portrait: the photo framed like an arrivals monitor, a dark bezel ringed in amber */
+  --pt-ring: rgba(255, 197, 51, .55); --pt-ring-w: 1.5px; --pt-photo-bg: #050506; --pt-photo-r: 50%;
+  --pt-shadow: 0 0 0 6px #0A0A0C, 0 0 0 7px rgba(255, 255, 255, .08), 0 26px 60px -24px #000;
+  --pt-node-bg: #16171B; --pt-node-fg: var(--dp-fg); --pt-node-line: rgba(255, 255, 255, .18); --pt-node-r: 10px; --pt-node-size: 12%; --pt-glow: var(--dp-amber);
+  /* cable: a dark sheathed lead with an amber core; the pulse runs amber to orange to cream, like a signal lamp */
+  --pt-sheath: #24252A; --pt-sheath-w: 3px; --pt-body: .6; --pt-edge: rgba(255, 255, 255, .14); --pt-edge-w: 1px; --pt-sheen: rgba(255, 255, 255, .22);
+  --pt-core: #FFC533; --pt-head: #FFF4D6; --pt-halo: .22; --pt-pulse-a: #FFC533; --pt-pulse-m: #FF6A1A; --pt-pulse-b: #FFF4D6;
+  /* knowledge graph */
+  --kg-edge: rgba(255, 255, 255, .13); --kg-edge-lit: var(--dp-amber); --kg-label: var(--dp-soft); --kg-font: var(--dp-flapf);
+  --kg-me: #FFFFFF; --kg-field: #8FB7FF; --kg-project: var(--dp-amber); --kg-role: var(--dp-orange); --kg-school: #E3CD9C; --kg-place: #9BE38A;
+  --kg-skill: rgba(255, 255, 255, .4); --kg-card-bg: #121317; --kg-card-fg: #fff;
+  /* the shared layout */
+  --ly-head-bg: rgba(10, 10, 12, .84); --ly-line: var(--dp-line); --ly-soft: var(--dp-s1); --ly-display: var(--dp-flapf); --ly-head-font: var(--dp-flapf);
+  --ly-name-font: var(--dp-flapf); --ly-name-weight: 600; --ly-name-track: 0;
+  --qz-r: 6px; --qz-tail: 6px;
+  scrollbar-color: #2C2D32 #0E0F12;
+}
+:root[data-design="departures"] body { background: var(--dp-bg); color: var(--dp-fg); }
+:root[data-design="departures"] ::selection { background: var(--dp-amber); color: #141414; }
+:root[data-design="departures"] :focus-visible { outline: 2px solid var(--dp-amber); outline-offset: 3px; }
+
+/* ───────── base ───────── */
+:root[data-design="departures"] .dp { font: 400 16px/1.6 var(--dp-body); color: var(--dp-fg); background: var(--dp-bg); }
+:root[data-design="departures"] .dp a { color: inherit; }
+
+/* ───────── header: the station's sign band ───────── */
+:root[data-design="departures"] .ly-head { font-size: 15px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
+:root[data-design="departures"] .ly-brand-n { font: 700 16px/1 var(--dp-flapf); letter-spacing: .1em; }
+:root[data-design="departures"] .ly-nav a { position: relative; border-radius: 3px; padding: 9px 11px; color: #B9B5A9; transition: color 160ms ease, background-color 200ms ease; }
+:root[data-design="departures"] .ly-nav a[aria-current="true"] { background: none; color: var(--dp-fg); }
+/* the current section's indicator lamp, lit amber under its name */
+:root[data-design="departures"] .ly-nav a::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: #34353B; opacity: 0; transition: opacity 200ms ease, background-color 200ms ease, box-shadow 200ms ease; }
+:root[data-design="departures"] .ly-nav a[aria-current="true"]::after { opacity: 1; background: var(--dp-amber); box-shadow: 0 0 8px rgba(255, 197, 51, .8); }
+@media (hover: hover) and (pointer: fine) { :root[data-design="departures"] .ly-nav a:hover { color: #fff; } :root[data-design="departures"] .ly-nav a:hover::after { opacity: 1; } }
+/* "I am Rithvik" as an amber station tag */
+:root[data-design="departures"] .ly-iam { height: 34px; border-radius: 3px; border: 0; background: var(--dp-amber); color: #141414; letter-spacing: .12em; box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .25), 0 8px 18px -10px #000; }
+:root[data-design="departures"] .ly-iam .iam-ic { color: #141414; }
+@media (hover: hover) and (pointer: fine) { :root[data-design="departures"] .ly-iam:hover { background: #FFD35E; } }
+
+/* ───────── hero: the board ───────── */
+:root[data-design="departures"] .dp-hero { position: absolute; inset: 0; pointer-events: none; }
+:root[data-design="departures"] .dp-world { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: radial-gradient(110% 90% at 80% 0%, #2B2C31, #17181C 55%, #0C0C0E); }
+:root[data-design="departures"] .dp-world canvas { display: block; }
+/* no WebGL: the board's cards in CSS, still under the same warm light */
+:root.no-gl[data-design="departures"] .dp-world { background:
+  linear-gradient(180deg, transparent 0 46%, rgba(0, 0, 0, .7) 46% 50%, transparent 50%) 0 0 / 24px 24px,
+  linear-gradient(90deg, #0A0A0C 0 2px, transparent 2px) 0 0 / 24px 24px, linear-gradient(#0A0A0C 0 2px, transparent 2px) 0 0 / 24px 24px,
+  radial-gradient(70% 70% at 80% 0%, #33343A, #1B1C20 60%, #101113); }
+/* the board's foot falls to the page's black, so the hall has no hard edge */
+:root[data-design="departures"] .dp-world::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 120px; background: linear-gradient(transparent, var(--dp-bg)); }
+/* the plate at the board's foot: the station's amber sign and a hint */
+:root[data-design="departures"] .dp-plate { position: absolute; left: var(--ly-gutter); bottom: clamp(18px, 4vh, 38px); display: flex; align-items: center; gap: 14px; font: 600 12.5px/1 var(--dp-flapf); letter-spacing: .2em; text-transform: uppercase; color: var(--dp-mut); }
+:root[data-design="departures"] .dp-plate-k { padding: 6px 9px 5px; border-radius: 2px; background: var(--dp-amber); color: #141414; letter-spacing: .22em; }
+:root[data-design="departures"] .dp-hint::before { content: "Run the pointer over the board · press it to send a wave"; }
+@media (hover: none) { :root[data-design="departures"] .dp-hint::before { content: "Tap the name to deal it again"; } }
+/* the name: the board's big module, a housing round two rows of flaps (the cells themselves: fx.css) */
+:root[data-design="departures"] .ly-name { font: 600 clamp(min(1.9rem, 8.4vw), 5vw, 4.6rem)/1 var(--dp-flapf); letter-spacing: 0; } /* a long surname row stays on one line down to 320px */
+:root[data-design="departures"] .dp-flap.kn { display: grid; gap: .14em; width: max-content; max-width: 100%; padding: .16em; border-radius: .14em; background: var(--dp-house);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07), 0 0 0 .05em #000, 0 .35em .8em -.3em rgba(0, 0, 0, .85); cursor: pointer; }
+:root[data-design="departures"] .dp-flap .ly-last { --ink: var(--dp-amber); }
+:root[data-design="departures"] .ly-status { margin-top: clamp(22px, 3vw, 34px); font: 600 clamp(1.02rem, 1.5vw, 1.28rem)/1.35 var(--dp-flapf); letter-spacing: .16em; text-transform: uppercase; color: var(--dp-amber); }
+:root[data-design="departures"] .ly-status::before { content: ""; display: inline-block; width: .5em; height: .5em; margin: 0 .7em .08em 0; border-radius: 50%; background: var(--dp-amber); box-shadow: 0 0 8px rgba(255, 197, 51, .8); }
+:root[data-design="departures"] .ly-line { color: var(--dp-soft); }
+:root[data-design="departures"] .ly-recruit { border-radius: 3px; border-color: var(--dp-line2); background: rgba(10, 10, 12, .78); font-family: var(--dp-body); }
+@media (hover: hover) and (pointer: fine) { :root[data-design="departures"] .ly-recruit:hover { border-color: var(--dp-amber); } }
+
+/* ───────── Rift: the hero torn open onto the first section ─────────
+   motion.ts sets data-dp-rift on the root while it runs (never when calm): the hero then sits above the first section,
+   which slides --dp-overlap up under its foot. While torn (data-dp-torn) the hero is clipped to its surviving cells,
+   a pixel grid shows through the board, and the burning cells are drawn orange with a glow. */
+:root[data-design="departures"] .dp[data-dp-rift] .ly-hero { z-index: 2; }
+:root[data-design="departures"] .dp[data-dp-rift] .ly-hero + .ly-sec { margin-top: calc(-1 * var(--dp-overlap)); }
+:root[data-design="departures"] :is(.dp-rift-grid, .dp-rift-glow, .dp-rift-edge) { position: absolute; inset: 0; z-index: 4; display: none; pointer-events: none; }
+:root[data-design="departures"] .ly-hero[data-dp-torn] :is(.dp-rift-grid, .dp-rift-glow, .dp-rift-edge) { display: block; }
+:root[data-design="departures"] .dp-rift-grid { opacity: calc(var(--dp-tear, 0) * .62);
+  background: linear-gradient(90deg, #000 0 2px, transparent 2px) -1px 0 / var(--dp-cell, 40px) var(--dp-cell, 40px), linear-gradient(#000 0 2px, transparent 2px) 0 -1px / var(--dp-cell, 40px) var(--dp-cell, 40px); }
+:root[data-design="departures"] .dp-rift-glow { background: rgba(255, 138, 58, .3); mix-blend-mode: screen; }
+:root[data-design="departures"] .dp-rift-edge { background: linear-gradient(180deg, #FF8A3A, var(--dp-orange)); }
+
+/* ───────── sections: the rail, the flap title ───────── */
+:root[data-design="departures"] .dp-sec { position: relative; }
+:root[data-design="departures"] .dp-rail { display: flex; align-items: center; gap: 7px; max-width: 520px; margin-bottom: clamp(22px, 3vw, 34px); }
+:root[data-design="departures"] .dp-rail i { width: 8px; height: 8px; border-radius: 50%; background: #2A2B30; box-shadow: inset 0 1px 1px rgba(0, 0, 0, .7); }
+:root[data-design="departures"] .dp-rail i:first-child { background: var(--dp-amber); box-shadow: 0 0 10px rgba(255, 197, 51, .7); }
+:root[data-design="departures"] .dp-rail::after { content: ""; flex: 1; height: 1px; margin-left: 8px; background: linear-gradient(90deg, var(--dp-line2), transparent); }
+:root[data-design="departures"] .dp-ttl { margin-bottom: clamp(32px, 5vw, 64px); }
+:root[data-design="departures"] .dp-h2 { margin: 0; font: 600 clamp(1.7rem, 5.2vw, 4.4rem)/1 var(--dp-flapf); letter-spacing: 0; }
+:root[data-design="departures"] .dp-ttl-row { display: inline-flex; max-width: 100%; padding: .14em; border-radius: .12em; background: var(--dp-house);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07), 0 0 0 .04em #000, 0 .3em .7em -.3em rgba(0, 0, 0, .85); }
+:root[data-design="departures"] .dp-ttl-row > span { display: flex; gap: var(--tg); }
+:root[data-design="departures"] .dp-plat { --ink: var(--dp-amber); margin-right: calc(var(--tw) * .5); }
+
+/* work: the art disc as a departures roundel, amber marks */
+:root[data-design="departures"] .wk-disc { filter: drop-shadow(0 30px 60px rgba(0, 0, 0, .8)); }
+:root[data-design="departures"] .wk-hub { background: var(--dp-house); box-shadow: inset 0 0 0 1px var(--dp-line2), 0 0 0 5px #121317; color: var(--dp-amber); }
+:root[data-design="departures"] .wk-notch { border-right-color: var(--dp-amber); }
+:root[data-design="departures"] .wk-list { border-top-color: var(--dp-line2); }
+:root[data-design="departures"] .wk-t { font: 600 clamp(1.35rem, 2.1vw, 1.75rem)/1.1 var(--dp-flapf); letter-spacing: .01em; }
+:root[data-design="departures"] .wk-item::before { height: 6px; width: 6px; margin-top: -3px; border-radius: 1px; background: var(--dp-amber); }
+:root[data-design="departures"] .wk-kind { font: 600 12.5px/1.3 var(--dp-flapf); letter-spacing: .16em; color: var(--dp-amber); }
+
+/* concourse (about): charcoal panels in a dark housing, amber readouts */
+:root[data-design="departures"] .ab-tile, :root[data-design="departures"] .ab-play { border-radius: 6px; background: linear-gradient(180deg, #1A1B1F, #121317); box-shadow: inset 0 0 0 1px var(--dp-line), inset 0 1px 0 rgba(255, 255, 255, .05), 0 20px 40px -28px #000; }
+:root[data-design="departures"] .ab-now.wide { background: linear-gradient(90deg, var(--dp-amber), var(--dp-orange)) 0 100% / 100% 3px no-repeat, radial-gradient(70% 120% at 100% 0%, rgba(255, 197, 51, .08), transparent 70%), linear-gradient(180deg, #1A1B1F, #121317); }
+:root[data-design="departures"] :is(.ab-v, .ab-big) { font-family: var(--dp-flapf); font-weight: 600; letter-spacing: .01em; }
+:root[data-design="departures"] .ab-k { font-family: var(--dp-flapf); letter-spacing: .14em; text-transform: uppercase; }
+:root[data-design="departures"] .ab-k .ic { color: var(--dp-soft); }
+:root[data-design="departures"] .ab-place[data-key="now"] .ab-clock { color: var(--dp-amber); }
+:root[data-design="departures"] .ab-place[data-key="now"] .ab-k::after { background: var(--dp-amber); box-shadow: 0 0 8px var(--dp-amber); }
+:root[data-design="departures"] .ab-seg { background: var(--dp-house); }
+:root[data-design="departures"] .ab-seg button[aria-pressed="true"] { background: var(--dp-amber); color: #141414; }
+:root[data-design="departures"] .ab-chip { background: var(--dp-card); color: var(--dp-fg); font-family: var(--dp-flapf); letter-spacing: .06em; box-shadow: 0 0 0 1px #050506, 0 8px 18px -10px #000; }
+:root[data-design="departures"] .ab-play[data-loose] .ab-chip[data-held] { box-shadow: 0 0 0 1px var(--dp-amber), 0 0 26px -4px rgba(255, 197, 51, .55); }
+:root[data-design="departures"] .ab-go { background: var(--dp-house); }
+:root[data-design="departures"] .ab-go .ic { color: var(--dp-amber); }
+
+/* enquiries (questions): flap cards, the answer side lit amber along its top */
+:root[data-design="departures"] .qz-face { background: linear-gradient(180deg, #1A1B1F, #121317); border-color: var(--dp-line2); box-shadow: 0 24px 50px -30px #000; }
+:root[data-design="departures"] .qz-tile { --warp-line: var(--dp-line2); }
+:root[data-design="departures"] .qz-tile[data-warp] .qz-face { box-shadow: 0 24px 50px -30px transparent; }
+:root[data-design="departures"] .qz-back { background: linear-gradient(90deg, var(--dp-amber), var(--dp-orange)) 0 0 / 100% 3px no-repeat, radial-gradient(90% 80% at 50% 0%, rgba(255, 197, 51, .07), transparent 70%), #141519; border-color: rgba(255, 255, 255, .22); }
+:root[data-design="departures"] .qz-n { font-family: var(--dp-flapf); font-weight: 600; letter-spacing: .14em; color: var(--dp-amber); }
+:root[data-design="departures"] .qz-q { font-family: var(--dp-flapf); font-weight: 600; letter-spacing: .01em; }
+:root[data-design="departures"] .qz-ask .qz-front { border-style: dashed; border-color: rgba(255, 255, 255, .3); }
+:root[data-design="departures"] .qz-go { border-radius: 3px; background: var(--dp-amber); color: #141414; }
+:root[data-design="departures"] .qz-sent { color: var(--dp-amber); }
+
+/* contact: a ticket, the copy on its face, a perforated stub with the platform */
+:root[data-design="departures"] .dp-ticket { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr) auto; border-radius: 10px;
+  background: radial-gradient(70% 90% at 30% 120%, rgba(255, 197, 51, .07), transparent 70%), linear-gradient(180deg, #1A1B1F, #121317); box-shadow: inset 0 0 0 1px var(--dp-line2), 0 40px 80px -40px #000; }
+:root[data-design="departures"] .dp-ticket-in { min-width: 0; padding: clamp(28px, 4.6vw, 60px) clamp(26px, 5vw, 72px) clamp(20px, 3vw, 36px); }
+:root[data-design="departures"] .dp-stub { position: relative; display: grid; align-content: center; justify-items: center; gap: 10px; width: clamp(96px, 11vw, 132px); padding: 24px 10px;
+  border-left: 2px dashed rgba(255, 255, 255, .2); font: 600 12px/1 var(--dp-flapf); letter-spacing: .22em; text-transform: uppercase; color: var(--dp-mut); }
+/* the punched notches where the stub tears off */
+:root[data-design="departures"] .dp-stub::before, :root[data-design="departures"] .dp-stub::after { content: ""; position: absolute; left: -10px; width: 18px; height: 18px; border-radius: 50%; background: var(--dp-bg); box-shadow: inset 0 0 0 1px var(--dp-line2); }
+:root[data-design="departures"] .dp-stub::before { top: -9px; }
+:root[data-design="departures"] .dp-stub::after { bottom: -9px; }
+:root[data-design="departures"] .dp-stub b { padding: .12em .1em; border-radius: .08em; background: var(--dp-card); color: var(--dp-amber); font: 600 clamp(2.4rem, 4vw, 3.2rem)/1.1 var(--dp-flapf); letter-spacing: .06em; box-shadow: 0 0 0 4px var(--dp-house), 0 10px 20px -10px #000; }
+:root[data-design="departures"] .ly-contact-k { font: 600 13px/1.3 var(--dp-flapf); letter-spacing: .22em; text-transform: uppercase; color: var(--dp-amber); }
+:root[data-design="departures"] .ly-contact-h { font-family: var(--dp-flapf); font-weight: 600; letter-spacing: .005em; }
+:root[data-design="departures"] .ly-contact-s { color: var(--dp-soft); }
+:root[data-design="departures"] .ly .cl-node { font: 600 12px/1 var(--dp-flapf); letter-spacing: .14em; text-transform: uppercase; box-shadow: 0 0 0 4px #0E0F12, 0 0 0 5px var(--dp-line2), 0 18px 34px -16px #000; }
+@media (hover: hover) and (pointer: fine) { :root[data-design="departures"] .ly .cl-node:hover { border-color: var(--dp-amber); box-shadow: 0 0 0 4px #0E0F12, 0 0 0 5px rgba(255, 197, 51, .6), 0 0 30px -6px rgba(255, 197, 51, .55); } }
+:root[data-design="departures"] .cl::before { background: radial-gradient(closest-side, rgba(255, 197, 51, .06), transparent); }
+
+/* footer */
+:root[data-design="departures"] .ly-foot-mini { font-family: var(--dp-flapf); font-size: 13px; letter-spacing: .1em; text-transform: uppercase; }
+:root[data-design="departures"] .ly-foot-mini nav { font-size: 12px; }
+:root[data-design="departures"] .ly-foot-mini::before { content: ""; flex-basis: 100%; height: 3px; margin-bottom: 12px; background: linear-gradient(90deg, var(--dp-amber), var(--dp-orange)) center / 160px 3px no-repeat; opacity: .85; }
+
+/* ───────── chrome: agent, windows, sheet, toast ───────── */
+:root[data-design="departures"] .agent { --agent-prompt: "▸"; --agent-dot: "■"; --agent-dot-live: "□"; --agent-caret: #FFC533; --agent-glow: 0 0 6px rgba(255, 197, 51, .22); }
+:root[data-design="departures"] .agent-bar { min-height: 52px; border-radius: 6px; background: linear-gradient(90deg, var(--dp-amber), var(--dp-orange)) 0 100% / 100% 2px no-repeat, #121317; border-color: rgba(255, 255, 255, .14); }
+:root[data-design="departures"] .agent-bar:focus-within { border-color: rgba(255, 197, 51, .45); }
+:root[data-design="departures"] .ab-prompt { color: var(--dp-amber); }
+:root[data-design="departures"] .ab-input { font: 400 15.5px/1.4 var(--dp-body); caret-color: var(--dp-amber); }
+:root[data-design="departures"] .ab-input:focus-visible { outline: 0; }
+:root[data-design="departures"] .ab-send { border-radius: 3px; background: var(--dp-card); color: var(--dp-fg); box-shadow: 0 0 0 1px #050506; }
+:root[data-design="departures"] .ab-send.busy { background: var(--dp-amber); color: #141414; }
+:root[data-design="departures"] .agent-panel { background: radial-gradient(80% 50% at 50% 0%, rgba(255, 197, 51, .05), transparent 70%), #101114; }
+:root[data-design="departures"] .agent-head, :root[data-design="departures"] .agent-status { background: #121317; }
+:root[data-design="departures"] .at-mark { color: var(--dp-amber); }
+:root[data-design="departures"] .t-chip, :root[data-design="departures"] .t-key, :root[data-design="departures"] .agent-palette button { border-radius: 3px; }
+:root[data-design="departures"] .t-key.primary { background: var(--dp-amber); color: #141414; border-color: var(--dp-amber); }
+:root[data-design="departures"] .win { background: #101114; border-radius: 6px; }
+:root[data-design="departures"] .win-bar { background: linear-gradient(90deg, var(--dp-amber), var(--dp-orange)) 0 100% / 100% 1px no-repeat, #16171B; }
+:root[data-design="departures"] .win-title { font: 600 13px/1 var(--dp-flapf); letter-spacing: .16em; text-transform: uppercase; color: var(--dp-soft); }
+:root[data-design="departures"] .win-bar .ui-ic, :root[data-design="departures"] .sheet-close, :root[data-design="departures"] .ui-btn { border-radius: 3px; }
+:root[data-design="departures"] .ui-btn.primary { background: var(--dp-amber); color: #141414; border-color: var(--dp-amber); }
+:root[data-design="departures"] input.field, :root[data-design="departures"] textarea.field { border-radius: 4px; background: #0A0A0C; }
+:root[data-design="departures"] :is(input, textarea).field:focus-visible { outline: 0; border-color: var(--dp-amber); }
+:root[data-design="departures"] .pdf-viewport { background: #0A0A0C; }
+:root[data-design="departures"] .sheet-scrim { background: rgba(0, 0, 0, .72); }
+:root[data-design="departures"] .sheet-body { background: #101114; border-radius: 10px 10px 0 0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12); }
+:root[data-design="departures"] .case h1 { font: 600 clamp(2.4rem, 5.6vw, 4.2rem)/1 var(--dp-flapf); letter-spacing: .005em; }
+:root[data-design="departures"] .case-kind, :root[data-design="departures"] .case-meta dt { font: 600 13px/1 var(--dp-flapf); letter-spacing: .16em; text-transform: uppercase; color: var(--dp-amber); }
+:root[data-design="departures"] .case .chip, :root[data-design="departures"] .dp .chip { border-radius: 3px; background: transparent; border: 1px solid var(--dp-line2); font-family: var(--dp-flapf); letter-spacing: .06em; }
+:root[data-design="departures"] .toast { border-radius: 4px; font-family: var(--dp-body); }
+:root[data-design="departures"] .sw-ic { border-radius: 3px; }
+:root[data-design="departures"] .sw-ic[aria-pressed="true"] { background: var(--dp-amber); color: #141414; }
+:root[data-design="departures"] .play-win { --btn-r: 3px; --r-sm: 4px; --r-xs: 3px; --chip-bg: rgba(255, 255, 255, .08); --rec-pill-bg: #16171B; --rec-label: var(--dp-amber); --rec-label-ink: #141414; }
+:root[data-design="departures"] .play-tabs button { border-radius: 3px; font-family: var(--dp-flapf); letter-spacing: .1em; text-transform: uppercase; }
+:root[data-design="departures"] .play-tabs button[aria-selected="true"] { background: var(--dp-amber); color: #141414; }
+:root[data-design="departures"] .play-body { background: radial-gradient(90% 70% at 50% 120%, rgba(255, 197, 51, .06), transparent 70%), #0A0A0C; }
+:root[data-design="departures"] .play-win .btn { border-radius: 3px; background: var(--dp-amber); color: #141414; }
+
+/* ───────── arcade (Play field): a dark concourse floor, flap-card fittings, toys in amber, orange and cream ───────── */
+:root[data-design="departures"] .pf-wrap {
+  --pf-bg: radial-gradient(70% 60% at 50% 115%, rgba(255, 197, 51, .08), transparent 70%), #0E0F12; --pf-fog: #0E0F12; --pf-grid: rgba(255, 255, 255, .08);
+  --pf-face: linear-gradient(180deg, #303137 0 49%, #08080A 49% 51%, #1E1F23 51%); --pf-edge: #0A0A0C; --pf-a: var(--dp-amber); --pf-b: var(--dp-orange); --pf-c: var(--dp-fg); --pf-ink: #F2EFE6;
+  --pf-line: rgba(255, 255, 255, .12); --pf-tag: #0A0A0C; --pf-label: conic-gradient(var(--dp-amber), var(--dp-orange), #FFF4D6, var(--dp-amber));
+  --pf-r: 6px; --pf-shadow: 0 30px 50px -26px #000; --pf-font: var(--dp-flapf); --pf-pod: #0A0A0C;
+}
+
+/* ───────── responsive ───────── */
+@media (max-width: 860px) {
+  :root[data-design="departures"] { --dp-overlap: clamp(110px, 22svh, 220px); }
+  :root[data-design="departures"] .dp-plate { display: none; }
+  :root[data-design="departures"] .ly-nav a { padding: 9px 7px; }
+}
+@media (max-width: 560px) {
+  :root[data-design="departures"] .dp-ticket { grid-template-columns: minmax(0, 1fr); }
+  :root[data-design="departures"] .dp-stub { width: auto; grid-auto-flow: column; padding: 14px 18px; border-left: 0; border-top: 2px dashed rgba(255, 255, 255, .2); }
+  :root[data-design="departures"] .dp-stub::before { top: -10px; left: -9px; }
+  :root[data-design="departures"] .dp-stub::after { top: -10px; bottom: auto; left: auto; right: -9px; }
+  :root[data-design="departures"] .dp-stub b { font-size: 2rem; }
+}
+@media (max-width: 480px) {
+  :root[data-design="departures"] .ly .ly-nav a { padding: 7px 4px; letter-spacing: .04em; }
+  :root[data-design="departures"] .ly-nav a::after { bottom: -1px; }
+}
+
+/* ───────── performance mode + reduced motion: one still board, the words in place, no tear ───────── */
+:root.lite[data-design="departures"] .dp-hint, :root.lite[data-design="departures"] .dp-flap.kn { cursor: auto; }
+:root.lite[data-design="departures"] .dp-hint { display: none; }
+:root.lite[data-design="departures"] :is(.dp-rift-grid, .dp-rift-glow, .dp-rift-edge) { display: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design="departures"] .dp-hint { display: none; }
+  :root[data-design="departures"] .dp-flap.kn { cursor: auto; }
+  :root[data-design="departures"] :is(.dp-rift-grid, .dp-rift-glow, .dp-rift-edge) { display: none !important; }
+  :root[data-design="departures"] .ly-nav a::after { transition: none; }
+}

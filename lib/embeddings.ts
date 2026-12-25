@@ -5,6 +5,7 @@
  */
 import { adminClient } from "@/lib/supabase-server";
 import { AUX_MODEL, complete } from "@/lib/openai";
+import { recordUsage } from "@/lib/usage/record";
 // Re-export the pure splitter so callers (rag-actions.ts) import from here
 // without needing to know about the dependency-free sub-module.
 export { chunkText, CHUNK_TARGET, CHUNK_OVERLAP, CHUNK_HARD_MAX } from "@/lib/chunk-text";
@@ -28,8 +29,9 @@ export async function embedText(text: string): Promise<number[]> {
     },
     body: JSON.stringify({ model: EMBED_MODEL, input: text }),
   });
-  if (!res.ok) throw new Error(`Embedding failed (${res.status}): ${await res.text()}`);
-  const json = (await res.json()) as { data: { embedding: number[] }[] };
+  if (!res.ok) { void recordUsage({ provider: "openai", feature: "embed", model: EMBED_MODEL, ok: false }); throw new Error(`Embedding failed (${res.status}): ${await res.text()}`); }
+  const json = (await res.json()) as { data: { embedding: number[] }[]; usage?: { prompt_tokens?: number } };
+  void recordUsage({ provider: "openai", feature: "embed", model: EMBED_MODEL, tokensIn: json.usage?.prompt_tokens });
   const v = json.data[0].embedding;
   if (v.length !== EMBED_DIM) throw new Error(`Unexpected embedding dim: ${v.length}`);
   return v;
@@ -61,8 +63,9 @@ export async function embedTexts(texts: string[]): Promise<number[][]> {
       },
       body: JSON.stringify({ model: EMBED_MODEL, input: batch }),
     });
-    if (!res.ok) throw new Error(`Embedding failed (${res.status}): ${await res.text()}`);
-    const json = (await res.json()) as { data: { embedding: number[]; index: number }[] };
+    if (!res.ok) { void recordUsage({ provider: "openai", feature: "embed", model: EMBED_MODEL, ok: false }); throw new Error(`Embedding failed (${res.status}): ${await res.text()}`); }
+    const json = (await res.json()) as { data: { embedding: number[]; index: number }[]; usage?: { prompt_tokens?: number } };
+    void recordUsage({ provider: "openai", feature: "embed", model: EMBED_MODEL, tokensIn: json.usage?.prompt_tokens });
     // Sort by `index` rather than trusting response order — a mismatch here
     // would silently pair each chunk with another chunk's vector.
     const sorted = [...json.data].sort((a, b) => a.index - b.index);
@@ -104,6 +107,7 @@ export async function generateHypotheticalAnswer(question: string, signal?: Abor
       model: AUX_MODEL,
       maxTokens: HYDE_MAX_TOKENS,
       reasoningEffort: "minimal",
+      feature: "hyde",
       messages: [
         { role: "system", content: HYDE_PROMPT },
         { role: "user", content: `Q: ${question}\nA:` },

@@ -7,6 +7,7 @@ import {
   FRAME,
   normalizeSuggestions,
   containsGrounding,
+  answeredBy,
   normalizeForMatch,
   isRedundant,
   questionSimilarity,
@@ -181,4 +182,18 @@ test("normalizeSuggestions truncates over-long entries", () => {
 
 test("normalizeSuggestions collapses whitespace and drops blanks", () => {
   assert.deepEqual(normalizeSuggestions(["  spaced   out  ", "   ", "\n\t"]), ["spaced out"]);
+});
+
+test("answeredBy: a chip whose evidence the answer already stated is a repeat; a deeper follow-up is not", () => {
+  const answer = "Rithvik built FieldWatch 2.0 with DELMAR Software, a drift-monitoring dashboard for agricultural field sensors, using Next.js and Supabase.";
+  // the answer quoted the same span
+  assert.equal(answeredBy(answer, "FieldWatch 2.0 with DELMAR Software, a drift-monitoring dashboard"), true);
+  // paraphrased, but nearly every content word of the evidence is in the answer
+  assert.equal(answeredBy(answer, "a dashboard monitoring drift in agricultural field sensors for DELMAR"), true);
+  // names the same project, but the fact (his role, the team) was not in the answer
+  assert.equal(answeredBy(answer, "He owned the alerting pipeline for FieldWatch and led a team of four students"), false);
+  assert.equal(answeredBy("", "anything at all goes here"), false);
+  // short evidence counts only when quoted whole: too few words to judge by overlap
+  assert.equal(answeredBy(answer, "Supabase"), true);
+  assert.equal(answeredBy(answer, "Kotlin and Android"), false);
 });

@@ -1,0 +1,18 @@
+/* Particle Morph toy (components/site/play/Morph.tsx): a quiet hall lit from above, a plinth, the particle sculpture on
+   a canvas, the copy on the left. Everything is mixed from the look's --fg / --bg / --accent (play.css names). */
+.mo { position: relative; height: 100%; min-height: 380px; overflow: hidden; border-radius: var(--r-sm); container-type: size; cursor: pointer; touch-action: manipulation;
+  background: radial-gradient(60% 72% at 62% 22%, color-mix(in srgb, var(--fg) 13%, var(--bg)) 0, color-mix(in srgb, var(--fg) 5%, var(--bg)) 48%, var(--bg) 100%); }
+.mo-hall { position: absolute; inset: 0; pointer-events: none; }
+.mo-hall::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 24%; border-top: 1px solid var(--line); background: linear-gradient(180deg, color-mix(in srgb, var(--fg) 6%, var(--bg)), var(--bg)); }
+.mo-hall::after { content: ""; position: absolute; left: 62%; top: -8%; width: 46%; height: 92%; translate: -50% 0; background: radial-gradient(40% 55% at 50% 50%, color-mix(in srgb, var(--fg) 9%, transparent), transparent 72%); }
+.mo-plinth { position: absolute; left: 62%; top: 76%; width: min(30cqw, 52cqh); height: 30%; translate: -50% 0; border-radius: 0 0 3px 3px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--fg) 6%, var(--bg)) 0, color-mix(in srgb, var(--fg) 16%, var(--bg)) 38%, color-mix(in srgb, var(--fg) 9%, var(--bg)) 62%, var(--bg) 100%); }
+.mo-plinth::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 5cqw; max-height: 34px; translate: 0 -50%; border-radius: 50%;
+  background: radial-gradient(70% 90% at 50% 40%, color-mix(in srgb, var(--fg) 22%, var(--bg)), color-mix(in srgb, var(--fg) 10%, var(--bg)) 70%); box-shadow: 0 0 0 1px var(--line); }
+.mo-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.mo-copy { position: absolute; left: clamp(16px, 5cqw, 40px); top: clamp(16px, 9cqh, 64px); max-width: min(30cqw, 300px); display: grid; gap: 10px; pointer-events: none; }
+.mo-cap { position: absolute; left: clamp(16px, 5cqw, 40px); bottom: clamp(16px, 6cqh, 40px); margin: 0; display: grid; gap: 6px; pointer-events: none; }
+.mo-idx { font: 500 11px/1 var(--font-l); letter-spacing: .2em; color: var(--muted); font-variant-numeric: tabular-nums; }
+.mo-ttl { font: 500 15px/1.2 var(--font-b); color: var(--fg); }
+.mo-next { position: absolute; right: clamp(16px, 5cqw, 40px); bottom: clamp(16px, 6cqh, 40px); }
+@container (max-width: 560px) { .mo-copy .g-help { display: none; } .mo-copy { max-width: 60cqw; } }

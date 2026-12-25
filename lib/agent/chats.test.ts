@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dayAfter, escapeLike, parseFilters, placeLabel } from "./chats.ts";
+import { VOICE_MODEL, chunks, dayAfter, dayStart, escapeLike, isShareable, parseFilters, placeLabel } from "./chats.ts";
 
 test("parseFilters reads valid values and drops malformed ones", () => {
   assert.deepEqual(
@@ -19,6 +19,27 @@ test("escapeLike neutralises wildcards", () => {
 
 test("dayAfter rolls over month ends", () => {
   assert.equal(dayAfter("2026-01-31"), "2026-02-01T00:00:00.000Z");
+});
+
+test("day bounds follow the owner's timezone, DST included", () => {
+  const tz = "America/Indiana/Indianapolis";
+  assert.equal(dayStart("2026-11-09", tz), "2026-11-09T05:00:00.000Z"); // EST, UTC-5
+  assert.equal(dayAfter("2026-11-09", tz), "2026-11-10T05:00:00.000Z");
+  assert.equal(dayStart("2026-07-04", tz), "2026-07-04T04:00:00.000Z"); // EDT, UTC-4
+  assert.equal(dayAfter("2026-11-01", tz), "2026-11-02T05:00:00.000Z"); // the 25-hour day DST ends on
+  assert.equal(dayStart("2026-11-09"), "2026-11-09T00:00:00.000Z"); // UTC by default
+});
+
+test("share pages leave out client-reported voice agent rows only", () => {
+  assert.equal(isShareable({ role: "assistant", model: VOICE_MODEL }), false);
+  assert.equal(isShareable({ role: "user", model: VOICE_MODEL }), true);
+  assert.equal(isShareable({ role: "assistant", model: "gpt-4o-mini" }), true);
+  assert.equal(isShareable({ role: "assistant", model: null }), true);
+});
+
+test("chunks splits ids for in() filters", () => {
+  assert.deepEqual(chunks([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
+  assert.deepEqual(chunks([], 2), []);
 });
 
 test("placeLabel joins what exists", () => {

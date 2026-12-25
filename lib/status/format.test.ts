@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bucketLabel, fmtInt, fmtMs, fmtRate, fmtStamp, fmtUptime, fmtUsd, healthState } from "./format.ts";
+import { bucketLabel, CHECK_STALE_MS, fmtAge, fmtInt, fmtMs, fmtRate, fmtStamp, fmtUptime, fmtUsd, healthState, isStale } from "./format.ts";
 import { statusFixture } from "./fixture.ts";
 
 test("uptime is truncated, never rounded up", () => {
@@ -31,9 +31,27 @@ test("timestamps are UTC and accept epoch ms or ISO strings", () => {
 });
 
 test("healthState reads the newest check", () => {
-  assert.equal(healthState([]).tone, "none");
-  assert.equal(healthState([{ t: 1, ok: false, ms: null }, { t: 2, ok: true, ms: 90 }]).tone, "good");
-  assert.equal(healthState([{ t: 1, ok: true, ms: 90 }, { t: 2, ok: false, ms: null }]).tone, "bad");
+  assert.equal(healthState([], 3).tone, "none");
+  assert.equal(healthState([{ t: 1, ok: false, ms: null }, { t: 2, ok: true, ms: 90 }], 3).tone, "good");
+  assert.equal(healthState([{ t: 1, ok: true, ms: 90 }, { t: 2, ok: false, ms: null }], 3).tone, "bad");
+});
+
+test("healthState treats a newest check older than 15 minutes as no data", () => {
+  const t = Date.UTC(2026, 11, 3, 12);
+  const ok = [{ t: new Date(t).toISOString(), ok: true, ms: 90 }];
+  assert.equal(healthState(ok, t + CHECK_STALE_MS).tone, "good");
+  assert.equal(healthState(ok, t + CHECK_STALE_MS + 1).tone, "none");
+  assert.equal(healthState([{ t: "garbage", ok: true, ms: 90 }], t).tone, "none");
+});
+
+test("staleness and age of a payload", () => {
+  const t = Date.UTC(2026, 11, 3, 12);
+  assert.equal(isStale(t, t + 60_000, 180_000), false);
+  assert.equal(isStale(new Date(t).toISOString(), t + 181_000, 180_000), true);
+  assert.equal(isStale(0, t, 180_000), true);
+  assert.equal(isStale("garbage", t, 180_000), true);
+  assert.deepEqual([10e3, 4 * 60e3, 3 * 3600e3, 18 * 3600e3, 49 * 3600e3].map((d) => fmtAge(t, t + d)), ["just now", "4 min ago", "3 h ago", "18 h ago", "2 d ago"]);
+  assert.equal(fmtAge("garbage", t), "");
 });
 
 test("the fixture has the agreed shape", () => {

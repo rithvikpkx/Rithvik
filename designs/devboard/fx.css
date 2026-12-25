@@ -1,0 +1,42 @@
+/* Dev Board name + portrait effects. */
+
+/* the name is silkscreen: plain ink at rest. Under the lamp (--k) a letter brightens to full white, a hairline of the
+   gold beneath the ink shows along its edge, and it casts a short shadow away from the pointer (--px / --py). The
+   soft dark halo keeps it readable over the grid at any time. */
+[data-kn="devboard"] .kn-g {
+  color: color-mix(in srgb, #FFFFFF calc(var(--k) * 100%), #E7EAE3);
+  -webkit-text-stroke: calc(var(--k) * .014em) rgba(240, 207, 110, calc(var(--k) * .9));
+  text-shadow: calc(var(--px) * var(--k) * -.045em) calc(var(--py) * var(--k) * -.045em + var(--k) * .01em) calc(var(--k) * .02em) rgba(0, 0, 0, calc(var(--k) * .85)), 0 0 .16em #0C0F0E;
+}
+[data-kn="devboard"] .ly-last .kn-g { color: color-mix(in srgb, #FFFFFF calc(var(--k) * 100%), #C3C9C2); }
+
+/* ───────── Piecewise: the photo diced into die ───────── */
+/* the layer sits on the chip's lid, opens from the middle (the die assemble the same way) and lets a sliding die
+   overhang the lid's edge */
+.pfx[data-pfx="devboard"] { --pfx-off: inset(50% round 9%); --pfx-on: inset(-16% round 9%); --pfx-t: 460ms; --pfx-cap-bg: rgba(12, 15, 14, .82); --pfx-cap-fg: #F2F4EE;
+  inset: var(--db-lid, 8.93%); overflow: visible; border-radius: 9%; z-index: 2; }
+[data-pfx="devboard"] .pfx-scan { display: none; }
+[data-pfx="devboard"] .pfx-cap { inset: auto 0 6% 0; z-index: 4; }
+[data-pfx="devboard"] .pfx-cap b { border-radius: 2px; font-family: "JetBrains Mono", ui-monospace, monospace; letter-spacing: .12em; box-shadow: inset 0 0 0 1px rgba(242, 244, 238, .2); }
+/* the wafer: a dark carrier under the die, which shows as the dicing streets between them and in the gap a die leaves */
+.dbp { display: grid; grid-template: repeat(var(--n), 1fr) / repeat(var(--n), 1fr); border-radius: 9%; background: #08090A; }
+.dbp-t { position: relative; --ox: 0; --oy: 0; translate: calc(var(--ox) * 100%) calc(var(--oy) * 100%); transition: translate 420ms cubic-bezier(.3, 1.36, .45, 1) var(--dl, 0ms), box-shadow 200ms ease; }
+.dbp-t[data-m] { z-index: 2; box-shadow: 2px 3px 0 rgba(0, 0, 0, .5); }
+.dbp-f, .dbp-b { position: absolute; inset: .5px; border-radius: 1px; }
+/* the four corner die keep the lid's rounded corner (its 9% radius is 72% of a die) */
+.dbp-t:first-child > i { border-top-left-radius: 72%; }
+.dbp-t:nth-child(8) > i { border-top-right-radius: 72%; }
+.dbp-t:nth-child(57) > i { border-bottom-left-radius: 72%; }
+.dbp-t:last-child > i { border-bottom-right-radius: 72%; }
+/* the face: this die's slice of the photo. A borrowed piece slides in along the row or column it came from. */
+.dbp-f { background: var(--dbp-src) var(--bx) var(--by) / calc(var(--n) * 100%) calc(var(--n) * 100%) no-repeat #101213;
+  transition: scale 150ms ease-out calc(150ms + var(--dl, 0ms)), background-position 300ms cubic-bezier(.3, .7, .2, 1); }
+/* the back: a bare gold die with its bond pads. A flip is the face closing to a line and the back opening from it. */
+.dbp-b { scale: 0 1; transition: scale 150ms ease-in var(--dl, 0ms);
+  background: radial-gradient(circle at 22% 22%, #6E5417 0 9%, transparent 10%), radial-gradient(circle at 78% 22%, #6E5417 0 9%, transparent 10%), radial-gradient(circle at 22% 78%, #6E5417 0 9%, transparent 10%), radial-gradient(circle at 78% 78%, #6E5417 0 9%, transparent 10%), linear-gradient(150deg, #FFF3C4, #F0CF6E 34%, #B58A2C); }
+.dbp-t[data-f] .dbp-f { scale: 0 1; transition: scale 150ms ease-in var(--dl, 0ms), background-position 300ms cubic-bezier(.3, .7, .2, 1); }
+.dbp-t[data-f] .dbp-b { scale: 1 1; transition: scale 150ms ease-out calc(150ms + var(--dl, 0ms)); }
+/* while the opening places the die, nothing eases */
+.dbp[data-set] :is(.dbp-t, .dbp-f, .dbp-b) { transition: none; }
+@media (prefers-reduced-motion: reduce) { .dbp :is(.dbp-t, .dbp-f, .dbp-b) { transition: none; } }
+html.lite .dbp :is(.dbp-t, .dbp-f, .dbp-b) { transition: none; }

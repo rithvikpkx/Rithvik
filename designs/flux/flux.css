@@ -65,11 +65,6 @@
 :root[data-design="flux"] .ly-status { font: 500 13px/1.4 var(--fl-m); letter-spacing: .14em; text-transform: uppercase; color: var(--fl-c1); }
 :root[data-design="flux"] .ly-line { color: var(--fl-soft); }
 :root[data-design="flux"] .pt-photo { box-shadow: 0 0 0 1px rgba(142, 230, 255, .3), 0 0 0 7px rgba(5, 6, 12, .55), 0 0 0 8px rgba(169, 160, 255, .16), var(--pt-shadow); }
-:root[data-design="flux"] .pt-node { border-width: 1px; box-shadow: 0 0 22px -6px rgba(142, 230, 255, .5); transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, scale 200ms var(--ease-out); }
-:root[data-design="flux"] .pt-node::after { font: 500 11.5px/1.2 var(--fl-m); border: 1px solid var(--fl-line2); }
-@media (hover: hover) and (pointer: fine) { :root[data-design="flux"] .pt-node:hover { background: var(--fl-c1); color: #05060C; border-color: transparent; } }
-/* the pulse runs as a stream of separate points: dotted strokes with round caps */
-:root[data-design="flux"] .pt-core { stroke-dasharray: .1 9; stroke-width: 1.8px; opacity: .55; }
 /* how to play with it: one quiet line at the foot of the hero */
 :root[data-design="flux"] .fl-hint { position: absolute; z-index: 1; left: var(--ly-gutter); bottom: 34px; margin: 0; font: 500 11px/1 var(--fl-m); letter-spacing: .12em; text-transform: uppercase; color: var(--fl-mut); pointer-events: none; }
 :root[data-design="flux"] .fl-hint::before { content: ""; display: inline-block; width: 5px; height: 5px; margin-right: 10px; border-radius: 50%; vertical-align: 1px; background: var(--fl-c1); box-shadow: 0 0 8px var(--fl-c1); }

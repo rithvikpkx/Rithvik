@@ -1,0 +1,50 @@
+/* Flinqué Experience: stations as small enamel registers in steel rims on a printed minute track that turns silver as
+   the scroll passes, a lume marker at its front, and the caseback: steel, engraved, with the Purdue P in gilt on an
+   engine-turned medallion. Nothing here animates by itself: the calm still is the base state. */
+:root[data-design="flinque"] .ly-xp { --xp-w: 14px; }
+:root[data-design="flinque"] .ly-st-node { background: radial-gradient(circle at 50% 36%, #12544D, #0A2E2A 68%, #072320); color: var(--fq-soft); font: 500 11.5px/1 var(--fq-sans); letter-spacing: .12em;
+  box-shadow: 0 0 0 2px var(--fq-bg), 0 0 0 4px #C9D6D3, 0 0 0 5px rgba(0, 16, 14, .6), inset 0 2px 5px rgba(0, 10, 8, .6), 0 14px 24px -12px rgba(0, 8, 6, .9); }
+/* reached by the marker: the rim is lumed */
+:root[data-design="flinque"] .ly-st[data-lit] .ly-st-node { color: #FFFFFF; box-shadow: 0 0 0 2px var(--fq-bg), 0 0 0 4px var(--fq-lume), 0 0 0 5px rgba(0, 16, 14, .6), inset 0 2px 5px rgba(0, 10, 8, .6), 0 0 26px -4px rgba(255, 179, 71, .6); }
+:root[data-design="flinque"] .ly-st-when { font: 500 11.5px/1.5 var(--fq-sans); letter-spacing: .2em; text-transform: uppercase; color: var(--fq-mut); }
+:root[data-design="flinque"] .ly-st-role { font: 400 clamp(1.4rem, 2.2vw, 1.9rem)/1.15 var(--fq-serif); letter-spacing: .008em; }
+:root[data-design="flinque"] .ly-st-org { color: var(--fq-soft); }
+:root[data-design="flinque"] .ly-st-pts li::before { top: .58em; width: 6px; height: 6px; background: var(--fq-lume); clip-path: polygon(100% 50%, 0 0, 0 100%); }
+:root[data-design="flinque"] .ly-edu-cap h3 { font-family: var(--fq-serif); font-weight: 400; letter-spacing: .008em; }
+:root[data-design="flinque"] .ly-edu-cap .ly-edu-meta { font-family: var(--fq-sans); letter-spacing: .16em; text-transform: uppercase; font-size: 11.5px; }
+
+/* the minute track: two rails, a rung every 10px, a heavy one every 50 */
+:root[data-design="flinque"] .fx-rail { --c: rgba(223, 233, 230, .24); --c5: rgba(223, 233, 230, .44);
+  background: linear-gradient(var(--c), var(--c)) 0 0 / 1px 100% no-repeat, linear-gradient(var(--c), var(--c)) 100% 0 / 1px 100% no-repeat,
+    repeating-linear-gradient(180deg, var(--c5) 0 2px, transparent 2px 50px), repeating-linear-gradient(180deg, var(--c) 0 1px, transparent 1px 10px); }
+:root[data-design="flinque"] .fx-rail-on { --c: rgba(241, 247, 245, .88); --c5: #FFFFFF; filter: drop-shadow(0 0 5px rgba(79, 179, 165, .65)); }
+/* the lume marker: a triangle beside the track, pointing at the minute it has reached */
+:root[data-design="flinque"] .fx-mark { width: 12px; height: 10px; margin-left: -17px; background: var(--fq-lume); clip-path: polygon(100% 50%, 0 0, 0 100%); filter: drop-shadow(0 0 6px rgba(255, 179, 71, .7)); }
+
+/* ---------- the caseback ---------- */
+/* --hx / --hy: where the light falls, following the pointer */
+:root[data-design="flinque"] .fx-case { --hx: calc(50% + var(--px) * 26%); --hy: calc(40% + var(--py) * 24%); }
+:root[data-design="flinque"] .fx-case > * { position: absolute; display: block; }
+/* brushed, polished steel: the reflections turn as the piece tilts, and it throws its shadow away from the pointer */
+:root[data-design="flinque"] .fx-case-steel { inset: 2%; border-radius: 50%;
+  background: repeating-radial-gradient(circle, rgba(255, 255, 255, .16) 0, transparent 1px, transparent 2.6px),
+    conic-gradient(from calc(var(--px) * 50deg - 20deg), #F7FAF9, #9DB0AC 12%, #EAF1EF 25%, #7F948F 38%, #F4F8F7 50%, #94A8A4 62%, #E7EFED 75%, #879B97 88%, #F7FAF9);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6), inset 0 0 0 2px rgba(0, 20, 18, .25), inset 0 -8px 16px rgba(0, 20, 18, .3), calc(var(--px) * -14px) calc(22px - var(--py) * 8px) 36px -10px rgba(0, 8, 6, .85); }
+/* tool notches and the engraved rim: cut dark, with a light lower lip */
+:root[data-design="flinque"] .fx-case-rim { inset: 2%; width: 96%; height: 96%; overflow: visible; filter: drop-shadow(0 .8px 0 rgba(255, 255, 255, .6)); }
+:root[data-design="flinque"] .fx-case-rim rect { fill: rgba(4, 24, 22, .62); }
+:root[data-design="flinque"] .fx-case-rim text { fill: #14302C; font: 500 8.2px/1 var(--fq-sans); letter-spacing: .14em; }
+/* the medallion: a sunk well of turned metal under enamel, inside a polished lip */
+:root[data-design="flinque"] .fx-case-well { inset: 18.3%; border-radius: 50%;
+  background: radial-gradient(circle at var(--hx) var(--hy), rgba(255, 255, 255, .34), transparent 44%), repeating-radial-gradient(circle, rgba(255, 255, 255, .1) 0, transparent 1.5px, transparent 4.5px),
+    repeating-conic-gradient(rgba(255, 255, 255, .06) 0 3deg, transparent 3deg 7.5deg), radial-gradient(circle, #1A7A70, #0C3F3A 62%, #072320);
+  box-shadow: inset 0 4px 10px rgba(0, 10, 8, .75), 0 0 0 2px #EAF1EF, 0 0 0 3px rgba(0, 16, 14, .5); }
+/* the P, through the official masks: a dark cut, the steel band, a gilt face whose highlight follows the pointer.
+   The filter sits on the group (a filter on a masked layer would be masked away): a light lip below, a dark edge above */
+:root[data-design="flinque"] .fx-case-p { left: 31%; width: 38%; top: 50%; aspect-ratio: 65.645 / 35.104; translate: 0 -50%; filter: drop-shadow(.8px 1px 0 rgba(255, 255, 255, .5)) drop-shadow(-.5px -.7px 0 rgba(0, 10, 8, .6)); }
+:root[data-design="flinque"] .fx-case-p > i { position: absolute; inset: 0; display: block; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
+:root[data-design="flinque"] .fx-p-cut { --m: var(--p-sil); background: #03110F; }
+:root[data-design="flinque"] .fx-p-band { --m: var(--p-ring); background: linear-gradient(170deg, #FFFFFF, #B9C9C5 40%, #6F8480 62%, #E7EFED); }
+:root[data-design="flinque"] .fx-p-face { --m: var(--p-face); background: radial-gradient(circle farthest-side at var(--hx) var(--hy), #FFF6DA 0 4%, #FFDD96 14%, #E3A640 42%, #A66D1E 78%, #74490F); }
+/* a thin band of reflected light sliding across the gilt */
+:root[data-design="flinque"] .fx-p-spec { --m: var(--p-face); background: linear-gradient(110deg, transparent 38%, rgba(255, 255, 255, .55) 46%, transparent 54%) calc(30% - var(--px) * 40%) 0 / 260% 100% no-repeat; mix-blend-mode: screen; }

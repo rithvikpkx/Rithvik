@@ -20,12 +20,13 @@ export function parsePeriod(v: unknown): Period {
   return PERIODS.includes(v as Period) ? (v as Period) : "7d";
 }
 
-/** The window for a period, aligned to bucket boundaries, plus the equal-length window before it (null for "all"). */
+/** The window for a period, aligned to whole hours (24h) or days, plus the equal-length window before it (null for
+ *  "all"). A week starts on a day but is counted by the hour, so its chart shows each day's shape. */
 export function periodRange(p: Period, now: number): { since: Date | null; until: Date; prevSince: Date | null; bucket: Bucket } {
   const until = new Date(now);
   if (p === "all") return { since: null, until, prevSince: null, bucket: "day" };
-  const bucket: Bucket = p === "24h" ? "hour" : "day";
-  const unit = bucket === "hour" ? HOUR : DAY;
+  const bucket: Bucket = p === "30d" ? "day" : "hour";
+  const unit = p === "24h" ? HOUR : DAY;
   const n = p === "24h" ? 24 : p === "7d" ? 7 : 30;
   const since = Math.floor(now / unit) * unit - (n - 1) * unit;
   return { since: new Date(since), until, prevSince: new Date(since - n * unit), bucket };
@@ -208,4 +209,22 @@ export function foldCountries(raw: unknown, min = 3): { countries: PublicTraffic
     else other += v;
   }
   return { countries: named.sort((a, b) => b.visitors - a.visitors), other };
+}
+
+/** The owner's time zone (West Lafayette), for grouping admin lists by the owner's own day rather than UTC's. */
+export const OWNER_TZ = "America/Indiana/Indianapolis";
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "YYYY-MM-DD" of instant `t` on the wall calendar of `tz` (en-CA formats dates that way). */
+const dayKey = (t: number, tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(t);
+
+/** "Today" / "Yesterday" / "Nov 7" for grouping a list by the calendar day in `tz` (the owner's by default). */
+export function dayLabel(iso: string, now: number, tz = OWNER_TZ): string {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return "–";
+  const d = dayKey(t, tz), today = dayKey(now, tz);
+  if (d === today) return "Today";
+  // yesterday by calendar arithmetic on today's key, not now - 24h, which is off by a day around DST changes
+  if (d === new Date(Date.parse(`${today}T00:00:00Z`) - DAY).toISOString().slice(0, 10)) return "Yesterday";
+  return `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
 }

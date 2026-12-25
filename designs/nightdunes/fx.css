@@ -1,0 +1,28 @@
+/* Night Dunes name + portrait effects. */
+
+/* Bent Letters: cream letters with a sign painter's block shade, a stack of hard text-shadows stepping along
+   (--ex, --ey) from lit sand to night ink, then one soft cast shadow. name-fx.tsx bends each letter with the wind
+   (--bx/--by offset, --br turn, --bk shear) and leans the shade away from the pointer; with no script running every
+   letter holds the same small hand-set tilt the script starts from (flow.ts restPose, written here with sin()). */
+[data-kn="nightdunes"] { --ex: .055em; --ey: .085em; }
+[data-kn="nightdunes"] .kn-g {
+  transform: translate3d(calc(var(--x) + var(--bx, 0em)), calc(var(--y) + var(--by, calc(sin(var(--i) * .63) * .022em))), 0)
+    rotate(var(--br, calc(sin(var(--i) * .9 + .4) * 2.2deg))) skewX(var(--bk, 0deg));
+  text-shadow:
+    calc(var(--ex) * .1) calc(var(--ey) * .1) 0 #CDBB8F, calc(var(--ex) * .2) calc(var(--ey) * .2) 0 #BBA880,
+    calc(var(--ex) * .3) calc(var(--ey) * .3) 0 #A49273, calc(var(--ex) * .4) calc(var(--ey) * .4) 0 #8B7B68,
+    calc(var(--ex) * .5) calc(var(--ey) * .5) 0 #71645F, calc(var(--ex) * .6) calc(var(--ey) * .6) 0 #574E59,
+    calc(var(--ex) * .7) calc(var(--ey) * .7) 0 #403A55, calc(var(--ex) * .8) calc(var(--ey) * .8) 0 #2C294E,
+    calc(var(--ex) * .9) calc(var(--ey) * .9) 0 #1D1C42, var(--ex) var(--ey) 0 #121236,
+    calc(var(--ex) * 1.8) calc(var(--ey) * 1.8) .2em rgba(3, 5, 34, .55);
+}
+/* the moon print: it spreads from the lit side of the disc */
+[data-pfx="nightdunes"] { --pfx-off: circle(0% at 30% 26%); --pfx-on: circle(125% at 30% 26%); --pfx-t: 620ms; --pfx-scan: transparent; --pfx-cap-bg: rgba(12, 11, 18, .82); --pfx-cap-fg: #F1E6CA; }
+[data-pfx="nightdunes"] .pfx-scan { display: none; }
+[data-pfx="nightdunes"] .pfx-img { background: #0C0B12; }
+[data-pfx="nightdunes"] .pfx-cap b { border-radius: 9px 3px 8px 4px; font: 700 13px/1 "Caveat", "Segoe Print", cursive; letter-spacing: .02em; text-transform: none; }
+/* pen hatching on the shadow side (lower right), fading out toward the lit shoulder */
+.nd-pfx-hatch { background: repeating-linear-gradient(-34deg, rgba(12, 11, 18, .62) 0 1.3px, transparent 1.3px 6.5px);
+  -webkit-mask: radial-gradient(circle at 30% 26%, transparent 46%, #000 92%); mask: radial-gradient(circle at 30% 26%, transparent 46%, #000 92%); }
+/* the inked double rim of the moon */
+.nd-pfx-rim { border-radius: 50%; box-shadow: inset 0 0 0 2px #0C0B12, inset 0 0 0 3.5px rgba(241, 230, 202, .7), inset 0 0 26px rgba(12, 11, 18, .5); }

@@ -1,0 +1,47 @@
+/* White Relief Experience: each station is a plaster roundel, glazed cobalt with a white numeral once the glaze reaches
+   it (a della Robbia roundel); the stations are joined by a channel cut into the wall that the glaze runs down with
+   the scroll; the Purdue P is carved in plaster. One lamp, high on the right: every shadow falls down and to the
+   left. The calm still is the base state (no loops; the only motion is the scroll and the pointer). */
+:root[data-design="whiterelief"] .ly-xp { --xp-w: 12px; }
+:root[data-design="whiterelief"] .ly-st-node { color: var(--wr-ink2); font: 500 12px/1 var(--wr-mono); letter-spacing: .02em;
+  background: radial-gradient(circle at 62% 32%, #FBF9F5, var(--wr-ivory) 46%, var(--wr-shade) 100%);
+  box-shadow: inset -1.5px 2px 2px rgba(255, 255, 255, .9), inset 2px -2.5px 4px rgba(96, 78, 58, .22), 0 0 0 1px rgba(90, 72, 54, .16), var(--wr-cast); }
+:root[data-design="whiterelief"] .ly-st[data-lit] .ly-st-node { color: #FFFFFF;
+  background: radial-gradient(circle at 64% 30%, #8FA6E6 0, #3A5BB4 26%, var(--wr-cobalt) 58%, #1B2F6E 100%);
+  box-shadow: inset -1.5px 2px 2px rgba(255, 255, 255, .55), inset 2px -3px 5px rgba(10, 20, 60, .45), 0 0 0 3px var(--wr-ivory), 0 0 0 4px rgba(90, 72, 54, .2), var(--wr-cast); }
+:root[data-design="whiterelief"] .ly-st-role { font: 600 clamp(1.5rem, 2.3vw, 2rem)/1.1 var(--wr-serif); letter-spacing: -.005em; }
+:root[data-design="whiterelief"] .ly-st-when { font-family: var(--wr-mono); color: var(--wr-cobalt); }
+:root[data-design="whiterelief"] .ly-st-org { color: var(--wr-mut); }
+/* bullets: a small laurel leaf */
+:root[data-design="whiterelief"] .ly-st-pts li::before { top: .58em; width: 9px; height: 5px; border-radius: 0 100% 0 100%; background: linear-gradient(135deg, #A2B88A, var(--wr-leaf)); rotate: -18deg; }
+:root[data-design="whiterelief"] .ly-edu-cap h3 { font-family: var(--wr-serif); font-weight: 600; letter-spacing: 0; }
+
+/* the channel: a groove cut into the plaster (shaded on its lamp side, lit on the far lip); the glaze fills it */
+:root[data-design="whiterelief"] .wx-groove { background:
+    linear-gradient(90deg, rgba(255, 255, 255, .9) 0 1px, transparent 1px calc(100% - 1px), rgba(96, 78, 58, .18) calc(100% - 1px)) center / 6px 100% no-repeat,
+    linear-gradient(90deg, #D9D2C6, #E6E0D6 55%, #CFC7BA) center / 6px 100% no-repeat; }
+:root[data-design="whiterelief"] .wx-glaze { background: linear-gradient(90deg, #1B2F6E, #4A69C0 40%, #2B4A9B 70%, #1B2F6E) center / 4px 100% no-repeat; filter: drop-shadow(0 0 3px rgba(43, 74, 155, .35)); }
+:root[data-design="whiterelief"] .wx-bead { width: 15px; height: 15px; border-radius: 50%; background: radial-gradient(circle at 62% 32%, #C7D3F5, #4A69C0 38%, #1B2F6E 90%); box-shadow: 0 0 0 2px var(--wr-ivory), -2px 3px 5px rgba(60, 44, 28, .35); }
+
+/* the P in plaster. Layers share one box and are cut by the official masks; --px / --py are the pointer spring, so
+   the bevel and the shadow move a little as the P tilts under the fixed lamp */
+@property --wx-g { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+:root[data-design="whiterelief"] .wx-obj { --hx: calc(55% + var(--px) * 30%); --hy: calc(44% + var(--py) * 26%); --wx-g: 0%; transition: --wx-g 900ms cubic-bezier(.3, .7, .3, 1);
+  filter: drop-shadow(calc(-8px - var(--px) * 4px) calc(11px - var(--py) * 4px) 9px rgba(70, 52, 34, .3)) drop-shadow(-1px 1.5px 1px rgba(70, 52, 34, .25)); }
+/* the glaze spreads into the face from where the pointer rests, and recedes when it leaves */
+@media (hover: hover) and (pointer: fine) { :root[data-design="whiterelief"] .ly-edu-obj:hover .wx-obj { --wx-g: 120%; } }
+:root[data-design="whiterelief"] .ly-edu-obj:active .wx-obj { --wx-g: 120%; }
+:root[data-design="whiterelief"] .wx-obj > * { position: absolute; display: block; inset: 4%; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
+:root[data-design="whiterelief"] .wx-sil { --m: var(--p-sil); background: radial-gradient(130% 110% at 85% 0%, #FBF9F5, var(--wr-ivory) 45%, #E2DBCF); }
+/* the band is sunk: darker, and shaded deepest on the side away from the lamp */
+:root[data-design="whiterelief"] .wx-ring { --m: var(--p-ring); background: linear-gradient(225deg, #E9E3D9, #D3CBBE 55%, #C3BAAB); }
+/* the face's bevel: a dark copy nudged away from the lamp and a lit copy nudged toward it, under the face */
+:root[data-design="whiterelief"] .wx-lo { --m: var(--p-face); translate: calc(-.9% - var(--px) * .3%) calc(1.3% - var(--py) * .3%); background: rgba(84, 66, 48, .42); }
+:root[data-design="whiterelief"] .wx-hi { --m: var(--p-face); translate: calc(.7% - var(--px) * .2%) calc(-.9% - var(--py) * .2%); background: #FFFFFF; }
+:root[data-design="whiterelief"] .wx-face { --m: var(--p-face); background: radial-gradient(120% 120% at calc(100% - var(--px) * 30%) calc(0% - var(--py) * 20%), #FFFFFF, #F5F1EA 40%, #E7E0D5); }
+/* old-gold glaze, growing outward from the pointer; a mottled edge so it reads as glaze, not a gradient */
+:root[data-design="whiterelief"] .wx-gild { --m: var(--p-face); opacity: .92;
+  background: radial-gradient(circle var(--wx-g) at var(--hx) var(--hy), #E9D7A8 0, #CFB991 40%, #B39A64 70%, transparent 71%),
+    radial-gradient(circle calc(var(--wx-g) * .9) at calc(var(--hx) + 9%) calc(var(--hy) - 6%), #DCC795, transparent 72%); }
+/* a sliver of the lamp's light raking across the plaster as the P turns */
+:root[data-design="whiterelief"] .wx-sheen { --m: var(--p-sil); mix-blend-mode: screen; background: linear-gradient(235deg, transparent 38%, rgba(255, 252, 244, .55) 47%, transparent 56%) calc(60% - var(--px) * 45%) 0 / 260% 100% no-repeat; }

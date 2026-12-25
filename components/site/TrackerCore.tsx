@@ -57,9 +57,9 @@ export default function TrackerCore() {
     eng.current?.emit("pageview", { path, title: document.title.slice(0, 120) });
   }, [path]);
 
-  // Overlays opened over the page.
+  // Overlays the visitor opened over the page (a page-driven agent open, like /recruiter's, is not theirs).
   useEffect(() => {
-    if (!overlay) return;
+    if (!overlay || (overlay.kind === "agent" && overlay.auto)) return;
     const e = eng.current;
     if (!e) return;
     const ref = overlay.kind === "case" ? overlay.slug : overlay.kind === "composer" ? overlay.subject : overlay.kind === "agent" ? overlay.question : overlay.kind === "play" ? overlay.id : undefined;

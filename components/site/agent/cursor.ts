@@ -1,8 +1,13 @@
 import { useSyncExternalStore } from "react";
+import { play } from "./sfx";
+import { calm, reveal, spotOf } from "./visible";
 
 /** Cursor mode: the agent's actions are acted out by a visible "RAG" cursor that glides to the real element on the
  *  page, clicks it (a ripple) and only then runs the action; for an email it opens the composer and types into it.
- *  A module store like ./speech (one cursor per page). Reduced motion or performance mode: the action just runs. */
+ *  A module store like ./speech (one cursor per page). Reduced motion or performance mode: the action just runs.
+ *  Targets are first scrolled into the part of the page the visitor can see (./visible); one still hidden behind the
+ *  chat panel or a window is never pointed at: the action runs without the glide.
+ *  Earcons (./sfx) follow it: a click on each press, a whoosh on a long glide, a chime when the action lands. */
 
 const KEY = "rithvik-rag-cursor";
 const subs = new Set<() => void>();
@@ -12,7 +17,8 @@ let at = { x: -1, y: -1 };
 let queue: Promise<void> = Promise.resolve(); // one action at a time, in order
 let hideT: ReturnType<typeof setTimeout> | undefined;
 
-const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("lite");
+/** Reduced motion or performance mode (./visible); tours and the code walk read it from here. */
+export { calm };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Whether cursor mode is on (persisted per browser). */
@@ -46,24 +52,27 @@ function hide(ms = 1400) {
   hideT = setTimeout(() => el?.classList.remove("on"), ms);
 }
 
-/** Glides the cursor to the middle of `target` (scrolling it into view first). */
-async function moveTo(target: Element) {
-  const r0 = target.getBoundingClientRect();
-  if (r0.top < 60 || r0.bottom > innerHeight - 60) { target.scrollIntoView({ block: "center", behavior: "smooth" }); await wait(550); }
-  const r = target.getBoundingClientRect();
-  const to = { x: r.left + Math.min(r.width / 2, 140), y: r.top + Math.min(r.height / 2, 60) };
+/** Glides the cursor to `target`, first scrolling it into the clear part of the page, and lands on a part of it the
+ *  visitor can see. Returns false, without moving, when it stays hidden (behind the chat panel or a window). */
+async function moveTo(target: Element): Promise<boolean> {
+  await reveal(target);
+  const to = spotOf(target);
+  if (!to) return false;
   const c = cursor();
   if (at.x < 0) at = { x: innerWidth / 2, y: innerHeight - 90 }; // first appearance: rises out of the agent dock
   c.classList.add("on");
   clearTimeout(hideT);
   const d = Math.hypot(to.x - at.x, to.y - at.y);
+  if (d > 300) play("whoosh"); // long glides only (moveTo never runs in performance mode or reduced motion)
   await c.animate([{ translate: `${at.x}px ${at.y}px` }, { translate: `${to.x}px ${to.y}px` }],
     { duration: Math.min(900, 280 + d * 0.6), easing: "cubic-bezier(.3,.9,.3,1)", fill: "forwards" }).finished.catch(() => {});
   c.style.translate = `${to.x}px ${to.y}px`;
   at = to;
+  return true;
 }
 /** A click: the arrow dips and a ring spreads. */
 async function click() {
+  play("click");
   const c = cursor();
   c.classList.remove("click"); void c.offsetWidth; c.classList.add("click");
   await wait(260);
@@ -102,6 +111,7 @@ function targetFor(name: string, a: Record<string, string>): Element | null {
     case "start_game": return find('.ly-nav a[href="#play"]', "[data-play]", "#play");
     case "switch_design": return find(".sw-puck");
     case "open_recruiter_mode": return find(".ly-recruit");
+    case "exit_recruiter_mode": return find(".rt-brand", ".rt-full");
     default: return null;
   }
 }
@@ -109,17 +119,44 @@ function targetFor(name: string, a: Record<string, string>): Element | null {
 /** Acts out one action with the cursor, then runs it (`go`). Email drafts are typed into the composer. Queued, so
  *  several actions in one answer play one after another. Falls back to just running when calm or untargetable. */
 export function perform(name: string, a: Record<string, string>, go: () => void, draft?: { open: () => void; subject: string; body: string }) {
+  void performAsync(name, a, go, draft);
+}
+
+/** perform(), resolving once this action has run. It never checks cursor mode (callers decide), so a tour animates
+ *  with cursor mode off. `alive` false (a tour stopped or skipped on mid-glide) drops the action: nothing runs and the
+ *  cursor goes. */
+export function performAsync(name: string, a: Record<string, string>, go: () => void, draft?: { open: () => void; subject: string; body: string }, alive: () => boolean = () => true): Promise<void> {
   queue = queue.then(async () => {
+    if (!alive()) return;
     const t = targetFor(name, a);
-    if (calm() || !t) {
+    // calm, untargetable, or hidden even after scrolling: the action runs at once, and the chime is the only sound
+    if (calm() || !t || !(await moveTo(t))) {
+      if (!alive()) { hide(0); return; } // stopped while it scrolled
       if (draft) { draft.open(); await fill(draft); } else go();
+      play("landed");
       return;
     }
-    await moveTo(t);
     await click();
+    if (!alive()) { hide(0); return; } // stopped while it glided: no click lands, and the cursor doesn't linger
     if (draft) { draft.open(); await fill(draft); } else go();
+    play("landed");
     hide();
   }).catch(() => { /* a failed animation never blocks the next action */ });
+  return queue;
+}
+
+/** Hides the cursor now (a tour stopped). */
+export const hideCursor = () => hide(0);
+
+/** Glides the cursor to `target` and rests there, with no click (a tour pointing out part of RAG's UI). Queued with
+ *  the other actions; nothing moves when calm, and `alive` false skips it. */
+export function pointAsync(target: Element, alive: () => boolean = () => true): Promise<void> {
+  queue = queue.then(async () => {
+    if (!alive() || calm()) return;
+    await moveTo(target);
+    hide();
+  }).catch(() => { /* a failed animation never blocks the next action */ });
+  return queue;
 }
 
 /** Moves into the open composer and types the subject, then the message. */
@@ -127,8 +164,8 @@ async function fill(d: { subject: string; body: string }) {
   const subj = (await appear("#cmp-subj")) as HTMLInputElement | null;
   const body = document.querySelector<HTMLTextAreaElement>("#cmp-body");
   if (!subj || !body) return;
-  if (!calm()) { await moveTo(subj); await click(); }
+  if (!calm() && (await moveTo(subj))) await click(); // a field it can't see is typed into without the pointing
   await type(subj, d.subject);
-  if (!calm()) { await moveTo(body); await click(); }
+  if (!calm() && (await moveTo(body))) await click();
   await type(body, d.body);
 }

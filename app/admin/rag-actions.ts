@@ -8,7 +8,7 @@ import {
 import { extractText, captionImage } from "@/lib/file-extractors";
 import { revalidatePath } from "next/cache";
 import { requireAuth } from "./auth-helper";
-import { RAG_SETTING_PREFIX } from "@/lib/rag-settings";
+import { skipEmbedding } from "@/lib/rag-settings";
 
 /**
  * Re-embed every primary row. Builds the text for every published record,
@@ -64,7 +64,8 @@ export async function backfillPrimaryEmbeddings(): Promise<{
   for (const row of site) {
     // Settings rows (rag.*) are configuration, not content. Embedding them
     // would let the bot retrieve its own temperature as a fact about Rithvik.
-    if (row.key.startsWith(RAG_SETTING_PREFIX)) continue;
+    // Legacy hero.*/bento.* copy is skipped too, so a re-embed also deletes its stale rows (they outranked projects).
+    if (skipEmbedding(row.key)) continue;
     // shortcut: v7.* copy still holds {{placeholders}} and JSON blobs the text builder doesn't read
     // well; embed it once Step 3 adds proper builders and the owner fills the placeholders.
     if (row.key.startsWith("v7.")) continue;
@@ -149,50 +150,62 @@ export async function listSecondaryDocuments(): Promise<SecondaryDocRow[]> {
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB
 const MAX_CHUNKS_PER_DOC = 200;
+// "<uuid>-<sanitised name>": the shape secondaryUploadUrl mints, so the processing step can only touch such an object
+const SECONDARY_PATH = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-[A-Za-z0-9._-]{1,200}$/;
+
+/** Step 1 of an upload: checks the size and issues a one-time signed URL, so the browser puts the file straight into
+ *  the private 'secondary' bucket (a server-action body is capped at 1 MB, Vercel's at 4.5 MB). The path is a fresh
+ *  uuid plus the sanitised file name. */
+export async function secondaryUploadUrl(input: { filename: string; size: number }): Promise<{ path: string; token: string }> {
+  await requireAuth();
+  if (!(input.size > 0)) throw new Error("File is empty.");
+  if (input.size > MAX_UPLOAD_BYTES) throw new Error(`File exceeds ${MAX_UPLOAD_BYTES / (1024 * 1024)}MB limit.`);
+  const path = `${crypto.randomUUID()}-${String(input.filename).slice(0, 200).replace(/[^a-zA-Z0-9._-]/g, "_") || "file"}`;
+  const { data, error } = await adminClient().storage.from("secondary").createSignedUploadUrl(path);
+  if (error || !data) throw new Error(`Could not start the upload: ${error?.message ?? "no URL"}`);
+  return { path, token: data.token };
+}
 
 /**
- * Accepts a single file from a <form action={uploadSecondaryDocument}>.
- * Steps:
- *  1. Validate (size, mime supported).
- *  2. Upload original bytes to the 'secondary' Storage bucket.
- *  3. Insert the secondary_documents row.
- *  4. Extract text (or caption if image), chunk it, embed each chunk.
- *  5. Insert secondary_embeddings rows.
- * If any step after the doc row insert fails, we delete the doc row (and the
- * cascade clears any embeddings already written). The Storage object is also
- * cleaned up on failure.
+ * Step 2 of an upload: indexes a file the browser already put in the 'secondary' bucket (see secondaryUploadUrl).
+ *  1. Download and validate (size, mime supported) the stored object.
+ *  2. Insert the secondary_documents row.
+ *  3. Extract text (or caption if image), chunk it, embed each chunk.
+ *  4. Insert secondary_embeddings rows.
+ * Any failure deletes the doc row (the cascade clears embeddings already written) and the Storage object, so a
+ * rejected file leaves nothing behind.
  */
-export async function uploadSecondaryDocument(formData: FormData): Promise<SecondaryDocRow> {
+export async function processSecondaryUpload(input: { path: string; filename: string; mime: string }): Promise<SecondaryDocRow> {
   await requireAuth();
-  const file = formData.get("file");
-  if (!(file instanceof File)) throw new Error("No file provided.");
-  if (file.size === 0) throw new Error("File is empty.");
-  if (file.size > MAX_UPLOAD_BYTES) {
-    throw new Error(`File exceeds ${MAX_UPLOAD_BYTES / (1024 * 1024)}MB limit.`);
-  }
-
-  const bytes = Buffer.from(await file.arrayBuffer());
-  const mime = file.type || "application/octet-stream";
-  const extracted = await extractText(bytes, mime);
-  if (extracted.kind === "unsupported") throw new Error(extracted.reason);
-
+  if (!SECONDARY_PATH.test(input.path)) throw new Error("Invalid upload.");
+  const storagePath = input.path;
+  const filename = String(input.filename).slice(0, 200) || storagePath.slice(37);
+  const mime = (typeof input.mime === "string" && input.mime.slice(0, 100)) || "application/octet-stream"; // client-claimed, as File.type always was
   const db = adminClient();
-  const storagePath = `${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+  const drop = () => db.storage.from("secondary").remove([storagePath]);
 
-  // 1) Upload original to Storage
-  const { error: upErr } = await db.storage
-    .from("secondary")
-    .upload(storagePath, bytes, { contentType: mime, upsert: false });
-  if (upErr) throw new Error(`Storage upload failed: ${upErr.message}`);
+  const { data: blob, error: dlErr } = await db.storage.from("secondary").download(storagePath);
+  if (dlErr || !blob) throw new Error("The upload did not finish.");
+  // the signed URL does not bound the size, so the stored object is checked here
+  if (blob.size === 0 || blob.size > MAX_UPLOAD_BYTES) {
+    await drop();
+    throw new Error(blob.size ? `File exceeds ${MAX_UPLOAD_BYTES / (1024 * 1024)}MB limit.` : "File is empty.");
+  }
+  const bytes = Buffer.from(await blob.arrayBuffer());
+  const extracted = await extractText(bytes, mime);
+  if (extracted.kind === "unsupported") {
+    await drop();
+    throw new Error(extracted.reason);
+  }
 
   // 2) Insert doc row
   const { data: doc, error: docErr } = await db
     .from("secondary_documents")
-    .insert({ filename: file.name, mime_type: mime, storage_path: storagePath, byte_size: file.size })
+    .insert({ filename, mime_type: mime, storage_path: storagePath, byte_size: bytes.length })
     .select("id, filename, mime_type, byte_size, uploaded_at")
     .single();
   if (docErr) {
-    await db.storage.from("secondary").remove([storagePath]);
+    await drop();
     throw new Error(`Document insert failed: ${docErr.message}`);
   }
 
@@ -219,7 +232,7 @@ export async function uploadSecondaryDocument(formData: FormData): Promise<Secon
         document_id: doc.id,
         chunk_index: i,
         content,
-        metadata: { filename: file.name, mime_type: mime },
+        metadata: { filename, mime_type: mime },
         embedding: vectors[i],
       })),
     );
@@ -227,7 +240,7 @@ export async function uploadSecondaryDocument(formData: FormData): Promise<Secon
   } catch (e) {
     // Roll back the doc row (cascade deletes any partial embeddings) + storage
     await db.from("secondary_documents").delete().eq("id", doc.id);
-    await db.storage.from("secondary").remove([storagePath]);
+    await drop();
     throw e;
   }
 

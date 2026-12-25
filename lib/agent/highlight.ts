@@ -8,7 +8,7 @@ export function anchorFor(table: string | undefined, meta: Record<string, unknow
   const key = typeof m.key === "string" ? m.key : "";
   if (table === "projects") return ok.projects.includes(slug) ? `project-${slug}` : undefined;
   if (table === "experience") return ok.roles.includes(slug) ? `experience-${slug}` : undefined;
-  if (table === "education") return "about";
+  if (table === "education") return "education"; // inside Experience; the client falls back to #experience
   if (table === "site_content") {
     if (key.startsWith("contact.")) return "contact";
     if (key === "v7.faq") return "questions";

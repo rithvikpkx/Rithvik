@@ -8,7 +8,8 @@ import {
 } from "@/lib/embeddings";
 import { requireAuth } from "./auth-helper";
 import type { GlobeMarker, GlobeMarkerKind, Project, Experience } from "@/lib/types";
-import { TEMPERATURE_KEY, TEMP_DEFAULT, clampTemperature } from "@/lib/rag-settings";
+import { TEMPERATURE_KEY, TEMP_DEFAULT, clampTemperature, skipEmbedding } from "@/lib/rag-settings";
+import { OPENAI_BALANCE_KEY } from "@/lib/usage/billing";
 
 type PublishableRow = { id: string; published: boolean };
 
@@ -175,6 +176,7 @@ export async function upsertSiteContent(key: string, value: string) {
     .upsert({ key, value }, { onConflict: "key" });
   if (error) throw new Error(error.message);
   revalidate();
+  if (skipEmbedding(key)) return; // settings and legacy pre-v7 keys never enter retrieval
   await safeEmbed(`site_content ${key}`, async () =>
     embedPrimary("site_content", key, await buildSiteContentText(key, value), { key }));
 }
@@ -283,4 +285,17 @@ export async function updateGlobeMarkers(markers: GlobeMarker[]): Promise<void> 
   // Reuse the existing upsertSiteContent path — it handles the DB write,
   // revalidate, and (post-Task 5) the globe-aware embed in one shot.
   await upsertSiteContent("bento.globe_markers", JSON.stringify(markers));
+}
+
+/** Saves the OpenAI balance the owner reads off the billing page (OpenAI has no balance API). The dashboard subtracts
+ *  exact spend since this moment to get what is left. Written directly, never through upsertSiteContent: that would
+ *  embed it, and the agent could then quote the owner's balance as a fact. */
+export async function setOpenAIBalance(usd: number): Promise<{ error?: string }> {
+  await requireAuth();
+  if (typeof usd !== "number" || !Number.isFinite(usd) || usd < 0 || usd > 1_000_000) return { error: "Enter a dollar amount." };
+  const { error } = await adminClient().from("site_content")
+    .upsert({ key: OPENAI_BALANCE_KEY, value: JSON.stringify({ usd: Math.round(usd * 100) / 100, at: Date.now() }) }, { onConflict: "key" });
+  if (error) return { error: error.message };
+  revalidatePath("/admin");
+  return {};
 }

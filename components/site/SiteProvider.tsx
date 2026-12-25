@@ -1,6 +1,7 @@
 "use client";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Content } from "@/lib/content/types";
+import type { CodeWalk } from "@/lib/agent/code";
 import Overlays from "./overlays/Overlays";
 
 /** Where a composer draft came from. `agentSessionId` links the email to the RAG conversation (owner-only context). */
@@ -9,15 +10,21 @@ export type ComposerMeta = { agentSessionId?: string };
 export type Overlay =
   | { kind: "case"; slug: string }
   | { kind: "composer"; subject: string; body?: string; meta?: ComposerMeta }
-  | { kind: "resume" }
-  /** `originRect` = fly the question from there into the dock's input, then send it (see AgentDock); without it the question only prefills the prompt. */
-  | { kind: "agent"; question?: string; originRect?: DOMRect }
+  | { kind: "resume"; window?: boolean }
+  /** `originRect` = fly the question from there into the dock's input, then send it (see AgentDock); without it the question only prefills the prompt.
+   *  `auto` = the page opened it, not the visitor, so tracking skips it. */
+  | { kind: "agent"; question?: string; originRect?: DOMRect; auto?: boolean }
   | { kind: "play"; id?: string }
+  /** The code window, on one file of a code walk (voice mode's show_code). */
+  | { kind: "code"; walk: CodeWalk }
   | null;
 
 /** A layer over the page: the case sheet, the floating windows and the agent. Several can be open at once. */
 export type LayerKind = NonNullable<Overlay>["kind"];
 export type Layers = { [K in LayerKind]?: Extract<NonNullable<Overlay>, { kind: K }> };
+
+/** How the agent is opened: `originRect` flies the question in (see AgentDock); `auto` marks a page-driven open, not a visitor's. */
+export type OpenAgentOpts = { originRect?: DOMRect; auto?: boolean };
 
 export type Toast = { id: number; message: string; undo?: () => void; label?: string }; // label defaults to "Undo"
 
@@ -29,10 +36,14 @@ type SiteCtx = {
   layers: Layers;
   openCase: (slug: string) => void;
   openComposer: (subject?: string, body?: string, meta?: ComposerMeta) => void; // body prefills the draft; it never sends
-  openResume: () => void;
-  /** Opens the agent. With `opts.originRect` the question flies from that rect into the prompt and is sent; plain `openAgent(q)` prefills it. */
-  openAgent: (question?: string, opts?: { originRect?: DOMRect }) => void;
+  /** `window`: the floating window even where the page shows the resume inline (/recruiter), e.g. for a resume walk. */
+  openResume: (o?: { window?: boolean }) => void;
+  /** Opens the agent. With `opts.originRect` the question flies from that rect into the prompt and is sent; plain `openAgent(q)` prefills it.
+   *  `openAgent({ auto: true })` (or `openAgent(undefined, { auto: true })`) is a page-driven open that tracking ignores.
+   *  With no question it does nothing while the agent is already open. */
+  openAgent: (question?: string | OpenAgentOpts, opts?: OpenAgentOpts) => void;
   openPlay: (id?: string) => void;
+  openCode: (walk: CodeWalk) => void;
   /** Closes one layer; with no kind, the one opened most recently. */
   close: (kind?: LayerKind) => void;
   toasts: Toast[];
@@ -69,7 +80,11 @@ export default function SiteProvider({ content, children, overlays = <Overlays /
   const [overlay, setLast] = useState<Overlay>(null);
   const [layers, setLayers] = useState<Layers>({});
   /** Opens (or refreshes) one layer, leaving the others open. */
-  const setOverlay = useCallback((o: NonNullable<Overlay>) => { setLast(o); setLayers((l) => ({ ...l, [o.kind]: o })); }, []);
+  const setOverlay = useCallback((o: NonNullable<Overlay>) => {
+    setLast(o); setLayers((l) => ({ ...l, [o.kind]: o }));
+    // voice mode's co-pilot (components/site/agent/copilot) notices a case sheet or the resume opening
+    window.dispatchEvent(new CustomEvent("rv:overlay", { detail: { kind: o.kind, slug: o.kind === "case" ? o.slug : undefined } }));
+  }, []);
   const close = useCallback((kind?: LayerKind) => {
     setLayers((l) => {
       const k = kind ?? overlay?.kind;
@@ -80,6 +95,16 @@ export default function SiteProvider({ content, children, overlays = <Overlays /
     });
     setLast((o) => (!kind || o?.kind === kind ? null : o));
   }, [overlay]);
+  // read by openAgent so a repeat open (voice mode calls it per transcript delta) bails without a state change
+  const layersRef = useRef(layers);
+  useEffect(() => { layersRef.current = layers; });
+  /** Opens the agent layer; skipped when it is already open and there is no new question, so nothing re-renders or re-tracks. */
+  const openAgent = useCallback((question?: string | OpenAgentOpts, opts?: OpenAgentOpts) => {
+    const o = typeof question === "object" ? question : opts; // openAgent({ auto: true }) is the short form
+    const q = typeof question === "string" ? question : undefined;
+    if (!q && layersRef.current.agent) return;
+    setOverlay({ kind: "agent", question: q, originRect: o?.originRect, ...(o?.auto ? { auto: true } : {}) });
+  }, [setOverlay]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   // `html.lite` is the single source of truth (set pre-paint by the design engine), so
   // state can't drift from the class and SSR (false) hydrates without a mismatch.
@@ -103,6 +128,8 @@ export default function SiteProvider({ content, children, overlays = <Overlays /
         "[data-case],[data-compose],[data-resume],[data-agent],[data-play],[data-copy]",
       );
       if (!el) return;
+      // a modified click on a real link (Cmd/Ctrl/Shift/Alt) is the visitor asking for a new tab: let the browser have it
+      if (el.tagName === "A" && (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) return;
       const d = el.dataset;
       e.preventDefault();
       if (d.case !== undefined) setOverlay({ kind: "case", slug: d.case });
@@ -120,10 +147,11 @@ export default function SiteProvider({ content, children, overlays = <Overlays /
     content, overlay, layers, toasts, toast, dismissToast, lite, setLite, close,
     openCase: (slug) => setOverlay({ kind: "case", slug }),
     openComposer: (subject = "", body?: string, meta?: ComposerMeta) => setOverlay({ kind: "composer", subject, body, meta }),
-    openResume: () => setOverlay({ kind: "resume" }),
-    openAgent: (question, opts) => setOverlay({ kind: "agent", question, originRect: opts?.originRect }),
+    openResume: (o) => setOverlay({ kind: "resume", window: o?.window }),
+    openAgent,
     openPlay: (id) => setOverlay({ kind: "play", id }),
-  }), [content, overlay, layers, toasts, toast, dismissToast, lite, setLite, close, setOverlay]);
+    openCode: (walk) => setOverlay({ kind: "code", walk }),
+  }), [content, overlay, layers, toasts, toast, dismissToast, lite, setLite, close, setOverlay, openAgent]);
 
   return (
     <Ctx.Provider value={value}>

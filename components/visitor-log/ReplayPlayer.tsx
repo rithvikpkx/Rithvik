@@ -1,7 +1,7 @@
 "use client";
 import "rrweb/dist/style.css";
 import "./replay.css"; // the player's own layout, so it is the same on every page that uses it
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { Replayer } from "rrweb";
 
 type Ev = { type: number; timestamp: number; data: unknown };
@@ -34,8 +34,10 @@ async function chunk(visitId: string, seq: number): Promise<Ev[]> {
 
 /** Session replay for one visit. Nothing downloads until "Load replay": then the chunks (gzip, decompressed in the
  *  browser) are fetched from the admin-only /api/admin/replay, stitched in order, and played by rrweb's Replayer,
- *  which is itself imported lazily. `events` lets the lab harness play fixtures without a backend. */
-export default function ReplayPlayer({ visitId, seqs, events }: { visitId: string; seqs: number[]; events?: unknown[] }) {
+ *  which is itself imported lazily. `events` lets the lab harness play fixtures without a backend. A timeline beside it
+ *  can drive it (`ref.jump(epochMs)`, loading first if needed) and follow it (`onTime(epochMs)`). */
+export type ReplayHandle = { jump: (at: number) => void };
+export default function ReplayPlayer({ visitId, seqs, events, ref, onTime }: { visitId: string; seqs: number[]; events?: unknown[]; ref?: Ref<ReplayHandle>; onTime?: (at: number) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null); // the "screen": a letterboxed box the recording is scaled into
   const player = useRef<HTMLDivElement>(null); // what goes full screen (screen + controls)
@@ -82,15 +84,17 @@ export default function ReplayPlayer({ visitId, seqs, events }: { visitId: strin
     else void player.current?.requestFullscreen?.().catch(() => {});
   };
 
+  const tell = useRef(onTime);
+  useEffect(() => { tell.current = onTime; });
   // Progress readout while playing.
   useEffect(() => {
     if (!playing) return;
-    const id = setInterval(() => { const p = rp.current; if (p) setPos((x) => ({ ...x, t: p.getCurrentTime() })); }, 250);
+    const id = setInterval(() => { const p = rp.current; if (p) { const t = p.getCurrentTime(); setPos((x) => ({ ...x, t })); tell.current?.(p.getMetaData().startTime + t); } }, 250);
     return () => clearInterval(id);
   }, [playing]);
 
   /** Fetches and stitches the chunks, builds the Replayer, scales it to the card width, and starts playing. */
-  async function load() {
+  async function load(at?: number) {
     setStatus("loading");
     try {
       // a missing chunk (pruned, or a failed upload) costs only its own stretch of the replay, not the whole thing
@@ -106,8 +110,9 @@ export default function ReplayPlayer({ visitId, seqs, events }: { visitId: strin
       p.on("finish", () => setPlaying(false));
       rp.current = p;
       fit();
-      setPos({ t: 0, total: p.getMetaData().totalTime });
-      p.play();
+      const meta = p.getMetaData(), t = at === undefined ? 0 : Math.min(Math.max(0, at - meta.startTime), meta.totalTime);
+      setPos({ t, total: meta.totalTime });
+      p.play(t);
       setPlaying(true);
       setStatus("ready");
     } catch (e) {
@@ -119,10 +124,18 @@ export default function ReplayPlayer({ visitId, seqs, events }: { visitId: strin
 
   const toggle = () => { const p = rp.current; if (!p) return; if (playing) { p.pause(); setPlaying(false); } else { p.play(p.getCurrentTime() >= pos.total ? 0 : p.getCurrentTime()); setPlaying(true); } };
   const seek = (t: number) => { rp.current?.play(t); setPlaying(true); setPos((x) => ({ ...x, t })); };
+  useImperativeHandle(ref, () => ({
+    jump: (at) => {
+      const p = rp.current;
+      if (!p) { if (status === "idle") void load(at); return; }
+      const m = p.getMetaData();
+      seek(Math.min(Math.max(0, at - m.startTime), m.totalTime));
+    },
+  }));
 
   return (
     <div className="alog-replay" ref={player} data-fs={fs || undefined}>
-      {status === "idle" && <button type="button" onClick={load}>Load replay ({seqs.length || 1} chunk{seqs.length === 1 ? "" : "s"})</button>}
+      {status === "idle" && <button type="button" onClick={() => load()}>Load replay</button>}
       {status === "loading" && <p className="alog-muted">Loading replay…</p>}
       {status === "error" && <p className="alog-err">Could not load this replay{why === "empty" ? " (no recorded frames; it may have expired)" : why ? ` (${why})` : ""}.</p>}
       <div ref={frame} className="alog-replay-frame" hidden={status !== "ready"}>

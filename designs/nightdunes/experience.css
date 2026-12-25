@@ -1,0 +1,62 @@
+/* Night Dunes Experience: stations are small moons that fill with cream once the trail reaches them, the trail is the
+   walker's footprints, and the Purdue P stands as a black-and-gold sign on a moonlit crest. The calm still is the base
+   state: the only loops are three stars around the moon, and they run only while the section is near the screen. */
+:root[data-design="nightdunes"] .ly-xp { --xp-w: 22px; }
+:root[data-design="nightdunes"] .ly-st-node { border-radius: 52% 48% 50% 50% / 49% 52% 48% 51%; background: var(--nd-ink); color: var(--nd-soft); font: 700 17px/1 var(--nd-hand); letter-spacing: 0;
+  box-shadow: 0 0 0 1.5px var(--nd-cream), 0 0 0 4px var(--nd-ink), 0 0 0 5px rgba(241, 230, 202, .4); }
+:root[data-design="nightdunes"] .ly-st[data-lit] .ly-st-node { background: var(--nd-cream); color: var(--nd-ink);
+  box-shadow: 0 0 0 2px var(--nd-ink), 0 0 0 3.5px rgba(241, 230, 202, .7), 0 0 34px -4px rgba(241, 230, 202, .6); }
+:root[data-design="nightdunes"] .ly-st-when { font: 700 16.5px/1.4 var(--nd-hand); letter-spacing: .01em; color: var(--nd-soft); }
+:root[data-design="nightdunes"] .ly-st-role { font: 400 clamp(1.7rem, 2.7vw, 2.35rem)/1.02 var(--nd-brush); letter-spacing: 0; }
+:root[data-design="nightdunes"] .ly-st-org { color: var(--nd-soft); }
+:root[data-design="nightdunes"] .ly-st-pts { color: #DDD3BC; }
+/* a small pen dash instead of the hairline */
+:root[data-design="nightdunes"] .ly-st-pts li::before { width: 9px; height: 2px; top: .74em; border-radius: 60% 40% 70% 30% / 100% 80% 90% 70%; background: var(--nd-cream); transform: rotate(-4deg); }
+:root[data-design="nightdunes"] .ly-edu-cap h3 { font: 400 clamp(1.9rem, 3vw, 2.5rem)/1 var(--nd-brush); letter-spacing: 0; }
+:root[data-design="nightdunes"] .ly-edu-cap p { color: #DDD3BC; }
+:root[data-design="nightdunes"] .ly-edu-cap .ly-edu-meta { font: 700 16.5px/1.4 var(--nd-hand); letter-spacing: .01em; color: var(--nd-soft); }
+
+/* the trail: left foot, right foot, every 34px */
+:root[data-design="nightdunes"] .nx-steps { opacity: .26; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 34'%3E%3Cellipse cx='6.5' cy='8' rx='2.9' ry='5.1' transform='rotate(-8 6.5 8)' fill='%23F1E6CA'/%3E%3Cellipse cx='15.5' cy='25' rx='2.9' ry='5.1' transform='rotate(8 15.5 25)' fill='%23F1E6CA'/%3E%3C/svg%3E") center top / 22px 34px repeat-y; }
+:root[data-design="nightdunes"] .nx-steps-on { opacity: 1; }
+:root[data-design="nightdunes"] .nx-star { width: 18px; height: 18px; background: var(--nd-cream); clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); }
+
+/* ---------- the P against the moon ---------- */
+:root[data-design="nightdunes"] .nx-obj { overflow: hidden; border-radius: 34% 30% 32% 36% / 32% 36% 30% 34%; background: radial-gradient(circle at 56% 36%, #1B2DB6, #0C1464 78%); }
+/* the vignette's inked edge, over everything inside it */
+:root[data-design="nightdunes"] .nx-obj::after { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 2.5px var(--nd-ink), inset 0 0 0 4px rgba(241, 230, 202, .6); }
+:root[data-design="nightdunes"] .nx-obj > * { position: absolute; display: block; }
+/* the moon: cream, an inked double rim, a halo; it drifts a little against the pointer, so the P stands in front of it */
+:root[data-design="nightdunes"] .nx-moon { left: 25%; top: 5%; width: 62%; aspect-ratio: 1; border-radius: 50%; translate: calc(var(--px) * -4%) calc(var(--py) * -3%);
+  background: radial-gradient(circle at 34% 30%, #FBF4DE, #F1E6CA 46%, #D9CBA6 100%);
+  box-shadow: 0 0 0 2.5px var(--nd-ink), 0 0 0 4px rgba(241, 230, 202, .65), 0 0 60px 6px rgba(241, 230, 202, .3); }
+/* pen hatching on its lower right limb, and two craters */
+:root[data-design="nightdunes"] .nx-moon b { position: absolute; inset: 0; border-radius: 50%; background: repeating-linear-gradient(-30deg, rgba(12, 11, 18, .8) 0 1.4px, transparent 1.4px 7px);
+  -webkit-mask: radial-gradient(circle at 32% 28%, transparent 52%, #000 74%); mask: radial-gradient(circle at 32% 28%, transparent 52%, #000 74%); }
+:root[data-design="nightdunes"] .nx-moon::before, :root[data-design="nightdunes"] .nx-moon::after { content: ""; position: absolute; border-radius: 50%; border: 1.5px solid rgba(12, 11, 18, .7); border-right-color: transparent; }
+:root[data-design="nightdunes"] .nx-moon::before { left: 22%; top: 20%; width: 15%; height: 15%; rotate: 24deg; }
+:root[data-design="nightdunes"] .nx-moon::after { left: 58%; top: 16%; width: 9%; height: 9%; rotate: -30deg; }
+/* three four-point stars */
+:root[data-design="nightdunes"] .nx-tw { width: 5.5%; aspect-ratio: 1; background: var(--nd-cream); clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); opacity: .85; animation: nd-twinkle 3.4s ease-in-out infinite; }
+:root[data-design="nightdunes"] .nx-tw-a { left: 9%; top: 13%; }
+:root[data-design="nightdunes"] .nx-tw-b { left: 88%; top: 30%; width: 4%; animation-delay: -1.2s; }
+:root[data-design="nightdunes"] .nx-tw-c { left: 6%; top: 50%; width: 3.5%; animation-delay: -2.3s; }
+/* the crest it stands on: moonlit sand inked in black, mirrored and stretched so its top is broad under the P's foot */
+:root[data-design="nightdunes"] .nx-dune { left: -26.25%; top: 62%; width: 170%; height: 26.3%; transform: scaleX(-1); overflow: visible; } /* the fill runs on below the box */
+:root[data-design="nightdunes"] .nx-dune path { fill: none; stroke: var(--nd-ink); stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+:root[data-design="nightdunes"] .nx-dune .nx-dune-fill { fill: var(--nd-cream); stroke: none; }
+:root[data-design="nightdunes"] .nx-dune-line { stroke-width: 2.4px; }
+:root[data-design="nightdunes"] .nx-dune-pen { stroke-width: 1.4px; opacity: .8; }
+/* the P: 60% of the box wide at its true 1.87:1, its foot on the crest (which sits 65.7% down the box) */
+:root[data-design="nightdunes"] .nx-p, :root[data-design="nightdunes"] .nx-shadow { left: 21.6%; top: 34.4%; width: 60%; height: 32.1%; }
+:root[data-design="nightdunes"] .nx-p > * { position: absolute; inset: 0; display: block; }
+:root[data-design="nightdunes"] .nx-board { filter: drop-shadow(1.5px 0 0 var(--nd-cream)) drop-shadow(-1.5px 0 0 var(--nd-cream)) drop-shadow(0 1.5px 0 var(--nd-cream)) drop-shadow(0 -1.5px 0 var(--nd-cream)); }
+:root[data-design="nightdunes"] .nx-board b { position: absolute; inset: 0; background: var(--nd-ink); -webkit-mask: var(--p-sil) center / contain no-repeat; mask: var(--p-sil) center / contain no-repeat; }
+/* the gold face, lit from wherever the moon stands */
+:root[data-design="nightdunes"] .nx-face { -webkit-mask: var(--p-face) center / contain no-repeat; mask: var(--p-face) center / contain no-repeat;
+  background: linear-gradient(calc(150deg + var(--px) * 26deg), #F3E2AE, #D2B47C 52%, #A98C58); }
+:root[data-design="nightdunes"] .nx-glint { -webkit-mask: var(--p-face) center / contain no-repeat; mask: var(--p-face) center / contain no-repeat; mix-blend-mode: screen;
+  background: linear-gradient(108deg, transparent 42%, rgba(255, 252, 235, .55) 50%, transparent 58%) calc(30% - var(--px) * 40%) 0 / 260% 100% no-repeat; }
+/* its shadow, thrown down the sand toward us and swinging against the pointer */
+:root[data-design="nightdunes"] .nx-shadow { transform-origin: 26.5% 100%; transform: scaleY(-.3) skewX(calc(24deg - var(--px) * 30deg)); background: rgba(12, 11, 18, .4); /* the P's own box, folded down about its foot */
+  -webkit-mask: var(--p-sil) center / contain no-repeat; mask: var(--p-sil) center / contain no-repeat; }

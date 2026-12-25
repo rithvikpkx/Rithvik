@@ -8,8 +8,9 @@ overrides at all.
 ## The page (owned by the layout, identical everywhere)
 - **Header** (`Header.tsx`): sticky; ouroboros mark + full name (to `#top`) | the nav, centred on the page
   (`NAV_SECTIONS`, labels from `skin.labels`) | "I am Rithvik". Nothing else.
-- **Hero** (`#top`): the name (`NameFx` or plain), `status`, `line`, and the tethered portrait
-  (`components/site/tether/Tether`: photo + GitHub / LinkedIn / Email / Resume on physical strings).
+- **Hero** (`#top`): the name (`NameFx` or plain), `status`, `line`, and the portrait
+  (`components/site/tether/Tether`: the photo centred in a square figure, GitHub / LinkedIn / Email / Resume orbiting it
+  as the Contact cloud does, joined by a filament and tied to the photo's rim by spokes; geometry in `tether/geometry.ts`).
 - **Sections** in `SECTIONS` order: `work, experience, about, play, questions, contact`. Each is
   `<section id={id} aria-labelledby="{id}-h">` → ornament → title → body.
 - **Footer**: one quiet line: mark, name, ©year, Privacy · Status · For Warren Buffett (no portrait or contact buttons).
@@ -71,13 +72,13 @@ Every field is optional: a new design can start as `{ id, rootClass }` plus CSS 
 - **S10 Questions, Contact, About**: shared bodies in `sections.tsx`; remove per-design overrides as the
   shared ones land. Copy lives in content or the bodies, never in the layout.
 - **S10 Questions, Contact, About** (done): shared bodies `layout/Questions.tsx` (3 flip cards + an ask card that
-  `layout/Contact.tsx` (headline, one line, then the **contact cloud** `layout/ContactCloud.tsx`: GitHub / LinkedIn / Email / Resume as big round buttons orbiting on a soft spring (`layout/cloud.ts`, tested), a faint filament between them, a still arrangement under `html.lite`; Email opens the composer, the address only shows inside it). A look themes the cloud with the portrait node tokens (`--pt-node-bg/-fg/-line/-r`, `--pt-glow`, `--ui-accent`; `--cl-size` = diameter) and the rest with
+  `layout/Contact.tsx` (headline, one line, then the **contact cloud** `layout/ContactCloud.tsx`: GitHub / LinkedIn / Email / Resume as big round buttons orbiting on a soft spring (`layout/cloud.ts`, tested), a faint filament between them, a still arrangement under `html.lite`; Email opens the composer, the address only shows inside it; the hero portrait reuses it as `.cl-orbit` around the photo). A look themes both clouds with the portrait node tokens (`--pt-node-bg/-fg/-line/-r`, `--pt-glow`, `--ui-accent`; `--cl-size` = the Contact diameter, `--pt-cl-size` the hero's) and `.cl-node` rules (scope a Contact-only rule with `.cl:not(.cl-orbit)` or `#contact`) and the rest with
   tokens (`--ly-contact-text/-mx/-just` to centre Contact), `ContactFrame` and `contactLead`; no per-look bodies.
 
 ## Theming with CSS only
 - Shared tokens every design sets on `:root[data-design="<id>"]`: `--ui-bg/fg/muted/accent/line/field/font/mono`
-  (chrome) and `--pt-*` (portrait + nodes + strings: `--pt-photo-r`, `--pt-node-bg`, `--pt-beam`,
-  `--pt-pulse-a/b` …).
+  (chrome) and `--pt-*` (portrait + cloud buttons: `--pt-photo-r`, `--pt-ring`, `--pt-node-bg/-fg/-line/-r`,
+  `--pt-glow` …; `--pt-x/-y/-w` give the photo box for rings drawn around it).
 - Layout tokens (defaults in `layout.css` at zero specificity): `--ly-display`, `--ly-name-font/-weight/-style/
   -track/-case`, `--ly-head-bg`, `--ly-head-font`, `--ly-line`, `--ly-soft`, `--ly-gutter`, `--ly-head-h`.
 - Then restyle the shared classes under your scope: `.ly-head`, `.ly-nav a[aria-current]`, `.ly-iam`,
@@ -103,7 +104,7 @@ freezes to one still under `html.lite` / reduced motion.
 
 ## Copy
 One-word titles, no eyebrows, no emoji, no exclamation marks. No counts hardcoded as words (use
-`countWord` from `lib/words.ts`). GitHub / LinkedIn / Email / Resume live only in the hero tether and the Contact cloud.
+`countWord` from `lib/words.ts`). GitHub / LinkedIn / Email / Resume live only in the hero cloud and the Contact cloud.
 
 ## Verify
 `tsc --noEmit`, `eslint designs/<id>`, `npm run check:anchors`, `next build --webpack`; then `?theme=<id>` at
