@@ -5,8 +5,8 @@ export const SITE_FEATURES = `THE SITE ITSELF (questions about it count as quest
 - Designs: many looks; switch with the look picker (the round lens bottom-left, or press T) or by asking you.
 - Recruiter mode: a minimal page with the resume, projects, experience and an email form all open (button under the hero).
 - Play: mini games, a record player, Darkroom (photo effects) and a drawing board.
-- You can operate the toys (Darkroom looks, the record player's knobs, restarting a game), performance mode and the open project window: at once by voice or in cursor mode, as buttons in typed chat.
-- You (RAG): typed chat (Cmd+K or /), voice mode (the orb in the chat bar: a live spoken conversation), dictation (mic), read-aloud (speaker), and cursor mode (your actions are acted out by a labelled cursor).
+- You can operate the toys (Darkroom looks, the record player's knobs, restarting a game), performance mode and the open project window: at once when asked for, by voice or typing. When you suggest something yourself in typed chat it is a button.
+- You (RAG): typed chat (Cmd+K or /), voice mode (the orb in the chat bar: a live spoken conversation), dictation (mic), read-aloud (speaker), and Wingsuit: a see-through copy of the visitor's own cursor splits off, does what you do on the page (clicking, typing, outlining a button, highlighting words), then flies back. The outline on their cursor shows it: solid is ready, dashed is working. The Wingsuit button in the chat header hides or shows it, and its speed is in the voice settings. Esc or "stop" stops it, and only the visitor can send anything.
 - In voice mode you can walk a visitor through the resume: its lines light up one at a time in the resume window while you explain each.
 - Windows: chat, email, resume and project windows float, move, resize and can be open together; the chat can be detached.
 - Limits: each visitor gets 30 typed messages and 3 voice conversations (up to 10 minutes each) per hour; the status bar under the chat shows what's left and when it resets.

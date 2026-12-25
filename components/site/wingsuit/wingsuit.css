@@ -1,0 +1,46 @@
+/* Wingsuit: RAG's glass clone of the visitor's pointer, its highlights and its notes (./flight.ts). */
+
+/* the visitor's pointer. Inherited, so an element with a cursor of its own (grab, text, resize) keeps it */
+html.ws-on { cursor: var(--ws-cur, auto); }
+html.ws-on:not(#ws):not(#ws) :is(a[href], button, summary, label, select, [role="button"], [role="tab"], [role="switch"], [role="radio"], [role="option"]):not(:disabled) { cursor: var(--ws-hand, pointer); }
+
+/* two layers: one scrolls with the page, one stays with the floating windows, so neither kind of target slips away */
+.ws-layer { left: 0; top: 0; pointer-events: none; z-index: 9990; }
+.ws-layer.page { position: absolute; width: 100%; overflow: clip; }
+.ws-layer.under { position: absolute; width: 100%; overflow: clip; z-index: 70; } /* above the page and its header, below the chat (80) and windows */
+.ws-layer.fixed { position: fixed; width: 100%; height: 100%; overflow: clip; }
+.ws { position: absolute; left: 0; top: 0; --ws-a: var(--ui-accent, #0969da); }
+.ws-clone, .ws-clone > * { width: 32px; height: 32px; }
+.ws-clone { opacity: 0; will-change: transform; }
+.ws-clone > * { position: absolute; left: -5px; top: -4px; display: block; overflow: visible; }
+.ws-lens { -webkit-backdrop-filter: blur(2px) saturate(1.7) brightness(1.1); backdrop-filter: blur(2px) saturate(1.7) brightness(1.1); }
+.ws-air { width: 100%; height: 1px; overflow: visible; }
+.ws-air line { stroke: var(--ws-a); }
+.ws-tap { width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 1.5px solid var(--ws-a); }
+
+/* a drop of the clone, become an outline around a control or a marker over text */
+.ws-mark { box-sizing: border-box; border: 2px solid var(--ws-a); background: color-mix(in srgb, var(--ws-a) 9%, transparent); pointer-events: none; z-index: 5; transition: opacity 180ms ease; }
+.ws-mark.text { border: 0; background: color-mix(in srgb, var(--ws-a) 27%, transparent); }
+.ws-mark.out { opacity: 0; }
+/* the typing caret */
+.ws-caret { width: 2px; height: 1.2em; margin-left: -1px; background: var(--ws-a); }
+
+/* the note beside the clone, when it is the visitor's turn */
+.ws-note { pointer-events: auto; width: max-content; max-width: min(270px, calc(100vw - 24px)); padding: 11px 14px 6px; border-radius: 4px 14px 14px 14px; border: 1.4px solid var(--ws-a);
+  color: var(--ui-fg, #1f2328); background: color-mix(in srgb, var(--ui-bg, #fff) 84%, transparent); -webkit-backdrop-filter: blur(10px) saturate(1.5); backdrop-filter: blur(10px) saturate(1.5);
+  box-shadow: 0 12px 34px -16px rgba(0, 0, 0, .5); font: 500 14px/1.4 var(--ui-font, "Geist", system-ui, sans-serif); animation: ws-in 160ms ease; }
+.ws-note p { margin: 0; }
+.ws-note button { min-height: 34px; padding: 0; border: 0; background: none; color: var(--ui-muted, #59636e); font: 400 13px/1 inherit; text-decoration: underline; text-underline-offset: 3px; }
+.ws-back { position: fixed; left: 50%; translate: -50% 0; z-index: 9991; min-height: 40px; padding: 0 16px; border-radius: 99px; border: 1px solid var(--ui-accent, #0969da); background: var(--ui-bg, #fff); color: var(--ui-fg, #1f2328);
+  font: 500 13px/1 var(--ui-font, "Geist", system-ui, sans-serif); box-shadow: 0 10px 30px -14px rgba(0, 0, 0, .5); }
+@keyframes ws-in { from { opacity: 0; } }
+
+/* the header toggle: a slim labelled pill (icon + word); on = a soft accent tint and a live dot */
+.agent .ag-cursor { display: inline-flex; align-items: center; gap: 5px; width: auto; height: 24px; padding: 0 9px 0 7px; margin-right: 4px;
+  border: 1px solid var(--a-line); border-radius: 999px; color: var(--a-muted); font: 500 11px/1 var(--a-mono); letter-spacing: .02em; white-space: nowrap;
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease; }
+.agent .ag-cursor .ic { width: 13px; height: 13px; flex: none; }
+.agent .ag-cursor:hover { color: var(--a-fg); border-color: color-mix(in srgb, var(--a-fg) 30%, transparent); }
+.agent .ag-cursor[aria-pressed="true"] { color: var(--a-accent); border-color: color-mix(in srgb, var(--a-accent) 45%, transparent); background: color-mix(in srgb, var(--a-accent) 10%, transparent); }
+.agent .ag-cursor[aria-pressed="true"]::after { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--a-accent); }
+@media (max-width: 480px) { .agent .ag-cursor span { display: none; } .agent .ag-cursor { padding: 0 7px; } }

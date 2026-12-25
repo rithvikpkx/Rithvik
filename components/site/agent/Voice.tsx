@@ -75,7 +75,7 @@ export default function Voice({ onTranscript, live, reveal }: { onTranscript: (t
   const begin = () => {
     stopSpeaking(); stop(true);
     void startLive(
-      { transcript: (w, d) => handlers.current.transcript(w, d), turnEnd: () => handlers.current.turnEnd(), tool: (n, a) => handlers.current.tool(n, a),
+      { transcript: (w, d) => handlers.current.transcript(w, d), turnEnd: () => handlers.current.turnEnd(), tool: (n, a) => handlers.current.tool(n, a), rescue: (ask) => handlers.current.rescue?.(ask) ?? null,
         history: () => handlers.current.history?.() ?? "", refreshUsage: () => handlers.current.refreshUsage?.(),
         context: () => handlers.current.context?.() ?? {}, ended: (m) => { play("stop"); handlers.current.ended?.(m); } }, // read per call: a voice swap needs the latest
       { voice: sp.voice, style: sp.style, rate: sp.rate },

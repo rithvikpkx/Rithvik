@@ -4,6 +4,7 @@ import { RATE_MAX, RATE_MIN, VOICES, VOICE_GROUPS, ttsVoice, voiceOf, type Voice
 import { previewVoice, setSpeaker, setVoicePrefs, speechAudio, stopSpeaking, useSpeaker } from "./speech";
 import { setSfx, useSfx } from "./sfx";
 import { setCopilot, useCopilot } from "./copilot";
+import { SPEED_MAX, SPEED_MIN, setWingSpeed, useWingSpeed } from "../wingsuit/flight";
 import VoiceBars from "./VoiceBars";
 
 /** One on/off switch row (role=switch), for read-aloud, sounds and co-pilot. */
@@ -22,6 +23,7 @@ export default function VoiceSettings({ live }: { live: boolean }) {
   const sp = useSpeaker();
   const sfx = useSfx();
   const copilot = useCopilot();
+  const wing = useWingSpeed();
   const picked = voiceOf(sp.voice);
   const [group, setGroup] = useState<VoiceGroup | "all">("all");
   const shown = VOICES.filter((v) => group === "all" || v.group === group);
@@ -81,6 +83,12 @@ export default function VoiceSettings({ live }: { live: boolean }) {
       <label className="vs-rate">
         <span>Speed</span><b>{sp.rate.toFixed(2)}×</b>
         <input type="range" min={RATE_MIN} max={RATE_MAX} step={0.05} value={sp.rate} onChange={(e) => setVoicePrefs({ rate: +e.target.value })} />
+      </label>
+
+      {/* on a doubling scale, so slow and fast get the same travel */}
+      <label className="vs-rate" title="How fast RAG's copy of your cursor moves">
+        <span>Cursor</span><b>{wing.toFixed(2)}×</b>
+        <input type="range" min={Math.log2(SPEED_MIN)} max={Math.log2(SPEED_MAX)} step="any" value={Math.log2(wing)} aria-label="Wingsuit cursor speed" aria-valuetext={`${wing.toFixed(2)} times`} onChange={(e) => setWingSpeed(2 ** +e.target.value)} />
       </label>
 
       <div className="vs-sws">
