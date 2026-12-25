@@ -142,9 +142,9 @@ test("full tour: the highlights, then every RAG capability, in 12-16 stops", () 
   const full = buildTour(fixture, "full", undefined, { look: "Prism" });
   assert.ok(full.length >= 12 && full.length <= 16, String(full.length));
   const text = full.map((s) => s.line).join(" ");
-  // each capability named: voice and its picker, cursor mode, the code walk, the resume, recruiter mode, Play and its
+  // each capability named: voice and its picker, Wingsuit, the code walk, the resume, recruiter mode, Play and its
   // toys, Darkroom, the record player, looks and performance mode, the whiteboard, X-ray, co-pilot, memory, email
-  for (const w of [/voice button, pick a voice/, /cursor mode/, /real code/, /the resume/, /recruiter mode/, /Play section holds \d+ toys/,
+  for (const w of [/voice button, pick a voice/, /Wingsuit/, /real code/, /the resume/, /recruiter mode/, /Play section holds \d+ toys/,
     /Darkroom/, /record player/, /Here's Prism/, /performance switch/, /whiteboard/, /X-ray/, /stop commenting/, /forget me/, /draft an email/]) {
     assert.match(text, w);
   }

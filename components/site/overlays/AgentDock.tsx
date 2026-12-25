@@ -18,8 +18,9 @@ import { pageFeed } from "../agent/pageFeed";
 import VoiceInvite from "../agent/VoiceInvite";
 import TourHud from "../agent/TourHud";
 import { useVoiceFresh } from "../agent/voiceHint";
-import { setCursorMode, useCursorMode } from "../agent/cursor";
-import "../agent/cursor.css";
+import { setReady, setWing, useWing } from "../wingsuit/flight";
+import { useLive } from "../agent/live";
+import "../wingsuit/wingsuit.css";
 import "../agent/agent.css";
 
 /** The log follows new rows only while the reader is this close to its bottom (px), so scrolling up to reread sticks. */
@@ -46,7 +47,10 @@ export default function AgentDock() {
   useEffect(() => { setAdminMode(admin); return () => setAdminMode(false); }, [admin]);
   const narrow = useSyncExternalStore(subscribeNarrow, () => matchMedia(NARROW).matches, () => false);
   const [full, setFull] = useState(false);
-  const cursorMode = useCursorMode();
+  const wing = useWing();
+  // the outline on the visitor's pointer: only while RAG is around, never on a plain visit
+  const voiceOn = !["off", "error"].includes(useLive().phase);
+  useEffect(() => { setReady(open || voiceOn); return () => setReady(false); }, [open, voiceOn]);
   const voiceFresh = useVoiceFresh(); // voice mode not yet found: the invite shows and the bar's voice button pulses
   const [detached, setDetached] = useState(false); // a floating, movable, resizable chat window instead of the dock
   const dock = useRef<HTMLDivElement>(null);
@@ -85,10 +89,10 @@ export default function AgentDock() {
       close, toggleFull: () => setFull((f) => !f), toast: (m: string) => site.toast(m),
       arrange: (a: Record<string, string>) => {
         const name = a.window, kind = ({ chat: "agent", email: "composer", resume: "resume", play: "play", project: "case", code: "code" } as const)[name as "chat"];
-        if (!kind) return "Unknown window";
+        if (!kind) return "Rejected: unknown window";
         if (a.action === "close") { if (name === "chat") close(); else site.close(kind); return `Closed ${name}`; }
-        if (name === "project" && !site.layers.case) return "No project is open (open one with open_project)";
-        if (name === "code" && !site.layers.code) return "No code is open (show a file with show_code)";
+        if (name === "project" && !site.layers.case) return "Rejected: no project is open (open one with open_project)";
+        if (name === "code" && !site.layers.code) return "Rejected: no code is open (show a file with show_code)";
         if (a.action === "open" && !site.layers[kind]) {
           inputRef.current?.blur();
           if (name === "email") site.openComposer(); else if (name === "resume") site.openResume(); else if (name === "play") site.openPlay();
@@ -251,7 +255,7 @@ export default function AgentDock() {
 
   return (
     <div className="agent" ref={dock} data-win="chat" data-open={open} data-full={open && full && !detached} data-detached={open && detached} data-voice-fresh={voiceFresh || undefined}
-      onPointerDownCapture={(e) => { if (detached) raise(e.currentTarget); }}>
+      onPointerDownCapture={(e) => { if (open) raise(e.currentTarget); }}>
       {open && (
         <section className="agent-panel" aria-label="RAG, Rithvik's agent">
           <header className="agent-head" onPointerDown={(e) => {
@@ -269,8 +273,8 @@ export default function AgentDock() {
           }}>
             <span className="agent-title"><span className="at-mark" aria-hidden="true">✻</span> RAG</span>
             <span className="agent-actions">
-              <button type="button" className="ag-btn ag-cursor" aria-pressed={cursorMode} aria-label={cursorMode ? "Cursor mode on: RAG clicks and types on the page itself" : "Cursor mode: watch RAG click and type on the page"} onClick={() => setCursorMode(!cursorMode)}>
-                <Icon name="mouse-pointer-2" /><span>Cursor</span>
+              <button type="button" className="ag-btn ag-cursor" aria-pressed={wing} aria-label={wing ? "Wingsuit on: watch RAG work the page with a copy of your cursor" : "Wingsuit off: RAG works the page without showing a cursor"} onClick={() => setWing(!wing)}>
+                <Icon name="mouse-pointer-2" /><span>Wingsuit</span>
               </button>
               <button type="button" className="ag-btn" aria-label="Copy chat as Markdown" title="Copy chat" disabled={!agent.canExport} onClick={agent.copyChat}><Icon name="copy" /></button>
               <button type="button" className="ag-btn" aria-label="Download chat as Markdown" title="Download chat" disabled={!agent.canExport} onClick={agent.downloadChat}><Icon name="download" /></button>
@@ -311,7 +315,7 @@ export default function AgentDock() {
           </section>
       )}
       {/* above the prompt, so it is seen on opening without covering answers; out of the way of the command palette */}
-      <VoiceInvite open={open && !matches.length} />
+      <VoiceInvite open={open && !detached && !matches.length} />{/* a floated chat is too narrow for it */}
       <form className="agent-bar live-host" autoComplete="off" onSubmit={(e) => {
         e.preventDefault();
         // the stop button interrupts, but not as the second half of a double tap on send
@@ -329,7 +333,7 @@ export default function AgentDock() {
         <Voice onTranscript={(t) => { openAgent(); setInput(t); inputRef.current?.focus(); }} live={{
             // a voice session opens the panel once, on its first words; after that a visitor who closes it keeps it closed
             transcript: (w, d) => { if (!liveOpened.current) { liveOpened.current = true; openAgent(); } agent.liveText(w, d); },
-            turnEnd: () => { liveOpened.current = false; agent.liveTurnEnd(); }, tool: agent.liveTool,
+            turnEnd: () => { liveOpened.current = false; agent.liveTurnEnd(); }, tool: agent.liveTool, rescue: agent.liveRescue,
             history: () => agent.turns.slice(-6).map((t) => `Visitor: ${t.q}\nRAG: ${t.a}`).join("\n"), refreshUsage: agent.refreshUsage,
             context: agent.pageContext, ended: agent.liveEnded }}
           reveal={open ? undefined : () => openAgent()} />

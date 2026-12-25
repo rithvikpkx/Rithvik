@@ -6,6 +6,8 @@ import { MAX_APPEND, sayContent, spokenDone, type SaySample, type SpokenResult }
 import { IDLE_TICK_MS, idleTick } from "@/lib/voice-idle";
 import { openWindows, type PageContext } from "@/lib/agent/context";
 import { feedMeter } from "@/lib/agent/session-meter";
+import { brokenPromise, claimAfterCommand, claimOf, type Claim } from "@/lib/agent/promise";
+import { isCommand } from "@/lib/wingsuit/reflex";
 import { SILENT, lag, lagLine, readBands, type Bands } from "@/lib/voice-audio";
 
 /** Voice mode: one live voice session over WebRTC (mic up, voice down, events on the "oai-events" data channel), as a
@@ -35,6 +37,9 @@ export type LiveHandlers = {
   turnEnd: () => void;
   /** Runs one tool call on the page (validated by the server first) and resolves to the result text for the model. */
   tool: (name: string, args: string) => Promise<string>;
+  /** RAG agreed to `ask` but never handed it over: the page may do it itself (Wingsuit has usually planned it already).
+   *  Resolves to what happened, or null when it can't. */
+  rescue?: (ask: string) => Promise<string> | null;
   /** The conversation so far as plain text, so a new session (or one resumed after a page load) continues it. */
   history?: () => string;
   /** Called once a start attempt settles, so the status bar can show the voice window. */
@@ -78,6 +83,8 @@ const SWAP_WAIT_MS = 8000; // say() waits this long at most for a voice swap's n
  *  or backend step longer than that would leave its answer waiting until the visitor talks. While work is pending, a
  *  short holding line goes out this long before the cutoff (its transcript restarts the server's clock)... */
 const HOLD_LEAD_MS = 6000;
+/** Words of the visitor's this close together belong to one request, whatever RAG said in between. */
+export const SAME_REQUEST_MS = 2500;
 const MAX_HOLDS = 3; // ...at most this many per request
 const HOLDS = ["One sec, still on it.", "Still working on that.", "Almost there."];
 const IDLE_S_DEFAULT = 15; // lib/voice-standby IDLE_S, until the server says otherwise
@@ -102,6 +109,9 @@ type Session = {
    *  server's idle clock), tool calls running here, a tool result sent and not yet spoken about, the delegated backend
    *  mid-response, holding lines said for this request, and the visitor's latest words (for a reconnect's pick-up). */
   work: { txAt: number; tools: number; owed: string | null; backend: boolean; holds: number; ask: string; heard: boolean; rewoke: boolean; holdMs: number };
+  /** The promise check (lib/agent/promise): when the visitor's request began and their last words, when a tool last
+   *  started, RAG's words since, what they claim and since when, and whether this request was already followed up. */
+  vow: { askAt: number; lastAt: number; toolAt: number; said: string; saidAt: number; claim: Claim | null; claimAt: number; told: boolean };
 };
 let s: Session | null = null;
 let spare: Media | null = null; // a swapped-out session's media, waiting for its replacement
@@ -124,6 +134,7 @@ export type LiveEvent =
   | { t: "out"; text: string; startMs?: number; endMs?: number }
   | { t: "appended"; kind: AppendKind; id?: string }
   | { t: "paused" } | { t: "resumed" }
+  | { t: "broken"; said: string } // RAG said it would act (or had), and no tool ran
   | { t: "ready"; swap: boolean } | { t: "ended" };
 const listeners = new Set<(e: LiveEvent) => void>();
 
@@ -199,6 +210,7 @@ export function liveHold(): (on: boolean) => void {
 function idleCheck() {
   if (!s) return;
   holdCheck(s, performance.now());
+  vowCheck(s, performance.now());
   const { quietSince, verdict } = idleTick(s.quietAt, performance.now(), narrating > 0 || liveLevels().out > SPEAKING);
   s.quietAt = quietSince;
   if (verdict === "end") { stopLive(ENDED.idle); return; }
@@ -238,12 +250,16 @@ const answered = new Set<string>(); // a call can surface in more than one event
 /** Runs one tool call on the page (h.tool validates it on the server first) and resolves to the result for the model. */
 async function runTool(h: LiveHandlers, name: string, args: string): Promise<string> {
   const mine = s;
-  if (mine) { mine.thinking = true; mine.work.tools++; }
-  let output: string;
   const t0 = performance.now();
+  if (mine) { mine.thinking = true; mine.work.tools++; mine.vow.toolAt = t0; }
+  let output: string;
   try { output = await h.tool(name, args); } catch { output = "Rejected: the action failed."; }
   feedMeter({ t: "tool", ms: performance.now() - t0 });
-  if (mine) mine.work.tools--;
+  if (mine) {
+    mine.work.tools--;
+    const now = performance.now(), last = mine.vow.lastAt;
+    console.debug(`[live] ${name}: started ${Math.round(t0 - last)} ms after the visitor's last words, took ${Math.round(now - t0)} ms`, output.startsWith("Rejected") ? output : "");
+  }
   return output;
 }
 
@@ -260,7 +276,28 @@ async function onCall(h: LiveHandlers, it: Item) {
   if (mine.sb.rest === "resting" && !mine.work.rewoke && snap.phase !== "switching") { void rewake(done); return; }
   mine.work.owed = done;
   dc.send(JSON.stringify({ type: "response.item.create", item: { type: "function_call_output", call_id: it.call_id, output } }));
-  dc.send(JSON.stringify({ type: "response.create" }));
+  // the backend asked for several actions at once: it may only go on once every result is in, so the last one says so
+  if (mine.work.tools === 0) dc.send(JSON.stringify({ type: "response.create" }));
+}
+
+/** Catches a promise nobody kept: RAG said it is acting on the page but handed nothing to the backend. It is told so
+ *  once per request, so it either does it now or says plainly that it didn't. Not while work is pending, RAG rests or
+ *  a narration speaks its own lines. */
+function vowCheck(x: Session, now: number) {
+  const v = x.vow;
+  if (v.told || !v.said || !x.work.ask || pending(x) || narrating > 0 || x.sb.rest === "resting") return;
+  if (!v.claim && (v.claim = isCommand(x.work.ask) ? claimAfterCommand(v.said, now - v.saidAt > 800) : claimOf(v.said, now - v.saidAt > 800))) v.claimAt = now;
+  if (!brokenPromise(v.claim, { now, claimAt: v.claimAt, askAt: v.askAt, toolAt: v.toolAt })) return;
+  v.told = true;
+  console.info("[live] RAG claimed an action that never ran:", v.said.slice(0, 200));
+  emit({ t: "broken", said: v.said });
+  const saved = x.h.rescue?.(x.work.ask);
+  if (saved) {
+    x.work.tools++; v.toolAt = now; // pending work, like a tool call
+    void saved.then((r) => { x.work.tools--; if (s === x) append("instructions", `The page has now carried out the visitor's last request itself. Result: ${sayContent(r).slice(0, 500)} Say what happened in a few words; don't delegate it again.`, "vow"); });
+    return;
+  }
+  append("instructions", `No action has run on the visitor's page since their last words ("${sayContent(x.work.ask).slice(0, 200)}"), but you spoke as if one had. If they asked for it, delegate it to the backend now, and say it worked only once the backend tells you so. If they didn't ask for anything on the page, carry on and don't mention this.`, "vow");
 }
 
 /** True while the visitor is owed an answer: a tool running, a result not yet spoken about, or the backend working. */
@@ -304,8 +341,9 @@ function heardIn(h: LiveHandlers, text: string, ms: Ms = {}) {
   if (s) s.thinking = true; // the deltas carry no turn boundaries; the agent's transcript groups them (lib/voice-turns)
   if (s && text) {
     const w = s.work;
-    if (!w.heard) { w.ask = ""; w.holds = 0; w.rewoke = false; } // a new request: its own holds and pick-up
-    w.heard = true; w.ask = (w.ask + text).slice(-300); w.txAt = performance.now();
+    // full duplex: RAG often starts answering before the last words are transcribed, so only a gap starts a new request
+    if (!w.heard && performance.now() - s.vow.lastAt > SAME_REQUEST_MS) { w.ask = ""; w.holds = 0; w.rewoke = false; Object.assign(s.vow, { askAt: performance.now(), said: "", claim: null, told: false }); } // a new request: its own holds and pick-up
+    w.heard = true; w.ask = (w.ask + text).slice(-300); w.txAt = s.vow.lastAt = performance.now();
   }
   if (text) h.transcript("user", text);
   if (text) onStandby("input");
@@ -315,7 +353,7 @@ function heardIn(h: LiveHandlers, text: string, ms: Ms = {}) {
 /** RAG's words. */
 function heardOut(h: LiveHandlers, text: string, ms: Ms = {}) {
   if (s) s.thinking = false;
-  if (s && text) { s.work.heard = false; s.work.txAt = performance.now(); } // a holding line too: the work stays pending
+  if (s && text) { s.work.heard = false; s.work.txAt = s.vow.saidAt = performance.now(); s.vow.said = (s.vow.said + text).slice(-600); } // a holding line too: the work stays pending
   if (text) h.transcript("agent", text);
   if (text) onStandby("output");
   touch();
@@ -472,7 +510,8 @@ function live(h: LiveHandlers, prefs: LivePrefs, md: Media, t: { pc: RTCPeerConn
     // a minute out: the stage says so, and the voice is told so it can wrap up rather than be cut off mid-answer
     setTimeout(() => { set({ warning: "time" }); think("session", "About one minute is left in this voice conversation. Mention it briefly once, and that they can start voice mode again afterwards."); }, Math.max(0, md.until - Date.now() - WARN_TIME_MS)),
   ], quietAt: performance.now(), idle: setInterval(idleCheck, IDLE_TICK_MS), thinking: false, h, tune: tuneOf(prefs), sb: standby(),
-    work: { txAt: performance.now(), tools: 0, owed: null, backend: false, holds: 0, ask: "", heard: false, rewoke: false, holdMs: Math.max(2500, idleS * 1000 - HOLD_LEAD_MS) } };
+    work: { txAt: performance.now(), tools: 0, owed: null, backend: false, holds: 0, ask: "", heard: false, rewoke: false, holdMs: Math.max(2500, idleS * 1000 - HOLD_LEAD_MS) },
+    vow: { askAt: 0, lastAt: 0, toolAt: -Infinity, said: "", saidAt: 0, claim: null, claimAt: 0, told: false } };
   s = cur;
   const conn = t.pc;
   let drop: ReturnType<typeof setTimeout> | undefined;

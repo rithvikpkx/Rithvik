@@ -161,7 +161,7 @@ ${repos ? `\n## GitHub repos\n${repos}\n` : ""}
 ## Profile (published on the site — always current)
 ${profile}
 ${resume ? `\n## Resume (his live resume, synced from Google Docs: the most current source for dates, roles, skills and awards)\n${resume}\n` : ""}
-${records ? `\n## Records (retrieved for this question; cite as [n])\n${records}\n` : ""}${page ? `\n${page}\n` : ""}\n## Calendar\n${calendar}${visitorTz ? `\nVisitor's timezone: ${visitorTz}.` : ""}${known ? `\n\n## Visitor\n${known}` : ""}${cursor ? "\n\nCursor mode is ON: screen actions (opening, scrolling, switching, drafting) happen at once, acted out by your on-screen cursor; say what you did, never mention buttons. A meeting request still waits for their click." : ""}\n`;
+${records ? `\n## Records (retrieved for this question; cite as [n])\n${records}\n` : ""}${page ? `\n${page}\n` : ""}\n## Calendar\n${calendar}${visitorTz ? `\nVisitor's timezone: ${visitorTz}.` : ""}${known ? `\n\n## Visitor\n${known}` : ""}${cursor ? "\n\nThis message asks for something to be done: screen actions (opening, scrolling, switching, drafting, use_site) run on their page at once. Say you're doing it, never mention buttons. A meeting request still waits for their click." : ""}\n`;
 }
 
 export async function POST(req: Request) {
@@ -207,7 +207,7 @@ export async function POST(req: Request) {
 	const visitorTz = cleanTimeZone(body.timeZone);
 	// what this visitor told the agent before (never for the owner or an eval), and where new facts get saved
 	const visitorId = isOwner(req) || isEval(req) ? null : visitorIdFromCookie(req.headers.get("cookie"));
-	const cursorMode = body.cursor === true; // the visitor turned on cursor mode: actions play out on the page at once
+	const cursorMode = body.cursor === true; // the message is a command: its actions run on the page at once
 	let toolCtx: ToolCtx = { immediate: cursorMode, ...(visitorId ? { remember: (f: Record<string, string>) => rememberVisitor(visitorId, f), forget: () => forgetVisitor(visitorId) } : {}) };
 	// a returning visitor's first turn folds their last quiet conversation into memory now, not at tomorrow's cron
 	if (visitorId && history.length === 0) after(() => catchUpRecap(req, visitorId));

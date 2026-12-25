@@ -32,7 +32,7 @@ export const FREE: ReadonlySet<string> = new Set(["local_time", "tour_control", 
 /** The conversation window. It must stay the same for a bucket forever: the RPC prunes by the window it is given. */
 export const SESSION_WINDOW_S = 660; // the 10-minute session cap plus slack
 /** The burst cap every classed call also passes: at most this many in BURST_WINDOW_S. */
-export const BURST_CAP = 4;
+export const BURST_CAP = 8; // "open the resume, put it left, open his project beside it" is already 4
 export const BURST_WINDOW_S = 10;
 /** Site-wide ceiling for the per-conversation and burst buckets: a backstop only (the 3 voice sessions per IP-hour
  *  and 30 site-wide already bound them). */
@@ -41,6 +41,9 @@ export const SITE_CAP = 5000;
 export const LID_BUCKET = "live-lid";
 /** The refusal the voice says aloud when a budget is spent. */
 export const BUDGET_REFUSAL = "Rejected: that's enough of those for this conversation.";
+
+/** The refusal for a burst: it passes in seconds, so it must not sound final (the voice then dropped every request). */
+export const BURST_REFUSAL = "Rejected: too many actions at once, so this one did not run. Tell the visitor it didn't go through and to ask again in a few seconds.";
 
 /** The budget class of a tool, or null for a FREE one. Unknown names count as side effects (fx), so a new tool is
  *  budgeted until someone decides otherwise. */

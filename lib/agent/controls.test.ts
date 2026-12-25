@@ -153,7 +153,7 @@ test("controls: screenCalls makes operate a button in typed chat, acts in voice,
   const typed = await screenCalls([c(op("darkroom", "preset", { name: "vhs-90s" }))], T);
   assert.deepEqual(typed.kept[0].args, { target: "darkroom", action: "preset", name: "vhs-90s" });
   assert.match(typed.replies[0].content, /Offered as a button/);
-  assert.match((await screenCalls([c(op("records", "play"))], T, new Date(), undefined, voice)).replies[0].content, /^Done/);
+  assert.match((await screenCalls([c(op("records", "play"))], T, new Date(), undefined, voice)).replies[0].content, /^Sent to the visitor's page/);
   assert.match((await screenCalls([c(op("artboard", "clear"))], T, new Date(), undefined, voice)).replies[0].content, /Offered as a button/);
   const bad = await screenCalls([c(op("darkroom", "blur", { amount: 99 }))], T, new Date(), undefined, voice);
   assert.equal(bad.kept.length, 0);

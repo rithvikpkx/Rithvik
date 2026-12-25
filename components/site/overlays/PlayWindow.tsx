@@ -1,6 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
-import { raise } from "../windows/stack";
+import { raise, raiseOnFrameFocus } from "../windows/stack";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PLAY } from "@/lib/play/games";
 import { useSite } from "../SiteProvider";
@@ -58,6 +58,8 @@ export default function PlayWindow({ initialId }: { initialId?: string }) {
     }
     raise(w);
   }, []);
+
+  useEffect(() => (win.current ? raiseOnFrameFocus(win.current) : undefined), []);
 
   // Puts keyboard focus on the open tab so Escape and arrow keys work immediately, and hands it back to the opener on close.
   useEffect(() => {
