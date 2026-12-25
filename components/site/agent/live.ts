@@ -8,6 +8,8 @@ import { openWindows, type PageContext } from "@/lib/agent/context";
 import { feedMeter } from "@/lib/agent/session-meter";
 import { brokenPromise, claimAfterCommand, claimOf, type Claim } from "@/lib/agent/promise";
 import { isCommand } from "@/lib/wingsuit/reflex";
+import { besidesStop, stopIn } from "@/lib/wingsuit/stop";
+import { stopAll } from "./stop";
 import { SILENT, lag, lagLine, readBands, type Bands } from "@/lib/voice-audio";
 
 /** Voice mode: one live voice session over WebRTC (mic up, voice down, events on the "oai-events" data channel), as a
@@ -85,6 +87,8 @@ const SWAP_WAIT_MS = 8000; // say() waits this long at most for a voice swap's n
 const HOLD_LEAD_MS = 6000;
 /** Words of the visitor's this close together belong to one request, whatever RAG said in between. */
 export const SAME_REQUEST_MS = 2500;
+/** A lone "stop" waits this long for its next word ("the music"); one followed by more words is acted on at once. */
+const STOP_WAIT_MS = 350;
 const MAX_HOLDS = 3; // ...at most this many per request
 const HOLDS = ["One sec, still on it.", "Still working on that.", "Almost there."];
 const IDLE_S_DEFAULT = 15; // lib/voice-standby IDLE_S, until the server says otherwise
@@ -106,12 +110,17 @@ type Session = {
   /** Standby per session: a swapped-in session starts over, since the new GPT-Live session also rests until speech. */
   sb: Standby;
   /** Pending work, so a slow request never strands its answer in standby: when the last transcript arrived (the
-   *  server's idle clock), tool calls running here, a tool result sent and not yet spoken about, the delegated backend
+   *  server's idle clock), work running here (and the backend's calls not yet answered), a tool result sent and not yet spoken about, the delegated backend
    *  mid-response, holding lines said for this request, and the visitor's latest words (for a reconnect's pick-up). */
-  work: { txAt: number; tools: number; owed: string | null; backend: boolean; holds: number; ask: string; heard: boolean; rewoke: boolean; holdMs: number };
+  work: { txAt: number; tools: number; calls: number; owed: string | null; backend: boolean; holds: number; ask: string; heard: boolean; rewoke: boolean; holdMs: number };
   /** The promise check (lib/agent/promise): when the visitor's request began and their last words, when a tool last
    *  started, RAG's words since, what they claim and since when, and whether this request was already followed up. */
   vow: { askAt: number; lastAt: number; toolAt: number; said: string; saidAt: number; claim: Claim | null; claimAt: number; told: boolean };
+  /** "Stop" (lib/wingsuit/stop): the visitor's words not yet checked for one and when the last came, and the timer of a
+   *  lone "stop". `halted` is their words from a stop on: until they ask for something else, no action may run. `stale`:
+   *  the backend response that was under way then may still hand over calls it had planned. `cuts` answer the calls
+   *  running right now. */
+  stop: { said: string; at: number; timer?: ReturnType<typeof setTimeout>; halted: string | null; stale: boolean; cuts: Set<(r: string) => void> };
 };
 let s: Session | null = null;
 let spare: Media | null = null; // a swapped-out session's media, waiting for its replacement
@@ -247,13 +256,49 @@ type Item = { type?: string; call_id?: string; name?: string; arguments?: string
 type Inner = { type?: string; item?: Item };
 const answered = new Set<string>(); // a call can surface in more than one event shape; answer it once
 
+/** What the backend hears for a call the visitor stopped. */
+const STOPPED = (said: string) => `Rejected: the visitor said "${sayContent(said).trim().slice(0, 200)}", so this did not run and everything on the page has stopped. Call nothing more for the earlier request. If those words ask for something else, do only that; otherwise just say it's stopped.`;
+/** Whether the visitor's stop still holds for a call arriving now. */
+const blocked = (x: Session) => x.stop.halted !== null && (x.stop.stale || !besidesStop(x.stop.halted));
+
+/** The visitor's newest words, checked for "stop": everything on the page stops at once, the calls in flight are answered,
+ *  and nothing more runs until they ask for something else. */
+function hearStop(x: Session, text: string) {
+  const now = performance.now(), st = x.stop;
+  // after a pause their words are a new request, whatever they are ("yes" to an offer)
+  if (st.halted !== null) st.halted = now - st.at > SAME_REQUEST_MS ? null : (st.halted + text).slice(-300);
+  if (st.halted === null) st.stale = false;
+  st.said = (now - st.at > SAME_REQUEST_MS ? text : st.said + text).slice(-300);
+  st.at = now;
+  clearTimeout(st.timer);
+  if (!stopIn(st.said)) return;
+  // the last word may not be the whole of it ("stop" … "the music")
+  st.timer = setTimeout(() => {
+    const how = s === x && stopIn(st.said), said = st.said;
+    if (!how) return;
+    st.said = ""; // each stop counts once: what follows it is a request of its own
+    if (!besidesStop(said)) x.vow.told = true; // "okay, stopping" promises nothing that a tool would do
+    const did = stopAll(how);
+    if (did === "held" || (!did && !pending(x))) return;
+    st.halted = said; st.stale = x.work.backend;
+    x.work.holds = MAX_HOLDS; x.vow.told = true;
+    console.info("[live] stopped:", said.slice(0, 120));
+    [...st.cuts].forEach((f) => f(STOPPED(said)));
+    append("instructions", `The visitor said stop ("${sayContent(said).trim().slice(0, 200)}") and the page has stopped everything at once. Don't carry on with it and don't describe the rest. If they asked for something else as well, delegate only that; otherwise say it's stopped in two or three words.`, "stop");
+  }, /\b(?:stop|cancel|pause|quit|halt)\W*$/i.test(st.said) && !/[.!?]\s*$/.test(st.said) ? STOP_WAIT_MS : 0);
+}
+
 /** Runs one tool call on the page (h.tool validates it on the server first) and resolves to the result for the model. */
 async function runTool(h: LiveHandlers, name: string, args: string): Promise<string> {
   const mine = s;
   const t0 = performance.now();
   if (mine) { mine.thinking = true; mine.work.tools++; mine.vow.toolAt = t0; }
-  let output: string;
-  try { output = await h.tool(name, args); } catch { output = "Rejected: the action failed."; }
+  let output: string, cut: ((r: string) => void) | undefined;
+  // a stop answers the call at once: the page has dropped the action, and the backend must hear why
+  const stopped = new Promise<string>((r) => { cut = r; mine?.stop.cuts.add(r); });
+  if (mine && blocked(mine)) output = STOPPED(mine.stop.halted!);
+  else try { output = await Promise.race([h.tool(name, args), stopped]); } catch { output = "Rejected: the action failed."; }
+  mine?.stop.cuts.delete(cut!);
   feedMeter({ t: "tool", ms: performance.now() - t0 });
   if (mine) {
     mine.work.tools--;
@@ -268,16 +313,18 @@ async function onCall(h: LiveHandlers, it: Item) {
   if (!it.call_id || !it.name || answered.has(it.call_id)) return;
   answered.add(it.call_id);
   const mine = s;
+  if (mine) mine.work.calls++;
   const output = await runTool(h, it.name, it.arguments ?? "{}");
   const done = `${it.name} returned: ${output.slice(0, 300)}`;
   const dc = s === mine ? s?.dc : undefined; // a voice swap since: the call belonged to the old session
+  if (mine) mine.work.calls--;
   if (!mine || !dc || dc.readyState !== "open") return;
   // parked while the tool ran: a result sent now would wait for the visitor's next words, so pick it up in a fresh session
   if (mine.sb.rest === "resting" && !mine.work.rewoke && snap.phase !== "switching") { void rewake(done); return; }
   mine.work.owed = done;
   dc.send(JSON.stringify({ type: "response.item.create", item: { type: "function_call_output", call_id: it.call_id, output } }));
   // the backend asked for several actions at once: it may only go on once every result is in, so the last one says so
-  if (mine.work.tools === 0) dc.send(JSON.stringify({ type: "response.create" }));
+  if (mine.work.calls === 0) dc.send(JSON.stringify({ type: "response.create" }));
 }
 
 /** Catches a promise nobody kept: RAG said it is acting on the page but handed nothing to the backend. It is told so
@@ -344,6 +391,7 @@ function heardIn(h: LiveHandlers, text: string, ms: Ms = {}) {
     // full duplex: RAG often starts answering before the last words are transcribed, so only a gap starts a new request
     if (!w.heard && performance.now() - s.vow.lastAt > SAME_REQUEST_MS) { w.ask = ""; w.holds = 0; w.rewoke = false; Object.assign(s.vow, { askAt: performance.now(), said: "", claim: null, told: false }); } // a new request: its own holds and pick-up
     w.heard = true; w.ask = (w.ask + text).slice(-300); w.txAt = s.vow.lastAt = performance.now();
+    hearStop(s, text);
   }
   if (text) h.transcript("user", text);
   if (text) onStandby("input");
@@ -376,7 +424,7 @@ function onEvent(h: LiveHandlers, raw: string) {
       const inner = e.event ?? e.response_event ?? e.data;
       if (s && inner?.type) { // the backend's lifecycle: a sent tool result is taken up once it starts a response
         s.work.backend = !/^response\.(completed|done|failed|incomplete|cancelled)$/.test(inner.type);
-        if (inner.type === "response.created") s.work.owed = null;
+        if (inner.type === "response.created") { s.work.owed = null; s.stop.stale = false; }
       }
       if (inner?.type === "response.output_item.done" && inner.item?.type === "function_call") void onCall(h, inner.item);
       break;
@@ -510,8 +558,9 @@ function live(h: LiveHandlers, prefs: LivePrefs, md: Media, t: { pc: RTCPeerConn
     // a minute out: the stage says so, and the voice is told so it can wrap up rather than be cut off mid-answer
     setTimeout(() => { set({ warning: "time" }); think("session", "About one minute is left in this voice conversation. Mention it briefly once, and that they can start voice mode again afterwards."); }, Math.max(0, md.until - Date.now() - WARN_TIME_MS)),
   ], quietAt: performance.now(), idle: setInterval(idleCheck, IDLE_TICK_MS), thinking: false, h, tune: tuneOf(prefs), sb: standby(),
-    work: { txAt: performance.now(), tools: 0, owed: null, backend: false, holds: 0, ask: "", heard: false, rewoke: false, holdMs: Math.max(2500, idleS * 1000 - HOLD_LEAD_MS) },
-    vow: { askAt: 0, lastAt: 0, toolAt: -Infinity, said: "", saidAt: 0, claim: null, claimAt: 0, told: false } };
+    work: { txAt: performance.now(), tools: 0, calls: 0, owed: null, backend: false, holds: 0, ask: "", heard: false, rewoke: false, holdMs: Math.max(2500, idleS * 1000 - HOLD_LEAD_MS) },
+    vow: { askAt: 0, lastAt: 0, toolAt: -Infinity, said: "", saidAt: 0, claim: null, claimAt: 0, told: false },
+    stop: { said: "", at: 0, halted: null, stale: false, cuts: new Set() } };
   s = cur;
   const conn = t.pc;
   let drop: ReturnType<typeof setTimeout> | undefined;
@@ -539,7 +588,7 @@ function close(keep: boolean): Session | null {
   x.dc.onmessage = null;
   x.pc.onconnectionstatechange = null; x.pc.ontrack = null;
   try { if (x.dc.readyState === "open") x.dc.send(JSON.stringify({ type: "session.close" })); } catch { /* closing anyway */ }
-  x.timers.forEach(clearTimeout); clearInterval(x.idle);
+  x.timers.forEach(clearTimeout); clearTimeout(x.stop.timer); clearInterval(x.idle);
   if (keep) spare = x.m; else release(x.m);
   setTimeout(() => x.pc.close(), 300); // give session.close a moment to leave
   return x;

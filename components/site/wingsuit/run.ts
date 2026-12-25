@@ -5,6 +5,7 @@ import { isCommand, namesControl, reflex, wantsWords, type Known } from "@/lib/w
 import { markActing } from "../agent/tour";
 import { calm, panelInTheWay, reveal, spotOf } from "../agent/visible";
 import { place, raise } from "../windows/stack";
+import { onStop } from "../agent/stop";
 import { Halt, encircleAll, goHome, halt, highlight, inUse, press, setBusy, slide, typeInto, waiting, yourTurn } from "./flight";
 import { findText, pageWords, resolve, scan, scene, windows } from "./scan";
 import { keepSeen } from "./windows";
@@ -247,6 +248,8 @@ function watch(): () => void {
   return () => c.abort();
 }
 
+let flights = 0; // requests being carried out (or waiting for the visitor)
+onStop(() => { const on = flights > 0; stopFlying(); return on; });
 /** Stops whatever Wingsuit is doing. */
 export function stopFlying(why = "the visitor stopped it") { turn++; ahead?.ctl.abort(); ahead = null; clearMarks?.(); halt(why); }
 
@@ -270,6 +273,7 @@ export function fly(goal: string, quick?: Step): Promise<Outcome> {
     const did: string[] = [];
     void (async () => {
       const unwatch = watch(), ctl = new AbortController();
+      flights++;
       setBusy(true);
       let none = false;
       try {
@@ -299,7 +303,7 @@ export function fly(goal: string, quick?: Step): Promise<Outcome> {
         if (e instanceof Halt) did.push(`Stopped: ${e.message}.`);
         else if (!(e instanceof DOMException && e.name === "AbortError")) { console.error("[wingsuit]", e); did.push("Rejected: that failed on the page."); }
       } finally {
-        ctl.abort(); unwatch();
+        ctl.abort(); unwatch(); flights--;
         if (me === turn) { setBusy(false); goHome(); }
       }
       const text = did.join("\n") || (none ? "" : "Rejected: nothing on the page matched that request.");

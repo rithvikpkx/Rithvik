@@ -1,6 +1,7 @@
 import { IDLE, seqStep, type SeqEvent, type SeqState } from "@/lib/agent/sequencer";
 import { estSpeechMs } from "@/lib/voice-say";
 import { liveActive, liveHold, onLive, say, waitSpoken } from "./live";
+import { onHold } from "./stop";
 
 /** The narration driver: runs a list of steps through the sequencer (lib/agent/sequencer) on the page. Each step's
  *  action runs (the caller's act: scroll, open, glow a code range, reveal a box), then its line is spoken by the live
@@ -69,7 +70,8 @@ export function narrate<S extends NarrateStep>(o: NarrateOpts<S>): Narration {
   };
   const stop = () => send("stop");
   o.signal?.addEventListener("abort", stop, { once: true });
-  const off = voice ? onLive((e) => { if (e.t === "ended") stop(); }) : () => {};
+  const offLive = voice ? onLive((e) => { if (e.t === "ended") stop(); }) : () => {};
+  const offStop = onHold(send); // the visitor said stop (or pause)
 
   /** Speaks or captions one line; how it ended, for the sequencer. */
   const speak = async (text: string, i: number, signal: AbortSignal): Promise<"spoken" | "dropped" | "interrupted"> => {
@@ -103,7 +105,7 @@ export function narrate<S extends NarrateStep>(o: NarrateOpts<S>): Narration {
       line = null;
       if (!ctl.signal.aborted) dispatch({ t: r, i }); // an outside control already moved the state
     }
-    off();
+    offLive(); offStop();
     o.signal?.removeEventListener("abort", stop);
     return st;
   };

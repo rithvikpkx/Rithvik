@@ -1,5 +1,6 @@
 import { hideClone, press, rest, typeInto, wingOn } from "../wingsuit/flight";
 import { calm } from "./visible";
+import { onStop, stopEra } from "./stop";
 
 /** Shows the agent's own tools on the page with Wingsuit's clone (../wingsuit/flight): it flies to the control that does
  *  the action, clicks it, and the action runs; an email draft is typed into the composer. Actions queue, one at a time.
@@ -8,9 +9,13 @@ import { calm } from "./visible";
 /** Reduced motion or performance mode (./visible); tours and the code walk read it from here. */
 export { calm };
 let queue: Promise<unknown> = Promise.resolve();
+let lined = 0; // actions running or waiting
+onStop(() => lined > 0);
 /** Runs `job` after the ones before it; a halted or failed show never blocks the next. */
 const inLine = (job: () => Promise<void>): Promise<void> => {
-  const r = queue.then(job).catch(() => { /* the caller checks the page for what really happened */ });
+  const mine = stopEra();
+  lined++;
+  const r = queue.then(() => (mine === stopEra() ? job() : undefined)).catch(() => { /* the caller checks the page for what really happened */ }).finally(() => { lined--; });
   queue = r;
   return r;
 };
@@ -46,14 +51,15 @@ async function appear(sel: string): Promise<Element | null> {
  *  false (a tour stopped or skipped on mid-flight) drops the action. */
 export function performAsync(name: string, a: Record<string, string>, go: () => void, draft?: { open: () => void; subject: string; body: string }, alive: () => boolean = () => true): Promise<void> {
   return inLine(async () => {
-    if (!alive()) return;
+    const mine = stopEra(), live = () => alive() && mine === stopEra();
+    if (!live()) return;
     const run = draft ? draft.open : go, t = wingOn() ? targetFor(name, a) : null;
-    if (t) await press(t, run, alive); else run();
-    if (!draft) return;
+    if (t) await press(t, run, live); else run();
+    if (!draft || !live()) return;
     const subject = (await appear("#cmp-subj")) as HTMLInputElement | null, body = document.querySelector<HTMLTextAreaElement>("#cmp-body");
-    if (!subject || !body) return;
+    if (!subject || !body || !live()) return;
     await typeInto(subject, draft.subject);
-    await typeInto(body, draft.body);
+    if (live()) await typeInto(body, draft.body);
   });
 }
 /** Points the clone at `target` without a click (a tour showing part of RAG's own UI). */

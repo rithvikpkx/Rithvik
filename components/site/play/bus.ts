@@ -1,6 +1,7 @@
 import { PLAY } from "@/lib/play/games";
 import { rateGate } from "@/lib/agent/operate";
 import type { Diagram } from "@/lib/agent/diagram";
+import { stopEra } from "../agent/stop";
 
 /** The toy bus: how the agent operates the site's interactive parts. A toy (Darkroom, the record player, a game, the
  *  artboard) or the open project window registers named handlers while it is mounted; operate() runs one and returns
@@ -28,10 +29,13 @@ const lookGate = rateGate();
 
 /** Whether the agent may change the look or performance mode right now (records the change when it may). */
 export const lookAllowed = () => lookGate(Date.now());
-/** Waits (at most `ms`) for the agent's next allowed look change and takes it; false when it stays too soon. A visitor who
+/** Waits (at most `ms`) for the agent's next allowed look change and takes it; false when it stays too soon, or the
+ *  visitor said stop meanwhile. A visitor who
  *  asks for two looks in a row gets both, a beat apart, instead of a refusal. */
 export async function lookTurn(ms = 3500): Promise<boolean> {
+  const mine = stopEra();
   for (const end = Date.now() + ms; ;) {
+    if (mine !== stopEra()) return false;
     if (lookAllowed()) return true;
     if (Date.now() >= end) return false;
     await new Promise((r) => setTimeout(r, 150));
@@ -133,8 +137,8 @@ export function openSketcher(host: BusHost, ms: number): Promise<Sketcher | null
 /** Operates `target`: actions on one target run one after another (each waits for the last), different targets in parallel.
  *  Never rejects: anything that throws (a handler, the host) comes back as "Rejected: …". */
 export function operate(target: string, action: string, args: Record<string, string>, host: BusHost): Promise<string> {
-  const prev = locks.get(target) ?? Promise.resolve();
-  const next = prev.then(() => run(target, action, args, host)).catch((err: unknown) => {
+  const prev = locks.get(target) ?? Promise.resolve(), mine = stopEra();
+  const next = prev.then(() => (mine === stopEra() ? run(target, action, args, host) : "Rejected: the visitor said stop.")).catch((err: unknown) => {
     console.warn("[bus]", target, action, err);
     return "Rejected: that action failed on the page.";
   });
