@@ -20,9 +20,12 @@ export type Item =
    *  keyed by each button's `id`. `clicked` feeds the export and a subtle "done" look. `detail` lists what a
    *  send-style button will do (the meeting request). */
   | { id: number; at?: number; kind: "actions"; buttons: ActionButton[]; detail?: string[] }
-  /** Footnotes for the [n] markers the answer actually cited. */
-  | { id: number; at?: number; kind: "sources"; items: { n: number; label: string; anchor?: string }[] }
+  /** What the answer rests on: the records it cites as [n], and the exact lines that say the same (agent/proof.ts). */
+  | { id: number; at?: number; kind: "sources"; items: Cited[] }
   | { id: number; at?: number; kind: "note"; text: string; tone?: "warn" };
+
+/** One footnote: a cited record, a quoted line, or both. No `anchor` on a quote: the line is in the resume. */
+export type Cited = { n?: number; label: string; anchor?: string; quote?: string };
 
 /** An item before it is given an id. */
 export type NewItem = Item extends infer T ? (T extends { id: number } ? Omit<T, "id"> : never) : never;

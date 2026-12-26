@@ -29,7 +29,7 @@ export type TranscriptItem =
   | { kind: "suggest"; chips: string[]; at?: number }
   | { kind: "artifact"; spec: ArtifactSpec; at?: number }
   | { kind: "actions"; buttons: { label: string; clicked: boolean }[]; detail?: string[]; at?: number }
-  | { kind: "sources"; items: { n: number; label: string; anchor?: string }[]; at?: number }
+  | { kind: "sources"; items: { n?: number; label: string; anchor?: string; quote?: string }[]; at?: number }
   | { kind: "note"; text: string; tone?: "warn"; at?: number }
   | { kind: "banner" | "help"; at?: number };
 
@@ -124,7 +124,7 @@ export function buildTranscriptMarkdown(items: TranscriptItem[], exportedAt: num
         para(...artifactMarkdown(i.spec));
         break;
       case "sources":
-        para("_Sources_", "", ...i.items.map((s) => `- [${s.n}] ${s.label}`), "");
+        para("_Sources_", "", ...i.items.map((s) => `- ${s.n === undefined ? "" : `[${s.n}] `}${s.label}${s.quote ? `: "${s.quote}"` : ""}`), "");
         break;
       case "suggest": {
         const s = i.chips.filter((x) => x.trim().length > 0);

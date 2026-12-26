@@ -129,6 +129,8 @@ html.lite .agent::after { display: none; }
 html.lite .agent-hl { animation: none; } /* static ring, removed by the timer */
 .t-sources button { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 .t-sources button:hover { color: var(--a-fg); }
+.t-sources .t-quote { display: block; margin: 1px 0 6px; padding-left: 10px; border-left: 2px solid var(--a-accent); text-align: left; text-decoration: none; }
+.t-quote q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; quotes: none; }
 .t-interrupted.warn { color: var(--a-accent); }
 .t-detail { margin: 0 0 6px; padding: 8px 12px; list-style: none; border: 1px solid var(--a-line); border-radius: 4px; font: 400 12.5px/1.6 var(--a-mono); overflow-wrap: anywhere; }
 .t-line > .t-facts { grid-column: 2; margin: 4px 0 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 14px; row-gap: 2px; font: 400 12.5px/1.6 var(--a-mono); }

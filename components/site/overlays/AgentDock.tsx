@@ -12,6 +12,7 @@ import Handoff from "../agent/Handoff";
 import Transcript, { type RowHandlers } from "../agent/Transcript";
 import { useAgent } from "../agent/useAgent";
 import { panelCoversPage, scrollAndHighlight } from "../agent/highlight";
+import { loadResume, showProof } from "../agent/proof";
 import { cmdKElsewhere, escElsewhere, isTyping } from "../agent/keys";
 import Voice from "../agent/Voice";
 import { pageFeed } from "../agent/pageFeed";
@@ -122,14 +123,14 @@ export default function AgentDock() {
   const { items, busySince } = agent;
   // the status bar shows this visitor's windows (chat, voice) as soon as the panel opens
   const refreshUsage = agent.refreshUsage;
-  useEffect(() => { if (open) void refreshUsage(); }, [open, refreshUsage]);
+  useEffect(() => { if (open) { void refreshUsage(); loadResume(); } }, [open, refreshUsage]); // and the resume's lines are there before an answer needs them
   // a window opened or closed (case sheet, resume, play, email, this panel): the voice page feed reports it
   useEffect(() => { pageFeed.poke(); }, [site.layers, open, full, detached]); // full or floating changes what the chat covers
   const busy = busySince !== null;
 
   // Handlers read the latest agent/state through a ref, so the row callbacks (and memoised rows) stay stable.
-  const latest = useRef({ agent, open, input, full, overlay, close });
-  useEffect(() => { latest.current = { agent, open, input, full, overlay, close }; });
+  const latest = useRef({ agent, open, input, full, overlay, close, openResume: site.openResume });
+  useEffect(() => { latest.current = { agent, open, input, full, overlay, close, openResume: site.openResume }; });
 
   const sentAt = useRef(0); // when the last question went out, so a double tap on send doesn't interrupt it
   /** Sends what was typed. A closed panel opens first, so the answer is never streamed where nobody can see it. */
@@ -161,7 +162,11 @@ export default function AgentDock() {
     undo: (id) => latest.current.agent.undo(id),
     copy: (t) => { void latest.current.agent.copy(t, "Copied"); },
     // on a phone the panel covers the page, so it gets out of the way before the page moves
-    cite: (a) => { if (panelCoversPage()) latest.current.close(); scrollAndHighlight(a); },
+    cite: (c) => {
+      if (panelCoversPage()) latest.current.close();
+      const section = () => { if (c.anchor) scrollAndHighlight(c.anchor); };
+      if (c.quote) void showProof(c, () => latest.current.openResume()).then((ok) => { if (!ok) section(); }); else section();
+    },
   }), []);
 
   // Auto-grow: reset, then fit the content; CSS caps it at six rows and scrolls beyond.

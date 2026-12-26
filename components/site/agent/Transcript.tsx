@@ -6,7 +6,7 @@ import SimpleMarkdown from "@/components/SimpleMarkdown";
 import { Icon } from "../Glyph";
 import ArtifactView from "../charts/ArtifactView";
 import StartBlock from "./StartBlock";
-import type { Item } from "./types";
+import type { Cited, Item } from "./types";
 
 export type RowHandlers = {
   send: (q: string) => void; // welcome chips: send now
@@ -14,7 +14,7 @@ export type RowHandlers = {
   press: (rowId: number, buttonId: number) => void; // an action button: the only way a side effect runs
   undo: (id: number) => void;
   copy: (text: string) => void;
-  cite: (anchor: string) => void; // footnote click: scroll to + highlight the source
+  cite: (source: Cited) => void; // footnote click: go to the source, or the exact line, and highlight it
 };
 
 const STARTERS = [TOUR_CHIP, FULL_TOUR_CHIP, ...STARTER_QUESTIONS, "/theme random"];
@@ -129,10 +129,11 @@ const Row = memo(function Row({ item, h, first }: { item: Item; h: RowHandlers; 
     case "sources":
       return (
         <ol className="t-sources" aria-label="Sources">
-          {item.items.map((s) => (
-            <li key={s.n}>
-              <span className="n">[{s.n}]</span>{" "}
-              {s.anchor ? <button type="button" onClick={() => h.cite(s.anchor!)} title="Show on the page">{s.label}</button> : s.label}
+          {item.items.map((s, i) => (
+            <li key={i}>
+              {s.n !== undefined && <><span className="n">[{s.n}]</span>{" "}</>}
+              {s.quote ? <>{s.label}<button type="button" className="t-quote" onClick={() => h.cite(s)} title={s.anchor ? "Show on the page" : "Show in the resume"}><q>{s.quote}</q></button></>
+                : s.anchor ? <button type="button" onClick={() => h.cite(s)} title="Show on the page">{s.label}</button> : s.label}
             </li>
           ))}
         </ol>
