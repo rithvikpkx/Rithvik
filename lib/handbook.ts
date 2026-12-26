@@ -42,6 +42,8 @@ export const plain = (text: string): string => inline(text).map(function flat(x:
 /** The document a link such as `data.md` points to, or null. */
 export const docLink = (href: string): string | null => /^([a-z0-9-]+)\.md$/.exec(href)?.[1] ?? null;
 
+/** A list item with a checkbox: "[ ] to do", "[x] done". */
+export const TASK = /^\[([ xX])\] /;
 const STARTS = /^(```|#{1,3} |\||>|[-*] |\d+\. )/;
 /** Markdown to a flat list of blocks: headings, paragraphs, lists, quotes, tables and fenced text. */
 export function blocks(md: string): Block[] {
@@ -141,7 +143,7 @@ export function passages(d: Doc): Passage[] {
       if (b.t === "entry") { add(s.id, at, stop(b.title)); walk(b.body, at); }
       else if (b.t === "fig") add(s.id, at, "There is a diagram here, on the page.");
       else if (b.t === "table") b.rows.forEach((r, k) => add(s.id, `${at}.${k}`, r.map((c, j) => (c ? stop(j && b.head[j] ? `${b.head[j]}: ${c}` : c) : "")).filter(Boolean).join(" ")));
-      else if ("items" in b) b.items.forEach((x, k) => add(s.id, `${at}.${k}`, x));
+      else if ("items" in b) b.items.forEach((x, k) => add(s.id, `${at}.${k}`, x.replace(TASK, "")));
       else add(s.id, at, b.t === "h" ? stop(b.text.replace(/ \((built|planned)\)$/, ", $1")) : b.text);
     });
     walk(s.items, s.id);

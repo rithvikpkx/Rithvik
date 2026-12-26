@@ -13,6 +13,7 @@
     "brand:concepts": "node --experimental-strip-types --no-warnings scripts/brand/concepts.mts",
     "lint": "eslint",
     "handbook": "node --experimental-strip-types --no-warnings --env-file=.env.local scripts/handbook.mts",
+    "ideas": "node --experimental-strip-types --no-warnings --env-file=.env.local scripts/ideas.mts",
     "postinstall": "node -e \"require('fs').cpSync('node_modules/@excalidraw/excalidraw/dist/prod/fonts','public/excalidraw/fonts',{recursive:true})\""
   },
   "dependencies": {

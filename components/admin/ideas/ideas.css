@@ -1,0 +1,25 @@
+/* /admin/ideas. Wears the dashboard's tokens and squares (admin.css); notes borrow the handbook's text styles. */
+.dash {
+  & .ideas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 1080px; }
+  & .id-add { display: grid; grid-template-columns: minmax(0, 1fr) 190px auto; gap: 10px; } & .id-add .field { height: 44px; font-size: 15px; } & .id-add .btn { height: 44px; padding: 0 22px; }
+  & .id-bar { display: flex; gap: 10px; align-items: center; } & .id-bar .field { flex: 1; }
+  & .ideas .seg button { padding: 0 12px; border-radius: 3px; color: var(--muted); font-size: 13px; line-height: 30px; } & .ideas .seg button:hover { color: var(--fg); } & .ideas .seg button[aria-pressed="true"] { background: #222227; color: var(--fg); }
+
+  & .id-group { gap: 14px; padding-bottom: 12px; } & .id-group > header h2 { font-size: 16px; } & .id-group > header .mini { margin-left: 4px; }
+  & .id-group > .notes { font-size: 14px; } & .id-group > .notes p { color: var(--muted); max-width: 84ch; }
+  & .id-row { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: start; border-top: 1px solid var(--line); scroll-margin: 80px; } & .id-row:target { background: rgba(255, 255, 255, .03); }
+  & .id-tick { display: grid; place-items: center; width: 34px; height: 46px; } & .id-tick i { width: 14px; height: 14px; border: 1px solid #6b6b75; border-radius: 1px; } & .id-tick:hover i { border-color: var(--lime); }
+  & .id-row.building .id-tick i { background: linear-gradient(#ebebef 0 0) center / 6px 6px no-repeat; border-color: #ebebef; } & .id-row.done .id-tick i { border-color: var(--lime); background: var(--lime); }
+  & .id-row summary { display: flex; align-items: baseline; gap: 10px; min-height: 46px; padding: 12px 4px; color: var(--fg); font-size: 15px; line-height: 1.45; list-style: none; } & .id-row summary::-webkit-details-marker { display: none; }
+  & .id-row .t { min-width: 0; overflow-wrap: anywhere; } & .id-row summary:hover .t { text-decoration: underline; text-decoration-color: #5a5a64; text-underline-offset: 4px; } & .id-row.done .t { color: var(--dim); }
+  & .id-row summary .ico { align-self: center; width: 13px; height: 13px; color: var(--dim); } & .id-row .n { margin-left: auto; color: #5f5f68; font: 400 12px/1 var(--mono); }
+  & .id-open { display: grid; gap: 18px; padding: 2px 4px 20px; } & .notes { gap: 12px; } & .id-open .notes { font-size: 15px; }
+  & .id-form { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 14px; padding: 4px 4px 20px; } & .id-form .wide { grid-column: 1 / -1; } & .id-form label { display: grid; gap: 7px; } & .id-form label > span { color: var(--muted); font-size: 13px; }
+  & .id-form textarea.field { height: 190px; resize: vertical; font: 400 13.5px/1.6 var(--mono); } & .id-form textarea.short { height: 90px; }
+}
+@media (max-width: 820px) {
+  .dash {
+    & .id-add { grid-template-columns: minmax(0, 1fr) auto; } & .id-add .field:first-child { grid-column: 1 / -1; }
+    & .id-bar { flex-wrap: wrap; } & .id-bar .field { flex: 1 1 100%; } & .id-form { grid-template-columns: minmax(0, 1fr); } & .id-form textarea.field { font-size: 16px; }
+  }
+}
