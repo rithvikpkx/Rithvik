@@ -2,11 +2,11 @@
  *  can talk about an action without ever handing it to the backend, and nothing in its events says so: the page compares
  *  the words with the tool calls it saw. Pure (no "@/" imports) so node:test can load it. */
 
-const STEM = "(?:switch|chang|open|clos|show|scroll|jump|pull(?:ing)? up|bring|mov|resiz|play|paus|turn|draw|draft|put)";
-const PAST = "(?:switched|changed|opened|closed|scrolled|jumped|pulled up|brought|moved|resized|paused|turned|drawn|drafted|put)";
+const STEM = "(?:switch|chang|open|clos|show|scroll|jump|pull(?:ing)? up|bring|mov|resiz|play|paus|turn|draw|draft|put|fix|undo|redo)";
+const PAST = "(?:switched|changed|opened|closed|scrolled|jumped|pulled up|brought|moved|resized|paused|turned|drawn|drafted|put|fixed|undone|undid)";
 const FILL = "(?:just |now |quickly |go ahead and )*";
 const WILL = new RegExp(`\\b(?:i['’]ll|i will|i['’]m going to|i['’]m|let me|let['’]s)\\s+${FILL}(?:${STEM}\\w*|take you)\\b`, "i");
-const DOING = /^(?:(?:okay|ok|sure|alright|great|absolutely|got it|yes|yep)[,.! ]+)*(?:on it\b|(?:switching|changing|opening|closing|scrolling|jumping|pulling up|bringing|moving|playing|pausing|turning|drafting|drawing)\b)/i;
+const DOING = /^(?:(?:okay|ok|sure|alright|great|absolutely|got it|yes|yep)[,.! ]+)*(?:on it\b|(?:switching|changing|opening|closing|scrolling|jumping|pulling up|bringing|moving|playing|pausing|turning|drafting|drawing|fixing|undoing)\b)/i;
 const DID = new RegExp(`\\b(?:i['’]ve|i have|i)\\s+${FILL}${PAST}\\b`, "i");
 /** Offers and conditions are not promises ("I'll open it if you like"). */
 const MAYBE = /\?\s*$|\bif you\b|\bif that\b|\bwant me\b/i;
