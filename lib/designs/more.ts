@@ -10,7 +10,6 @@ import { META as chladni } from "../../designs/chladni/meta.ts";
 import { META as cloudchamber } from "../../designs/cloudchamber/meta.ts";
 import { META as corememory } from "../../designs/corememory/meta.ts";
 import { META as photoelastic } from "../../designs/photoelastic/meta.ts";
-import { META as whiterelief } from "../../designs/whiterelief/meta.ts";
 import { META as departures } from "../../designs/departures/meta.ts";
 import { META as devboard } from "../../designs/devboard/meta.ts";
 import { META as nightdunes } from "../../designs/nightdunes/meta.ts";
@@ -20,7 +19,6 @@ import { META as nightdunes } from "../../designs/nightdunes/meta.ts";
 export const MORE_DESIGNS: DesignMeta[] = [
   flux, lucid, clay, lumen, blueprint, corsa,
   flinque, chladni, cloudchamber, corememory, photoelastic,
-  whiterelief,
   departures,
   devboard,
   nightdunes,

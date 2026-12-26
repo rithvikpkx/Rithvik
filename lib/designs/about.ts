@@ -20,7 +20,6 @@ export const DESIGN_ABOUT: Record<string, string> = {
   chladni: "A bowed bronze Chladni plate: sand jumps and settles onto the figure's still lines as you tune it with your pointer, and Contact is a raked sand garden. Warm, dark and acoustic.",
   cloudchamber: "A cloud chamber on black felt: particle tracks condense out of vapour, curl around your pointer like a magnet and fade, under a cold side lamp. Dark, scientific and quiet.",
   corememory: "A plane of magnetic-core memory under museum light: ferrite rings on copper wire that really store the name in ASCII, a brass loupe for a cursor, cream card and green laminate. Archival and precise.",
-  whiterelief: "The site carved in white plaster under one gallery lamp: classical serif lettering in low relief, with small touches of cobalt, leaf and lemon glaze. Bright, quiet and sculptural.",
   departures: "A station-hall split-flap board: cream letters clack into place on a near-black housing, with amber times and a flash of orange. Mechanical and nostalgic.",
   devboard: "A matte-black circuit board: white silkscreen labels, gold pads and copper routes, with mint and amber LEDs blinking as you go. For hardware people.",
   nightdunes: "A night walk under a deep ultramarine sky: black and cream hand lettering over desert dunes, with one warm fire burning at camp. Still and storybook-like.",
