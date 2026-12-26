@@ -5,10 +5,10 @@
 
 const BLOCKS = "p, li, h1, h2, h3, h4, h5, h6";
 
-/** The resume page's lines as it renders them: every paragraph, bullet and heading that holds text and no other
+/** The lines under `root` (the resume page's body, or a section of the site) as rendered: every paragraph, bullet and heading that holds text and no other
  *  block, in reading order (resume-walk's alignLines pairs them with the numbered lines). */
-export function leafBlocks(doc: Document): HTMLElement[] {
-  return [...doc.body.querySelectorAll<HTMLElement>(BLOCKS)].filter((el) => !el.querySelector(BLOCKS) && (el.textContent ?? "").trim() !== "");
+export function leafBlocks(root: Element): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(BLOCKS)].filter((el) => !el.querySelector(BLOCKS) && (el.textContent ?? "").trim() !== "");
 }
 
 /** The ring over the active step: `point` moves it to a set of blocks and scrolls them into view (no blocks hides it),

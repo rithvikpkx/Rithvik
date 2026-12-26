@@ -201,6 +201,10 @@ async function exec(s: Step, kit: Kit, early: (text: string) => void): Promise<s
       if (!r) return no("those words aren't on the page right now");
       const at = r.startContainer.parentElement;
       if (at?.ownerDocument === document) { await bring(at, kit); await makeRoom(at); }
+      else if (at) { // the resume's own page: only that scrolls (scrollIntoView would move the site too)
+        const w = at.ownerDocument.defaultView!, q = r.getBoundingClientRect();
+        if (q.top < 0 || q.bottom > w.innerHeight) w.scrollBy({ top: (q.top + q.bottom - w.innerHeight) / 2, behavior: "auto" });
+      }
       const drop = await highlight(r), before = clearMarks;
       clearMarks = null;
       linger(() => { drop(); before?.(); }, []);
@@ -293,6 +297,8 @@ function watch(): () => void {
 
 let asked: { goal: string; text: string } | null = null; // the last thing left to the visitor, and what was answered
 let flights = 0; // requests being carried out (or waiting for the visitor)
+/** Nothing is being carried out. */
+export const idle = () => flights === 0;
 onStop(() => { const on = flights > 0; stopFlying(); return on; });
 /** Stops whatever Wingsuit is doing. */
 export function stopFlying(why = "the visitor stopped it") { turn++; ahead?.ctl.abort(); ahead = null; clearMarks?.(); halt(why); }
@@ -303,9 +309,9 @@ export const quickStep = (text: string): Reflex | null => lent && reflex(text, {
 /** Whether typed text is something to do on this page rather than a question for the chat. */
 export const forThePage = (text: string): boolean => !wantsWalk(text) && (isCommand(text) || namesControl(text, scan()));
 
-/** Carries out `goal`. `quick` skips the planner with a reflex's step. Resolves when it is done, stopped, or waiting for
+/** Carries out `goal`. `quick` skips the planner with a reflex's step, or a few known ones. Resolves when it is done, stopped, or waiting for
  *  the visitor (then the rest goes on by itself once they have done their part). */
-export function fly(goal: string, quick?: Step): Promise<Outcome> {
+export function fly(goal: string, quick?: Step | Step[]): Promise<Outcome> {
   const kit = lent;
   if (!kit) return Promise.resolve({ text: "Rejected: the page isn't ready yet." });
   // the same request again while its note is still up: the visitor has already been asked
@@ -329,7 +335,7 @@ export function fly(goal: string, quick?: Step): Promise<Outcome> {
           const a = ahead && ahead.goal === goal && performance.now() - ahead.at < 20_000 ? ahead : null;
           ahead = null;
           let more = false, got = 0;
-          for await (const s of quick ? [quick] : round === 0 && a ? prepared(a) : plan(goal, did, ctl.signal)) {
+          for await (const s of quick ? [quick].flat() : round === 0 && a ? prepared(a) : plan(goal, did, ctl.signal)) {
             if (me !== turn) throw new Halt("a newer request replaced it");
             got++;
             if (s.do === "done") break;
