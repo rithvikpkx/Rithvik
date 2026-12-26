@@ -132,8 +132,11 @@ export function screenResumeWalk(steps: readonly ResumeStep[], text: string): { 
 
 const SECTIONS = new Set(["education", "experience", "work experience", "professional experience", "research", "research experience", "projects", "skills",
   "technical skills", "leadership", "activities", "involvement", "awards", "honors", "publications", "certifications", "coursework", "summary"]);
+/** A longer name for a jobs section, every word capitalised ("Product & Software Development Experience"). Missed, the
+ *  jobs under it read as Education and their dates as graduation dates. */
+const JOBS = /^(?:(?:[A-Z][A-Za-z/-]*|&|and) ){1,6}Experience:?$/;
 /** A section heading as resumes write them: a short line of words only, in capitals or one of the usual names. */
-const isHeading = (l: string): boolean => l.length <= 40 && /^[A-Za-z][A-Za-z &/,-]*:?$/.test(l)
+const isHeading = (l: string): boolean => JOBS.test(l) || l.length <= 40 && /^[A-Za-z][A-Za-z &/,-]*:?$/.test(l)
   && (SECTIONS.has(l.toLowerCase().replace(/:$/, "")) || (l === l.toUpperCase() && l.replace(/[^A-Z]/g, "").length >= 3));
 
 /** The section line `n` sits in, for the caption strip ("Experience"): the nearest heading at or above it, in title

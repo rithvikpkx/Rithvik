@@ -246,3 +246,10 @@ test("screenResumeWalk: a wide range is cut around withheld lines instead of ref
   assert.deepEqual(r.walk.steps.map((s) => [s.from, s.to]), [[3, 5], [6, 17]]);
   assert.ok(!screenResumeWalk([{ from: 2, to: 2, say: "x" }], text).ok && lines.length === 25);
 });
+
+test("a long jobs heading ends Education: the jobs under it keep their dates", () => {
+  const page = ["Education", "B.S. in Computer Science", "Expected May 2028", "Product & Software Development Experience", "The Data Mine", "West Lafayette, IN | Aug 2025 - May 2026"];
+  assert.deepEqual(neverGlow(page), [false, false, true, false, false, false]);
+  assert.equal(sectionOf(page, 5), "Product & Software Development Experience");
+  assert.deepEqual(neverGlow(["Education", "Gained research experience in 2024", "Aug 2025 - May 2028"]), [false, true, true]); // a sentence is no heading
+});

@@ -280,6 +280,7 @@ function watch(): () => void {
   return () => c.abort();
 }
 
+let asked: { goal: string; text: string } | null = null; // the last thing left to the visitor, and what was answered
 let flights = 0; // requests being carried out (or waiting for the visitor)
 onStop(() => { const on = flights > 0; stopFlying(); return on; });
 /** Stops whatever Wingsuit is doing. */
@@ -296,12 +297,14 @@ export const forThePage = (text: string): boolean => !wantsWalk(text) && (isComm
 export function fly(goal: string, quick?: Step): Promise<Outcome> {
   const kit = lent;
   if (!kit) return Promise.resolve({ text: "Rejected: the page isn't ready yet." });
+  // the same request again while its note is still up: the visitor has already been asked
+  if (asked?.goal === goal && waiting()) return Promise.resolve({ text: asked.text });
   const me = ++turn;
   halt("a newer request replaced it");
   clearMarks?.();
   return new Promise((answer) => {
     let told = false;
-    const early = (text: string) => { if (told) return; told = true; answer({ text: [...did, text].join("\n") }); };
+    const early = (text: string) => { asked = { goal, text }; if (told) return; told = true; answer({ text: [...did, text].join("\n") }); };
     const did: string[] = [];
     void (async () => {
       const unwatch = watch(), ctl = new AbortController();

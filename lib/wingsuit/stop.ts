@@ -27,3 +27,10 @@ export function stopIn(text: string): "stop" | "pause" | null {
 /** What `text` asks for besides stopping, "" for nothing: "stop, go to the resume", "just pause on Cloud Chamber". */
 export const besidesStop = (text: string): string =>
   clauses(text).filter((c) => !halts(c) || /^\w+ (?:on|at|with) (?!that\b|this\b|it\b|here\b|there\b)\w/.test(c)).join(", ");
+
+/** RAG's own voice agreeing to stop ("Sure, pausing."), once the sentence is out. A bare "stop" said over a walk's line is sometimes
+ *  answered but never transcribed, so this is the only sign of it. */
+export function agreedToStop(spoken: string): "stop" | "pause" | null {
+  const m = /(?:^|[.!?,-]\s*)(?:(?:sure(?: thing)?|okay|ok|got it|all ?right|of course|no problem|yes|yep)[,.!]?\s+)?(?:(?:i'll|i'm|i've)\s+)?(stopping|stopped|pausing|paused|stop there|pause there|stop here|pause here)\b[^.!?]{0,12}[.!?]\s*$/i.exec(spoken.replace(/’/g, "'"));
+  return m ? (/^paus/i.test(m[1]) ? "pause" : "stop") : null;
+}

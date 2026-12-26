@@ -27,12 +27,12 @@ cannot "<reason>"         it is, but this page can't do it
 
 RULES
 - A <ref> must be copied exactly from CONTROLS. Never invent one. When a step needs a control inside something that isn't open yet, open it, write "again", and stop there. Only click, set, type, point, mark and wait need that: open, close, place, go and look never do.
-- Do everything that was asked, in order, in as few steps as possible. Opening something is not using it: "play a record" also needs its Play button. Prefer open, close, place, go and look over clicking.
+- Do everything that was asked, in order, in as few steps as possible. Opening something is not using it: "play a record" also needs its Play button; a named song is an option in the Deck, clicked before Play. Prefer open, close, place, go and look over clicking: a window is closed with close, never with its Close button.
 - "How do I", "where is", "which button": point at the control, don't press it. Requests to do something: do it.
 - Highlighting: pick the few words that matter most from WORDS ON SCREEN (one line or less each, up to three marks), copied exactly. If they are on the resume and it isn't open, open it and write "again".
 - Pointing at several controls: the ones that are close together, never two with the same label.
 - A control marked [disabled] may wake up after another step; plan for it.
-- Controls marked "visitor only" are never clicked: use wait. Never send, submit or sign in for the visitor.
+- Controls marked "visitor only" are never clicked: asked to press one (sign-in included), use wait on it, never cannot. Never send, submit or sign in for the visitor.
 - Showing something that is folded away (a question's answer, a closed panel): click its control. "Full screen" is: place <window> center full.
 - "Show me the ways to contact him", "where are his links": point at the ones in the contact section (refs starting with contact.), all of them.
 - "Louder", "a bit more", "half": work out the number from the control's current state.

@@ -2,13 +2,13 @@ import { useSyncExternalStore } from "react";
 import { adminHeaders } from "@/lib/admin-tab";
 import { QUIET_MAX_MS, QUIET_MS, liveChange, settleMs, tuneOf, type LiveTune } from "@/lib/voice-live";
 import { WAKING_MS, keepSample, standby, standbyStep, type Standby, type StandbyEvent, type WakeSample } from "@/lib/voice-standby";
-import { MAX_APPEND, sayContent, spokenDone, type SaySample, type SpokenResult } from "@/lib/voice-say";
+import { MAX_APPEND, cutShort, sayContent, spokenDone, type SaySample, type SpokenResult } from "@/lib/voice-say";
 import { IDLE_TICK_MS, idleTick } from "@/lib/voice-idle";
 import { openWindows, type PageContext } from "@/lib/agent/context";
 import { feedMeter } from "@/lib/agent/session-meter";
 import { brokenPromise, claimAfterCommand, claimOf, type Claim } from "@/lib/agent/promise";
 import { isCommand } from "@/lib/wingsuit/reflex";
-import { besidesStop, stopIn } from "@/lib/wingsuit/stop";
+import { agreedToStop, besidesStop, stopIn } from "@/lib/wingsuit/stop";
 import { stopAll } from "./stop";
 import { SILENT, lag, lagLine, readBands, type Bands } from "@/lib/voice-audio";
 
@@ -268,7 +268,8 @@ function hearStop(x: Session, text: string) {
   // after a pause their words are a new request, whatever they are ("yes" to an offer)
   if (st.halted !== null) st.halted = now - st.at > SAME_REQUEST_MS ? null : (st.halted + text).slice(-300);
   if (st.halted === null) st.stale = false;
-  st.said = (now - st.at > SAME_REQUEST_MS ? text : st.said + text).slice(-300);
+  // words arrive under half a second apart: a longer gap is a new sentence ("…one by one" … "stop")
+  st.said = (now - st.at > SAME_REQUEST_MS ? text : st.said + (now - st.at > 1000 ? "." : "") + text).slice(-300);
   st.at = now;
   clearTimeout(st.timer);
   if (!stopIn(st.said)) return;
@@ -354,7 +355,7 @@ const pending = (x: Session) => x.work.tools > 0 || x.work.owed !== null || x.wo
  *  short holding line (an output transcript restarts that clock), at most MAX_HOLDS per request. */
 function holdCheck(x: Session, now: number) {
   const w = x.work;
-  if (!pending(x) || x.sb.rest === "resting" || w.holds >= MAX_HOLDS || now - w.txAt < w.holdMs || liveLevels().out > SPEAKING) return;
+  if (!pending(x) || narrating > 0 || x.sb.rest === "resting" || w.holds >= MAX_HOLDS || now - w.txAt < w.holdMs || liveLevels().out > SPEAKING) return;
   if (append("instructions", `<say>${HOLDS[w.holds % HOLDS.length]}</say>`, "hold")) w.holds++;
   w.txAt = now; // one try per window, sent or not
 }
@@ -403,6 +404,8 @@ function heardOut(h: LiveHandlers, text: string, ms: Ms = {}) {
   if (s) s.thinking = false;
   if (s && text) { s.work.heard = false; s.work.txAt = s.vow.saidAt = performance.now(); s.vow.said = (s.vow.said + text).slice(-600); } // a holding line too: the work stays pending
   if (text) h.transcript("agent", text);
+  const agreed = s && text && narrating > 0 ? agreedToStop(s.vow.said) : null;
+  if (agreed && stopAll(agreed)) console.info("[live] RAG agreed to stop; the visitor's word never arrived");
   if (text) onStandby("output");
   touch();
   if (text) emit({ t: "out", text, ...ms });
@@ -720,15 +723,16 @@ export async function say(text: string, { interrupt = false, signal }: { interru
 
 /** Waits for a line just sent with say() to finish, deciding from the output level with the transcript as a backup
  *  (lib/voice-say spokenDone, sampled every 100 ms): "done" once spoken through, "interrupted" when the visitor talks
- *  over it (or `signal` aborts), "dropped" when it never starts or voice mode ends. `est` is estSpeechMs(line, rate).
+ *  over it (RAG breaking `line` off counts, or `signal` aborts), "dropped" when it never starts or voice mode ends.
+ *  `est` is estSpeechMs(line, rate).
  *  Call it right after say() resolves, so only this line's speech counts. */
-export function waitSpoken(est: number, signal?: AbortSignal): Promise<SpokenResult> {
+export function waitSpoken(est: number, signal?: AbortSignal, line = ""): Promise<SpokenResult> {
   return new Promise((resolve) => {
     const start = performance.now(), samples: SaySample[] = [];
-    let delta: SaySample["delta"]; // a transcript delta since the last sample; the visitor's wins
+    let heard = "", delta: SaySample["delta"]; // a transcript delta since the last sample; the visitor's wins
     const off = onLive((e) => {
       if (e.t === "in" && e.text.trim()) delta = "in";
-      else if (e.t === "out" && e.text && delta !== "in") delta = "out";
+      else if (e.t === "out" && e.text) { heard += e.text; if (delta !== "in") delta = "out"; }
     });
     const finish = (r: SpokenResult) => { clearInterval(iv); off(); signal?.removeEventListener("abort", abort); resolve(r); };
     const abort = () => finish("interrupted");
@@ -738,7 +742,7 @@ export function waitSpoken(est: number, signal?: AbortSignal): Promise<SpokenRes
       samples.push({ at: now, out, mic, ...(delta ? { delta } : {}) });
       delta = undefined;
       const r = spokenDone(samples, now, est, start);
-      if (r) finish(r);
+      if (r) finish(r === "done" && cutShort(line, heard) ? "interrupted" : r);
     }, 100);
     if (signal?.aborted) abort(); else signal?.addEventListener("abort", abort, { once: true });
   });

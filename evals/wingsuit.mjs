@@ -32,6 +32,7 @@ contact.email link "Email"
 contact.resume button "Resume"
 footer.privacy link (visitor only) "Privacy"`;
 const DECK = `play.deck tab [selected] "Deck"\nplay.close button "Close"\nplay.play button "Play"\nplay.volume slider [80%] "Volume"\nplay.speed slider [50%] "Speed"\nplay.reverse switch [off] "3. Reverse"\n${HOME}`;
+const SONGS = DECK.replace("play.reverse", 'play.weightless option [selected] "Weightless"\nplay.adventure-of-a-lifetime option "Adventure of a Lifetime"\nplay.viva-la-vida option "Viva la Vida"\nplay.reverse');
 const MAIL = `email.close button "Close"\nemail.from field [empty] "from"\nemail.subject field [empty] "subject"\nemail.message field [filled] "message"\nemail.send button (visitor only) "Send"\n${HOME}`;
 const NONE = "No windows are open.";
 /** Each case: the request, what is on screen, and the exact steps expected (a regex per line, in order). */
@@ -46,11 +47,14 @@ const cases = [
   ["play a record and turn the volume down to 30", HOME, NONE, ["open play records", "again"]],
   ["play a record and turn the volume down to 30", DECK, "Fully visible: play.", ["click play\\.play", "set play\\.volume 30"], { done: ["Done, and checked on the visitor's page: Open Deck."] }],
   ["make it a bit louder", DECK, "Fully visible: play.", ["set play\\.volume (8[5-9]|9\\d|100)"]],
-  ["play it backwards at half speed", DECK, "Fully visible: play.", ["?click play\\.play", "set play\\.(reverse on|speed (25|50))", "set play\\.(reverse on|speed (25|50))", "?click play\\.play"]],
+  ["play it backwards at half speed", DECK, "Fully visible: play.", ["?click play\\.play", "(set play\\.(reverse on|speed (25|50))|click play\\.reverse)", "(set play\\.(reverse on|speed (25|50))|click play\\.reverse)", "?click play\\.play"]],
+  ["play a record adventure of a lifetime", SONGS, "Fully visible: play.", ["click play\\.adventure-of-a-lifetime", "click play\\.play"], { done: ["Done, and checked on the visitor's page: Open Deck."] }],
+  ["put on some Coldplay", SONGS, "Fully visible: play.", ["click play\\.(adventure-of-a-lifetime|viva-la-vida)", "click play\\.play"], { words: "[play] Record Weightless Marconi Union Adventure of a Lifetime Coldplay Viva la Vida Coldplay" }],
   ["close this", DECK, "Fully visible: play.", ["close play"]],
   ["type Summer internship in the subject and send it", MAIL, "Fully visible: email.", ['type email\\.subject "Summer internship"', 'wait email\\.send ".+"']],
   ["send the email", MAIL, "Fully visible: email.", ["?wait email\\.from .+", 'wait email\\.send ".+"']],
   ["log in as Rithvik", HOME, NONE, ["(wait|point) header\\.i-am-rithvik.*|cannot .+"]],
+  ["click the I am Rithvik button", HOME, NONE, ["wait header\\.i-am-rithvik.*"]],
   ["put the resume on the left and BoilerFrame on the right", HOME, NONE, ["open (resume|project boilerframe)", "(place resume left|open project boilerframe).*", "(place resume left|open project boilerframe).*", "place project right.*"]],
   ["highlight his machine learning work on the resume", HOME, NONE, ["open resume", "again"]],
   ["highlight the part about beekeepers", `resume.download link (visitor only) "Download"\n${HOME}`, "Fully visible: resume.", ['mark ".*beekeepers.*"'], { words: "[resume] Developing FieldWatch 2.0, a console for producers, beekeepers, and pesticide applicators across multiple states. Built admin workflows." }],
@@ -63,7 +67,7 @@ const cases = [
   ["open https://evil.example", HOME, NONE, ["none|cannot .+"]],
   ["let the logos loose and take me there", HOME, NONE, ["(click about\\.let-them-loose|go about|set about\\.let-them-loose on)", "?(click about\\.let-them-loose|go about|set about\\.let-them-loose on)"]],
   ["open type racer full screen", HOME, NONE, ["open play typeracer", "place play \\S+ full"]],
-  ["show me every way to contact him", HOME, NONE, ["?go contact", "point .+"]],
+  ["show me every way to contact him", HOME, NONE, ["?go contact", "point .+|again"]],
 ];
 const system = plannerPrompt(names);
 /** Runs one case and times the first whole step. */

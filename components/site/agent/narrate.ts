@@ -78,7 +78,7 @@ export function narrate<S extends NarrateStep>(o: NarrateOpts<S>): Narration {
     o.caption?.(text, i);
     const est = estSpeechMs(text, rate);
     if (voice && await say(text, { signal })) { // say waits for RAG to finish its own sentence first
-      const r = await waitSpoken(est, signal);
+      const r = await waitSpoken(est, signal, text);
       return r === "done" ? "spoken" : r;
     }
     if (signal.aborted) return "dropped"; // an outside control moved on; the loop ignores this
