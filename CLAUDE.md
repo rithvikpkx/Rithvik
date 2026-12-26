@@ -227,6 +227,14 @@ The owner's private documents on how the site works, for interview revision. **T
 - **Listen** (`Player.tsx`, `/api/admin/handbook/speak`): the page names a passage by key, never sends text; clips are made once and kept in the private `handbook` bucket.
 - **Mock interview** (`Interview.tsx`, `/api/admin/handbook/interview`, `lib/handbook-interview.ts`): voice mode's own session (`live.ts`, `LiveHandlers.start` points it at another endpoint) with an interviewer's brief and no tools. The page steers it with `direct(CUES.…)`; `askedNow` works out the current question from the transcript. Its orb and bars are the chat bar's own `LiveStage` inside a `.live-host`, in the accent of the look last used on the site (`ACCENT_KEY`, written by `DesignProvider`): never restyle them there. Scored by `CHAT_MODEL` against the written answers; only the score is stored. About $0.05 a minute.
 
+### Ideas (`/admin/ideas`)
+
+The owner's private list of ideas for the site (it replaced a local `ideas.md`; don't recreate one). Same rule as the handbook: **the list lives only in Supabase; never commit an idea, or copy the list into `docs/`, a commit or a PR.**
+
+- **From here**: `npm run ideas -- list` (`--all` adds done ones), `get <id>`, `add "title" [--area X] [--notes "…"]`, `edit <id> [--title --area --notes --status idea|building|done]`, `rm <id>`, `restore <id>`. Add one only when the owner asks to note something down. When they ask you to build idea N, read it with `get`, set `--status building`, and `done` once it is live.
+- **Tables** (`ideas`, `idea_areas` for the groups and their notes, `idea_versions`; service role only). A trigger keeps the old text on every change or delete, which is what Undo and `restore` use. `cleanIdea` (`lib/ideas.ts`, tested) is the one set of rules for the page and the script.
+- **Page**: `components/admin/ideas/Ideas.tsx`. Notes are the handbook's Markdown (`Notes` in `Blocks.tsx`), including `- [ ]` checkboxes. Harness: `/lab/dashboard/ideas`, on made-up ideas.
+
 ### Costs & APIs (the Funds card, spend chart and drawers on `/admin`)
 
 - **Exact usage per call** → `api_usage` (`supabase/api_usage_migration.sql`, service role only, 400-day prune in the `agent-prune` cron). `recordUsage()` (`lib/usage/record.ts`, fire-and-forget via `after()`) copies the provider's own `usage` numbers: `lib/openai.ts` reports every `complete`/`streamChat` call itself (tag it with `feature`), plus embeddings, captions, dictation, read-aloud (characters), voice sessions and Resend emails. Owner and local-dev calls are flagged `owner`, not skipped: they cost money too.
@@ -282,6 +290,7 @@ RLS: content tables are `SELECT`-public (each gated on `published` where the col
 - `rate_limit_rpc_migration.sql` — `rate_limit_hits` + atomic `rate_limit_hit()` RPC (per-bucket advisory lock, per-key + global caps; execute revoked from anon/authenticated); prunes `chat_requests`
 - `v7_content_migration.sql` — v7 columns (projects headline/kind/icon/ctx/v7_order, experience period, education focus/grad) + `v7.*` site_content seeds; seed-only, never overwrites edits
 - `v7_faq_refresh_migration.sql` — owner's general FAQ, no graduation/start-date placeholders, `profile.work_authorization`
+- `ideas_migration.sql` — the private ideas list: `ideas`, `idea_areas`, `idea_versions` (filled by a trigger), service role only
 - `handbook_migration.sql` — the private handbook: `handbook_docs`, `handbook_versions` (filled by a trigger), `handbook_interviews`, and the private `handbook` bucket (service role only)
 - `private_cost_settings_migration.sql` — **security**: hides `costs.*` rows of the public `site_content` table (the OpenAI balance) from anon/authenticated reads; apply before a balance is saved
 - `agent_cache_purge_migration.sql` — one-time delete of every `agent_cache` row (answers cached before the personalisation fix); apply after deploying it

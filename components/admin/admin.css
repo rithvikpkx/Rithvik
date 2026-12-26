@@ -181,8 +181,8 @@
     &.shell { grid-template-columns: minmax(0, 1fr); } & .side, & .hint, & .wide-only { display: none; } & .phone { display: inline-flex; color: var(--orange); } & .phone-only { display: block; }
     & .main { padding: 20px 16px 96px; } & .grid { gap: 12px; } & .card { padding: 16px; } & .s6, & .solo .s4 { grid-column: 1 / -1; }
     & .card > header > .legend:not(.end):not(:first-child) { order: 1; flex: 1 0 100%; margin: 4px 0 0; }
-    & .tabs { position: fixed; z-index: 20; inset: auto 0 0; display: grid; grid-template-columns: repeat(6, 1fr); padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--line-2); background: #0a0a0c; }
-    & .tabs a { height: 56px; display: grid; justify-items: center; align-content: center; gap: 4px; color: var(--dim); font-size: 11.5px; } & .tabs [aria-current] { color: var(--fg); }
+    & .tabs { position: fixed; z-index: 20; inset: auto 0 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--line-2); background: #0a0a0c; }
+    & .tabs a { height: 56px; display: grid; justify-items: center; align-content: center; gap: 4px; color: var(--dim); font-size: 10.5px; } & .tabs [aria-current] { color: var(--fg); }
     & .field input, & input.field, & textarea.field { font-size: 16px; /* smaller makes iOS zoom in */ }
     & .seg { max-width: 100%; overflow-x: auto; }
     & .line.lead { grid-template-columns: 30px minmax(0, 1fr) 78px 28px; } & .line.lead > :is(:nth-child(3), :nth-child(6)) { display: none; }
