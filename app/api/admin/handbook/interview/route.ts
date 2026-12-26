@@ -1,9 +1,11 @@
+import { after } from "next/server";
 import { isAdmin } from "@/app/admin/auth-helper";
 import { questions } from "@/lib/handbook";
 import { readDocs } from "@/lib/handbook-db";
 import { MAX_QUESTIONS, interviewerPrompt } from "@/lib/handbook-interview";
 import { LIVE_MODEL } from "@/lib/openai";
 import { recordUsage } from "@/lib/usage/record";
+import { noteLive } from "@/lib/voice-close";
 import { clampRate, paceOf, pickVoice } from "@/lib/voice";
 
 const MAX_SDP = 20_000; // a browser offer is ~3-6 KB
@@ -37,11 +39,12 @@ export async function POST(req: Request) {
       signal: AbortSignal.timeout(15_000),
     });
   } catch { return Response.json({ error: "Voice mode timed out." }, { status: 504 }); }
-  const data = (await res.json().catch(() => ({}))) as { transport?: { sdp?: string }; error?: { message?: string } };
+  const data = (await res.json().catch(() => ({}))) as { session?: { id?: string }; transport?: { sdp?: string }; error?: { message?: string } };
   void recordUsage({ provider: "openai", feature: "interview", model: LIVE_MODEL, ok: res.ok && !!data.transport?.sdp });
   if (!res.ok || !data.transport?.sdp) {
     console.error("[handbook] interview failed to start:", res.status, data.error?.message?.slice(0, 200));
     return Response.json({ error: "The interview could not start." }, { status: 502 });
   }
+  after(() => noteLive(data.session?.id));
   return Response.json({ sdp: data.transport.sdp, idleS: IDLE_S }, { headers: { "Cache-Control": "no-store" } });
 }
