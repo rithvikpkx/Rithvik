@@ -57,10 +57,10 @@ test("cacheable: first turns only, no selection, no page-relative wording, no ow
   assert.equal(cacheable({ ...ok, owner: true, evalRun: true, evalOptIn: true }), false);
 });
 
-test("cacheable: never for a remembered visitor, an open case sheet, cursor mode, or pronoun/time-relative wording", () => {
+test("cacheable: never for a remembered visitor, an open case sheet, a command, or pronoun/time-relative wording", () => {
   assert.equal(cacheable({ ...ok, knownVisitor: true }), false);
   assert.equal(cacheable({ ...ok, caseSlug: "boilerframe" }), false);
-  assert.equal(cacheable({ ...ok, cursor: true }), false);
+  assert.equal(cacheable({ ...ok, command: true }), false);
   for (const q of ["What stack does it use?", "What does that project do?", "What are they built with?", "What is his current role?", "Is he free today?", "Who built its backend?"]) {
     assert.equal(cacheable({ ...ok, question: q }), false, q);
   }

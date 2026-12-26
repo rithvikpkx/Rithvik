@@ -9,7 +9,7 @@
 /** Answer + tool-calling model. An eval picks the default; env overrides it. */
 export const CHAT_MODEL = process.env.CHAT_MODEL || "gpt-6-luna"; // picked by the eval (docs/plans/v4-overhaul.md): best tools + injection, cheapest
 /** Cheap helper model: rewrite, HyDE, suggestions. */
-export const AUX_MODEL = process.env.AUX_MODEL || "gpt-5-nano";
+export const AUX_MODEL = process.env.AUX_MODEL || "gpt-5.4-nano";
 /** Voice mode: the live speech model, and the backend model it delegates questions and tools to. X-ray names these. */
 export const LIVE_MODEL = "gpt-live-1.1";
 export const LIVE_BACKEND_MODEL = process.env.VOICE_LIVE_BACKEND_MODEL || CHAT_MODEL;
@@ -27,7 +27,7 @@ export type ChatOpts = {
   messages: ChatMessage[];
   temperature?: number; // dropped for reasoning models
   maxTokens: number;
-  reasoningEffort?: "none" | "minimal" | "low"; // reasoning models only; keeps time-to-first-token low
+  reasoningEffort?: "none" | "low"; // reasoning models only (gpt-5.4 and later refuse "minimal"); keeps time-to-first-token low
   tools?: ToolDef[];
   json?: boolean; // response_format json_object
   noTools?: boolean; // tool_choice "none": the tools stay (same cached prefix) but this completion must answer

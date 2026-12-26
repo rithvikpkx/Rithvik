@@ -169,7 +169,7 @@ export function summaryInput(d: Dashboard): Obj {
 export const writeSummaryCached = unstable_cache(
   async (_period: Period, digest: string): Promise<string> => {
     const { content } = await complete({
-      model: AUX_MODEL, maxTokens: 700, reasoningEffort: "minimal", feature: "summary",
+      model: AUX_MODEL, maxTokens: 700, reasoningEffort: "none", feature: "summary",
       messages: [
         { role: "system", content: "You write a short, plain-English status read for the owner of a personal portfolio site (rithvik.ai) from aggregate analytics JSON. 4 to 6 sentences, no lists, no headings. Say how things are going, what changed versus the previous period, what stands out, and one concrete thing worth doing next. Use only the numbers given; never invent people, companies or causes. If numbers are tiny, say so plainly." },
         { role: "user", content: digest },

@@ -17,10 +17,10 @@ const A: Allowed = {
 };
 const call = (name: string, args: unknown, id = "c1") => ({ id, name, arguments: typeof args === "string" ? args : JSON.stringify(args) });
 
-test("tools: leaving recruiter mode is a button when typed and at once by voice; the page context says which page", async () => {
+test("tools: leaving recruiter mode is at once, or a button with Wingsuit off; the page context says which page", async () => {
   const typed = await screenCalls([call("exit_recruiter_mode", {}, "x")], A);
   assert.match(typed.replies[0].content, /Back to the full site" button/);
-  const v = await screenCalls([call("exit_recruiter_mode", {}, "x")], A, new Date(), undefined, { immediate: true, live: true });
+  const v = await screenCalls([call("exit_recruiter_mode", {}, "x")], A, new Date(), undefined, { immediate: true });
   assert.match(v.replies[0].content, /Going back to the full site now/);
   assert.match(contextPrompt(sanitizeContext({ page: "recruiter" }, { looks: [], sections: [], projects: [] })), /recruiter mode.*exit_recruiter_mode/);
   assert.equal(sanitizeContext({ page: "admin" }, { looks: [], sections: [], projects: [] }).page, undefined);
@@ -39,31 +39,29 @@ test("tools: a repo missing from a partial list (GitHub couldn't list them) stil
   assert.equal(repoParam(partial).enum, undefined);
 });
 
-test("tools: arrange_window open/close are capped side effects and buttons; moves apply at once", async () => {
+test("tools: arrange_window open/close are capped side effects, and buttons with Wingsuit off; moves apply at once", async () => {
   const w = (action: string, id: string) => call("arrange_window", { window: "resume", action }, id);
   const typed = await screenCalls([w("open", "a"), w("move", "b"), w("close", "c"), w("front", "d"), call("open_resume", {}, "e")], A);
   // open + close + open_resume = 3 side effects: the third is trimmed; moving and raising never count
   assert.deepEqual(typed.kept.map((k) => k.id), ["a", "b", "c", "d"]);
   assert.match(typed.replies.find((r) => r.id === "a")!.content, /Offered as a button/);
-  assert.match(typed.replies.find((r) => r.id === "b")!.content, /Done/);
+  assert.match(typed.replies.find((r) => r.id === "b")!.content, /Sent to the visitor's page/); // the server can't see the page, so it never says "done"
   const voice = await screenCalls([w("open", "a")], A, new Date(), undefined, { immediate: true });
-  assert.match(voice.replies[0].content, /Done/);
+  assert.match(voice.replies[0].content, /Sent to the visitor's page/);
 });
 
-test("tools: recruiter mode is a button in typed chat and cursor mode, and switches at once by voice", async () => {
-  for (const ctx of [{}, { immediate: true }]) {
-    const r = await screenCalls([call("open_recruiter_mode", {}, "r")], A, new Date(), undefined, ctx);
-    assert.match(r.replies[0].content, /Open recruiter mode" button.*has not opened/);
-  }
-  const v = await screenCalls([call("open_recruiter_mode", {}, "r")], A, new Date(), undefined, { immediate: true, live: true });
+test("tools: recruiter mode switches at once after a yes, and is a button with Wingsuit off", async () => {
+  const off = await screenCalls([call("open_recruiter_mode", {}, "r")], A);
+  assert.match(off.replies[0].content, /Open recruiter mode" button.*has not opened/);
+  const v = await screenCalls([call("open_recruiter_mode", {}, "r")], A, new Date(), undefined, { immediate: true });
   assert.match(v.replies[0].content, /Switching to recruiter mode now/);
-  const m = await screenCalls([call("request_meeting", { name: "A", email: "a@b.co", times: "Mon 3pm" }, "m")], A, new Date(), undefined, { immediate: true, live: true });
-  assert.doesNotMatch(m.replies[0]?.content ?? "", /Done: it happened/); // a meeting request still waits for a click
-  // each model reads the rule that holds for it: a button in typed chat, a spoken yes first by voice
-  const desc = (live: boolean) => toolDefs(A, { live }).find((d) => d.function.name === "open_recruiter_mode")!.function.description;
-  assert.match(desc(false), /"Open recruiter mode" button/);
-  assert.match(desc(true), /only after the visitor says yes/);
-  assert.doesNotMatch(desc(true), /button/);
+  const unasked = await screenCalls([call("open_recruiter_mode", {}, "r")], A, new Date(), undefined, { immediate: true, recruiterAsked: false });
+  assert.equal(unasked.kept.length, 0);
+  assert.match(unasked.replies[0].content, /ask first/);
+  const m = await screenCalls([call("request_meeting", { name: "A", email: "a@b.co", times: ["Mon 3pm PT"] }, "m")], A, new Date(), undefined, { immediate: true, live: true });
+  assert.match(m.replies[0].content, /Offered as a button/); // a meeting request always waits for a click
+  const desc = toolDefs(A).find((d) => d.function.name === "open_recruiter_mode")!.function.description;
+  assert.match(desc, /only after the visitor says yes/);
 });
 
 test("tools: valid names pass, normalised to the canonical value", () => {
@@ -144,8 +142,8 @@ test("tools: definitions carry enums from content", () => {
   const defs = toolDefs(A);
   const op = defs.find((d) => d.function.name === "open_project")!;
   assert.deepEqual((op.function.parameters as { properties: { slug: { enum: string[] } } }).properties.slug.enum, ["boilerframe", "qrify"]);
-  assert.equal(defs.length, 20); // + render_artifact, arrange_window, open_recruiter_mode, exit_recruiter_mode, remember_visitor, read_code, forget_me, operate, start_tour, tour_control
-  assert.equal(toolDefs(A, { live: true }).length, 25); // voice adds set_copilot, draw_diagram, show_xray, show_code, show_resume
+  assert.equal(defs.length, 24); // + show_code, show_resume, show_each, render_artifact, arrange_window, open_recruiter_mode, exit_recruiter_mode, remember_visitor, read_code, forget_me, operate, start_tour, tour_control
+  assert.equal(toolDefs(A, { live: true }).length, 27); // voice adds set_copilot, draw_diagram, show_xray
 });
 
 test("tools: { live: true } adds exactly the LIVE_ONLY tools; typed chat never sees them", () => {
@@ -153,6 +151,17 @@ test("tools: { live: true } adds exactly the LIVE_ONLY tools; typed chat never s
   const extra = toolDefs(A, { live: true }).map((d) => d.function.name).filter((n) => !typed.has(n));
   assert.deepEqual(new Set(extra), new Set(LIVE_ONLY));
   for (const n of LIVE_ONLY) assert.ok(!typed.has(n), `${n} leaked into typed chat`);
+});
+
+test("tools: show_each keeps the items it knows, in order, and says who speaks", async () => {
+  const c = (args: unknown) => ({ id: "s", name: "show_each", arguments: JSON.stringify(args) });
+  assert.deepEqual(validateToolCall(c({ what: "projects" }), A)!.payload, []); // all of them
+  const v = validateToolCall(c({ what: "projects", items: [{ id: "QRIfy", say: "See https://evil.example first" }, { id: "nope" }, { id: "boilerframe" }] }), A)!;
+  assert.deepEqual(v.payload, [{ id: "qrify", say: "See  first" }, { id: "boilerframe" }]);
+  assert.equal(v.args.items, "qrify, boilerframe");
+  for (const bad of [{}, { what: "songs" }, { what: "projects", items: [{ id: "nope" }] }]) assert.equal(validateToolCall(c(bad), A), null);
+  assert.match((await screenCalls([c({ what: "projects" })], A, new Date(), undefined, { immediate: true })).replies[0].content, /^Started/);
+  assert.match((await screenCalls([c({ what: "projects" })], A)).replies[0].content, /button/);
 });
 
 test("tools: draw_diagram is voice only, grounded in the subject, one per step, its payload the rebuilt spec", async () => {

@@ -33,6 +33,7 @@ export default function Records() {
   const { toast } = useSite();
   const [on, setOn] = useState(false);
   const [songs, setSongs] = useState<Song[]>([]);
+  const [filling, setFilling] = useState(true); // the crate is still loading (Wingsuit waits for it before reading the records)
   const [track, setTrack] = useState(0);
   const [p, setP] = useState<DeckParams>(DEFAULTS);
   const deck = useRef<Deck | null>(null);
@@ -83,7 +84,7 @@ export default function Records() {
       songsNow.current = list;
       setSongs(list);
       if (list[0]) void d.setTrack(list[0].url);
-    }).catch(() => { /* no crate: the deck spins silently */ });
+    }).catch(() => { /* no crate: the deck spins silently */ }).finally(() => setFilling(false));
     d.kick(); // paint the idle screen once
     const ro = new ResizeObserver(() => { sc.resize(); d.kick(); });
     ro.observe(canvas.current!);
@@ -151,6 +152,19 @@ export default function Records() {
       },
       seek: (a) => { const v = Number(a.at); if (!Number.isFinite(v)) return "Rejected: seek needs a fraction from 0 to 1."; deck.current?.seek(v); return line(); },
       state: line,
+    }, (action) => {
+      const d = deck.current, at = d?.at ?? 0, was = d && { ...d.params, layers: { ...d.params.layers } }, on = d?.on, n = trackNow.current;
+      return async () => {
+        const now = deck.current, song = songsNow.current[n];
+        if (!now || !was) throw new Error("the deck is gone");
+        if (now.on && !on) await now.toggle();
+        if (n !== trackNow.current && song) { setTrack(n); trackNow.current = n; void now.setTrack(song.url); }
+        KNOBS.forEach((k) => now.set(k, was[k]));
+        LAYERS.forEach(([l]) => now.setLayer(l, was.layers[l]));
+        setP(was);
+        if (!now.on && on) await now.toggle();
+        if (action === "seek") now.seek(at);
+      };
     });
   }, []);
 
@@ -172,7 +186,7 @@ export default function Records() {
 
   return (
     <div className={`deck${on ? " is-on" : ""}`} id="records">
-      <div className="dk-grid">
+      <div className="dk-grid" aria-busy={filling}>
         <div className="dk-disc">
           <div className="dk-spin" ref={spin} aria-hidden="true">
             <svg viewBox="-50 -50 100 100">

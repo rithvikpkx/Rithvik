@@ -111,17 +111,32 @@ export const RESUME_STEPS_HELP = `Rejected: steps must be 1 to ${MAX_WALK_STEPS}
 /** What a walk that passed is told: the page does the talking from here. */
 export const RESUME_SHOWN = "Shown. The page narrates each step; say one short intro sentence only.";
 
+/** A step cut to what may glow: the longest run of its lines without a withheld one or the GPA, at most
+ *  MAX_RESUME_RANGE long. Models give whole sections, and refusing them one line at a time ran out of tries. A step with
+ *  no such line, or past the resume's end, comes back as it was for checkResumeSteps to refuse. */
+function fitStep(s: ResumeStep, lines: readonly string[]): ResumeStep {
+  let best: [number, number] | null = null;
+  for (let n = s.from, from = s.from; n <= Math.min(s.to, lines.length); n++) {
+    if (WITHHELD.test(lines[n - 1]) || GPA.test(lines[n - 1])) { from = n + 1; continue; }
+    if (!best || n - from > best[1] - best[0]) best = [from, n];
+  }
+  return best && s.from >= 1 && s.to <= lines.length ? { ...s, from: best[0], to: Math.min(best[1], best[0] + MAX_RESUME_RANGE - 1) } : s;
+}
+
 /** The server's screen of a show_resume call: the steps (already rebuilt by cleanSteps) against the current resume
  *  text. A walk for the page, or the rejection the model reads. */
 export function screenResumeWalk(steps: readonly ResumeStep[], text: string): { ok: true; walk: ResumeWalk } | { ok: false; reply: string } {
-  const lines = resumeLines(text), bad = checkResumeSteps(steps, lines);
-  return bad ? { ok: false, reply: `Rejected: ${bad}` } : { ok: true, walk: { lines, steps: [...steps] } };
+  const lines = resumeLines(text), fit = steps.map((s) => fitStep(s, lines)), bad = checkResumeSteps(fit, lines);
+  return bad ? { ok: false, reply: `Rejected: ${bad}` } : { ok: true, walk: { lines, steps: fit } };
 }
 
 const SECTIONS = new Set(["education", "experience", "work experience", "professional experience", "research", "research experience", "projects", "skills",
   "technical skills", "leadership", "activities", "involvement", "awards", "honors", "publications", "certifications", "coursework", "summary"]);
+/** A longer name for a jobs section, every word capitalised ("Product & Software Development Experience"). Missed, the
+ *  jobs under it read as Education and their dates as graduation dates. */
+const JOBS = /^(?:(?:[A-Z][A-Za-z/-]*|&|and) ){1,6}Experience:?$/;
 /** A section heading as resumes write them: a short line of words only, in capitals or one of the usual names. */
-const isHeading = (l: string): boolean => l.length <= 40 && /^[A-Za-z][A-Za-z &/,-]*:?$/.test(l)
+const isHeading = (l: string): boolean => JOBS.test(l) || l.length <= 40 && /^[A-Za-z][A-Za-z &/,-]*:?$/.test(l)
   && (SECTIONS.has(l.toLowerCase().replace(/:$/, "")) || (l === l.toUpperCase() && l.replace(/[^A-Z]/g, "").length >= 3));
 
 /** The section line `n` sits in, for the caption strip ("Experience"): the nearest heading at or above it, in title

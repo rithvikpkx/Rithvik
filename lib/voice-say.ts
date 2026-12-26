@@ -52,6 +52,14 @@ export function spokenDone(samples: readonly SaySample[], now: number, est: numb
   return now - lastLoud >= SILENT_MS && now - lastOut >= NO_DELTA_MS && age >= est / 2 ? "done" : null;
 }
 
+const wordSet = (t: string) => new Set(t.normalize("NFKD").toLowerCase().match(/[a-z0-9]+/g) ?? []);
+/** Whether RAG broke `line` off: under 60% of its words were heard (`heard` is the output transcript since it was sent).
+ *  A word said over RAG ("stop") makes it break off, and is sometimes never transcribed. No transcript proves nothing. */
+export function cutShort(line: string, heard: string): boolean {
+  const want = wordSet(line), got = wordSet(heard);
+  return got.size > 0 && [...want].filter((w) => got.has(w)).length < want.size * 0.6;
+}
+
 /** Angle brackets and their look-alikes (fullwidth, small, CJK, math and single guillemets), control characters (C0,
  *  DEL, C1), line and paragraph separators, and bidi controls: anything that could close a tag or hide text. */
 const UNSAFE = /[<>\uFF1C\uFF1E\uFE64\uFE65\u3008\u3009\u27E8\u27E9\u2039\u203A\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g;

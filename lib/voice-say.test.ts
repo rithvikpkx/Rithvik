@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MAX_APPEND, SAY_WRAP, estSpeechMs, sayContent, spokenDone, type SaySample } from "./voice-say.ts";
+import { cutShort, MAX_APPEND, SAY_WRAP, estSpeechMs, sayContent, spokenDone, type SaySample } from "./voice-say.ts";
 
 /** Samples every 100 ms from t=0 to `to` (inclusive), shaped by `f`. */
 const run = (to: number, f: (at: number) => Partial<SaySample>): SaySample[] =>
@@ -56,4 +56,10 @@ test("sayContent strips tags and control characters and fits the append", () => 
   const long = sayContent("word ".repeat(1000));
   assert.ok(long.length <= MAX_APPEND - SAY_WRAP);
   assert.ok(!long.endsWith(" "));
+});
+
+test("cutShort: a line broken off, not one said a little differently", () => {
+  assert.equal(cutShort("Prism. White light through glass, split into spectra.", " Prism. Sure, pausing."), true);
+  assert.equal(cutShort("Nimbus. An 8-bit, pixel-dithered sky.", "Let's go. Nimbus. An eight bit pixel dithered sky."), false);
+  assert.equal(cutShort("Nimbus. An 8-bit, pixel-dithered sky.", ""), false); // no transcript at all
 });

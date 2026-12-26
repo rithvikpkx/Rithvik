@@ -1,5 +1,7 @@
-.claude/
+.claude/*
+!.claude/rules/
 ideas.md
+.handbook/
 nibbles.md
 node_modules
 .next

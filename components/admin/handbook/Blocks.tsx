@@ -1,7 +1,7 @@
 /** A handbook document as React elements (never innerHTML). Elements that are read aloud carry `data-at`, the passage ids
  *  from lib/handbook passages(), so the player can mark what it is reading. */
 import { Fragment, type ReactNode } from "react";
-import { docLink, inline, plain, slug, type Block, type Doc, type Entry, type Inline, type Section } from "@/lib/handbook";
+import { TASK, blocks, docLink, inline, plain, slug, type Block, type Doc, type Entry, type Inline, type Section } from "@/lib/handbook";
 import { Ico } from "../ui";
 
 const REPO = "https://github.com/rithvikpkx/Rithvik/blob/main/";
@@ -61,11 +61,16 @@ function One({ b, at, links, files, sec }: { b: Block | Entry; at: string; links
     case "quote": return <blockquote className="hb-say" data-at={at}><header><Ico name="say" />Say it aloud</header>{b.text.split(/\n\s*\n/).map((p, i) => <p key={i}><Line links={links}>{p}</Line></p>)}</blockquote>;
     case "p": return <p data-at={at}><Line links={links}>{b.text}</Line></p>;
     default: {
-      const items = b.items.map((x, k) => <li key={k} data-at={`${at}.${k}`}><Line links={links}>{x}</Line></li>);
+      const items = b.items.map((x, k) => { const box = TASK.exec(x); return <li key={k} data-at={`${at}.${k}`} className={box ? (box[1] === " " ? "todo" : "done") : undefined}><Line links={links}>{x.replace(TASK, "")}</Line></li>; });
       return b.t === "ul" ? <ul className="md">{items}</ul> : <ol className="md" style={{ counterReset: `n ${b.from - 1}` }}>{items}</ol>;
     }
   }
 }
+
+const NOTES: Section = { id: "", title: "", kind: "body", items: [], text: "", words: 0 };
+/** A short piece of Markdown with no sections of its own, such as an idea's notes. `id` keeps its headings' ids apart. */
+export const Notes = ({ md, links, id }: { md: string; links: Links; id: string }) =>
+  <div className="hb-body notes">{blocks(md).map((b, i) => <One key={i} b={b.t === "quote" ? { t: "p", text: b.text } : b} at={`${id}.${i}`} links={links} files={false} sec={{ ...NOTES, id }} />)}</div>;
 
 /** The whole document, a section at a time. `aside` puts something at the right of a section's title. */
 export function Body({ doc, links, aside }: { doc: Doc; links: Links; aside?: (s: Section) => ReactNode }) {

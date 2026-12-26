@@ -1,4 +1,4 @@
-import { clearRegion, clearSpot, coverLevel, coverage, lookPoint as lookAt, revealDelta, type Point, type Rect } from "@/lib/agent/visible";
+import { clearSpot, coverLevel, coverage, lookPoint as lookAt, revealDelta, type Point, type Rect } from "@/lib/agent/visible";
 
 /** The DOM side of lib/agent/visible: measures what floats over the page right now and scrolls targets into the part
  *  of the viewport the visitor can actually see. The cursor, tours, section and footnote scrolls and the page context
@@ -94,15 +94,4 @@ export async function reveal(el: Element, align: "start" | "center" = "center"):
 export function chatCover(): "most" | "part" | undefined {
   const chat = document.querySelector('.agent[data-open="true"]');
   return chat ? coverLevel(coverage(toRect(chat.getBoundingClientRect()), viewRect())) : undefined;
-}
-
-/** True when the open chat leaves less than half the viewport's height (or 40% of its area) clear to read in: the
- *  docked panel on a laptop. A tour then floats it to the side so the stops show beside it, not behind it. */
-export function panelInTheWay(): boolean {
-  const chat = document.querySelector('.agent[data-open="true"]'), head = document.querySelector(".ly-head");
-  if (!chat) return false;
-  const v = viewRect(), occ = [chat, head].filter((e): e is Element => !!e).map((e) => toRect(e.getBoundingClientRect()));
-  const r = clearRegion(v, occ);
-  const h = (x: Rect) => x.bottom - x.top, a = (x: Rect) => (x.right - x.left) * h(x);
-  return !r || h(r) < h(v) / 2 || a(r) < a(v) * 0.4;
 }

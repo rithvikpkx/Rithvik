@@ -13,7 +13,7 @@ import type { Project, Experience, Education, GlobeMarker } from "@/lib/types";
 
 const EMBED_MODEL = "text-embedding-3-small";
 const EMBED_DIM = 1536;
-// Reasoning models spend part of this on reasoning even at "minimal", so it has headroom over the ~60 visible tokens.
+// Headroom over the ~60 visible tokens, in case a reasoning model spends some first.
 const HYDE_MAX_TOKENS = 200;
 
 /** Single-shot embed. Throws on non-2xx. */
@@ -106,7 +106,7 @@ export async function generateHypotheticalAnswer(question: string, signal?: Abor
     const { content } = await complete({
       model: AUX_MODEL,
       maxTokens: HYDE_MAX_TOKENS,
-      reasoningEffort: "minimal",
+      reasoningEffort: "none",
       feature: "hyde",
       messages: [
         { role: "system", content: HYDE_PROMPT },

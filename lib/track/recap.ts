@@ -17,7 +17,7 @@ import { MEMORY_DAYS, MIN_VISITOR_TURNS, cleanRecap, mergeRecap, recapPrompt, vi
 const IDLE_MS = 30 * 60_000;      // a conversation is recapped once it has been quiet this long
 const MAX_MESSAGES = 200;         // newest rows read per conversation (the prompt keeps only the last 6,000 characters)
 const MAX_CANDIDATES = 200;       // sessions inspected per pendingRecaps call (keeps every .in() list short)
-const RECAP_MAX_TOKENS = 800;     // a recap is ~200 tokens of JSON; the rest is room for minimal reasoning
+const RECAP_MAX_TOKENS = 800;     // a recap is ~200 tokens of JSON; the rest is headroom
 const DAY_MS = 86_400_000;
 
 export type RecapOutcome = "stored" | "skipped" | "failed";
@@ -61,7 +61,7 @@ export async function recapSession(sessionId: string): Promise<RecapOutcome> {
     const live = old && Date.parse(old.expires_at) > Date.now() ? old : null; // an expired memory awaiting the prune is not carried forward
 
     const names = await memoryNames();
-    const out = await complete({ model: AUX_MODEL, maxTokens: RECAP_MAX_TOKENS, reasoningEffort: "minimal", json: true, feature: "recap", messages: recapPrompt(live, turns, names), signal: AbortSignal.timeout(15_000) });
+    const out = await complete({ model: AUX_MODEL, maxTokens: RECAP_MAX_TOKENS, reasoningEffort: "none", json: true, feature: "recap", messages: recapPrompt(live, turns, names), signal: AbortSignal.timeout(15_000) });
     const clean = cleanRecap(out.content, names);
     if (!clean.ok) {
       if (clean.why === "opt-out") await turnOff(visitorId);

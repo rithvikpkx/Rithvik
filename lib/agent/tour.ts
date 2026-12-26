@@ -88,16 +88,16 @@ const demo = (action: "demo" | "undo", target: TourDemo, label: string, line: st
 /** The Play toys a line names: a game, a toy and a tool. */
 const PLAY_NAMED = ["typeracer", "galton", "artboard"];
 
-/** The quick tour's short "what RAG can do" segment: talking to it, cursor mode, and a pointer to the full tour. */
+/** The quick tour's short "what RAG can do" segment: talking to it, Wingsuit, and a pointer to the full tour. */
 function ragIntro(first: string, o: TourOpts): TourStep[] {
   const talk = o.voice ? "You're already talking to me; interrupt whenever you like" : "Talk to me with the voice button";
   return [
-    feature("voice", "Meet RAG", tourLine(`I'm RAG, ${first}'s agent`, `${talk}, or switch on cursor mode to watch me work the page`)),
+    feature("voice", "Meet RAG", tourLine(`I'm RAG, ${first}'s agent`, `${talk}, and watch a copy of your cursor split off when I work the page`)),
     feature("looks", "What I do", tourLine("I can restyle the site, run the toys in Play, open the resume or draft an email for you", "Ask for the full tour to see it all")),
   ];
 }
 
-/** The full tour's "what RAG can do" stops: voice and its picker, cursor mode, Play with a live Darkroom preset and the
+/** The full tour's "what RAG can do" stops: voice and its picker, Wingsuit, Play with a live Darkroom preset and the
  *  record player, a live look switch (both undone by the stop after), the whiteboard and X-ray (described only: a tour
  *  never draws or runs X-ray), co-pilot remarks, and memory with forget me. */
 function ragStops(first: string, o: TourOpts): TourStep[] {
@@ -111,7 +111,7 @@ function ragStops(first: string, o: TourOpts): TourStep[] {
     o.voice
       ? feature("voice", "Voice", tourLine("You're talking to me now", "Pick another voice in the voice settings, and interrupt me whenever you like"))
       : feature("voice", "Voice", tourLine("You can talk to me, too", "Tap the voice button, pick a voice in its settings, and interrupt me whenever you like")),
-    feature("cursor", "Cursor mode", tourLine("Switch on cursor mode and you'll watch me click and type on the page myself, instead of offering buttons")),
+    feature("cursor", "Wingsuit", tourLine("Ask me to do something and a copy of your cursor splits off, does it, and flies back", "That's Wingsuit")),
     { action: "section", target: "play", label: "Play", line: tourLine(`The Play section holds ${PLAY.length} toys, like ${list(names)}`, "I can open any of them, but the playing is yours") },
     demo("demo", "darkroom", "Darkroom", tourLine(darkroom, `Here's the ${TOUR_PRESET_TITLE} preset`), tourLine(darkroom, "Ask for a look like VHS or newspaper and I'll apply it")),
     demo("undo", "darkroom", "Records", tourLine("That's Darkroom put away", records), tourLine(records)),
@@ -136,10 +136,10 @@ export function buildTour(c: Content, kind: TourKind, focus?: string, o: TourOpt
     steps.push(
       opening(c),
       p && { action: "case", target: p.slug, label: "Work", line: tourLine(`Here's ${p.title}`, p.headline) },
-      p && { action: "close-case", label: "Code walk", line: tourLine("Every project opens like that", code ? `In voice, ask how ${code.title} works and I'll open its real code and walk you through it` : "Ask me how any of them works") },
+      p && { action: "close-case", label: "Code walk", line: tourLine("Every project opens like that", code ? `Ask how ${code.title} works and I'll open its real code and walk you through it` : "Ask me how any of them works") },
       r && { action: "section", target: "experience", label: "Experience", line: tourLine(`Most recently: ${r.role} at ${r.org}`, r.desc[0]) },
       { action: "resume", label: "Resume", line: tourLine("Here's the resume, everything on one page", "Ask me about any line on it") },
-      { action: "close-resume", label: "Recruiter mode", line: tourLine("Hiring? Ask me for recruiter mode", "I'll offer a button to one calm page with just the essentials") },
+      { action: "close-resume", label: "Recruiter mode", line: tourLine("Hiring? Ask me for recruiter mode", "I'll switch you to one calm page with just the essentials") },
       ...ragStops(first, o),
       { action: "section", target: "contact", label: "Contact", line: tourLine("That's the full tour", `Want to reach ${first}? I'll draft an email for you to edit and send yourself`) },
     );
