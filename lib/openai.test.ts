@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { chatBody, isReasoningModel, mergeToolDeltas, parseSSEDeltas } from "./openai.ts";
 
 test("reasoning models get max_completion_tokens + effort and never temperature", () => {
-  const b = chatBody({ model: "gpt-5-nano", messages: [], maxTokens: 50, temperature: 0.7, reasoningEffort: "minimal" }, true);
+  const b = chatBody({ model: "gpt-5.4-nano", messages: [], maxTokens: 50, temperature: 0.7, reasoningEffort: "none" }, true);
   assert.equal(b.max_completion_tokens, 50);
-  assert.equal(b.reasoning_effort, "minimal");
+  assert.equal(b.reasoning_effort, "none");
   assert.equal("temperature" in b, false);
   assert.equal("max_tokens" in b, false);
   assert.equal(b.stream, true);

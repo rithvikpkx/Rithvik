@@ -3,7 +3,8 @@
  *  total comes from the OpenAI Costs API (lib/usage/billing.ts), and the dashboard shows how far the two differ. */
 export const PRICES: Record<string, [number, number, number?]> = {
 	"gpt-6-luna": [0.1, 0.5],
-	"gpt-5-nano": [0.05, 0.4, 0.005],
+	"gpt-5-nano": [0.05, 0.4, 0.005],  // retired by OpenAI; kept so past usage stays priced
+	"gpt-5.4-nano": [0.2, 1.25, 0.02],
 	"gpt-4o-mini": [0.15, 0.6, 0.075],
 	"gpt-5.5": [5, 30],
 	"gpt-5.4-mini": [0.75, 4.5],

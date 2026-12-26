@@ -279,7 +279,7 @@ export async function POST(req: Request) {
 				let standalone = message;
 				if (history.length) {
 					try {
-						const r = await complete({ model: AUX_MODEL, maxTokens: REWRITE_MAX_TOKENS, reasoningEffort: "minimal", temperature: 0, messages: rewriteMessages(history, message), signal, feature: "rewrite" });
+						const r = await complete({ model: AUX_MODEL, maxTokens: REWRITE_MAX_TOKENS, reasoningEffort: "none", temperature: 0, messages: rewriteMessages(history, message), signal, feature: "rewrite" });
 						standalone = cleanRewrite(r.content, message);
 					} catch (e) {
 						if (signal.aborted) throw e;
