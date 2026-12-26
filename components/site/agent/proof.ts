@@ -2,10 +2,11 @@ import { findProof } from "@/lib/agent/proof";
 import { neverGlow } from "@/lib/agent/resume-walk";
 import type { Step } from "@/lib/wingsuit/steps";
 import { leafBlocks } from "../overlays/resumeGlow";
-import { windowEl } from "../windows/stack";
+import { place, windowEl } from "../windows/stack";
 import { fly, idle } from "../wingsuit/run";
 import { findText, share } from "../wingsuit/scan";
 import { wingOn } from "../wingsuit/flight";
+import { stepAside } from "./room";
 import type { Cited } from "./types";
 import { until, walkRunning } from "./walk";
 
@@ -56,7 +57,16 @@ export function prove(answer: string, cited: Cited[], still: boolean): Cited[] {
  *  Resume button would scroll the page off what the visitor is reading. False when it can't be shown. */
 export async function showProof(c: Cited, openResume: () => void): Promise<boolean> {
   const text = c.quote ?? "";
-  if (!c.anchor && !windowEl("resume")) { openResume(); await until(() => findText(text), 5000, new AbortController().signal); }
+  if (!c.anchor && !windowEl("resume")) {
+    openResume();
+    const wait = new AbortController().signal, win = await until(() => windowEl("resume"), 3000, wait);
+    if (win) { // side by side, so the quotes stay readable
+      stepAside(win);
+      const chat = document.querySelector<HTMLElement>('.agent[data-detached="true"]')?.getBoundingClientRect();
+      place(win, chat && chat.left + chat.width / 2 < innerWidth / 2 ? "right" : "left");
+    }
+    await until(() => findText(text), 5000, wait);
+  }
   const o = await fly("show the proof", { do: "mark", text });
   return !o.failed && !/^(?:Rejected|Stopped)/m.test(o.text);
 }

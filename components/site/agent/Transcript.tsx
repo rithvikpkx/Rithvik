@@ -128,15 +128,18 @@ const Row = memo(function Row({ item, h, first }: { item: Item; h: RowHandlers; 
       );
     case "sources":
       return (
-        <ol className="t-sources" aria-label="Sources">
-          {item.items.map((s, i) => (
-            <li key={i}>
-              {s.n !== undefined && <><span className="n">[{s.n}]</span>{" "}</>}
-              {s.quote ? <>{s.label}<button type="button" className="t-quote" onClick={() => h.cite(s)} title={s.anchor ? "Show on the page" : "Show in the resume"}><q>{s.quote}</q></button></>
-                : s.anchor ? <button type="button" onClick={() => h.cite(s)} title="Show on the page">{s.label}</button> : s.label}
-            </li>
-          ))}
-        </ol>
+        <details className="t-sources">
+          <summary>{item.items.length} source{item.items.length === 1 ? "" : "s"}</summary>
+          <ol>
+            {item.items.map((s, i) => (
+              <li key={i}>
+                {s.n !== undefined && <><span className="n">[{s.n}]</span>{" "}</>}
+                {s.quote ? <>{s.label}<button type="button" className="t-quote" onClick={() => h.cite(s)} title={s.anchor ? "Show on the page" : "Show in the resume"}><q>{s.quote}</q></button></>
+                  : s.anchor ? <button type="button" onClick={() => h.cite(s)} title="Show on the page">{s.label}</button> : s.label}
+              </li>
+            ))}
+          </ol>
+        </details>
       );
     case "note":
       return <p className={`t-interrupted${item.tone === "warn" ? " warn" : ""}`}>{item.text}</p>;

@@ -118,7 +118,10 @@ html.lite .agent::after { display: none; }
 .t-line > .t-res { grid-column: 2; } /* .t-interrupted is a bare log child: a column here once split the whole log in two */
 .t-res::before, .t-interrupted::before { content: var(--a-res) "  "; }
 .t-interrupted { margin: 0; font-size: 12.5px; }
-.t-sources { margin: -4px 0 0 22px; padding: 0; list-style: none; font: 400 12px/1.6 var(--a-mono); color: var(--a-muted); }
+.t-sources { margin: -4px 0 0 22px; font: 400 12px/1.6 var(--a-mono); color: var(--a-muted); }
+.t-sources summary { width: fit-content; cursor: pointer; }
+.t-sources summary:hover { color: var(--a-fg); }
+.t-sources ol { margin: 4px 0 0; padding: 0; list-style: none; }
 .t-sources .n { color: var(--a-accent); }
 /* cited-source highlight (components/site/agent/highlight.ts): outline + shadow only, so no layout shift */
 .agent-hl { outline: 2px solid color-mix(in srgb, var(--ui-accent, #ff4d8d) 45%, transparent); outline-offset: 4px; animation: agent-hl 1.6s cubic-bezier(.22, 1, .36, 1) forwards; }
