@@ -10,6 +10,7 @@ import { catchUpRecap } from "@/lib/track/recap";
 import { visitorIdFromCookie } from "@/lib/track/schema";
 import { recordUsage } from "@/lib/usage/record";
 import { pickVoice } from "@/lib/voice";
+import { endOldLive, noteLive } from "@/lib/voice-close";
 import { standbySession } from "@/lib/voice-standby";
 
 const PER_KEY = LIVE_PER_KEY; // voice sessions per IP (IPv6: per /64) per hour: each is billed by the minute
@@ -41,16 +42,16 @@ async function limitStart(req: Request, key: string, swap: boolean) {
  *  while the registry still holds it, so switching voices never resets a budget; a counted start registers a fresh one.
  *  A swap without a live registered id gets an unregistered one: swaps are cheap (their own small quota), so letting
  *  one mint a registered id would hand out fresh budgets. An unknown id only means stricter IP-keyed budgets in
- *  /api/voice/tool, as it does when registering fails. */
-async function liveIdFor(swap: boolean, prev: unknown): Promise<string> {
+ *  /api/voice/tool, as it does when registering fails. `began` is when the conversation started (a swap carries it on). */
+async function liveIdFor(swap: boolean, prev: unknown): Promise<{ lid: string; began?: number }> {
   if (swap) {
     const seen = isLiveId(prev) ? await peekRateLimit(LID_BUCKET, prev, 1, SESSION_WINDOW_S) : null;
-    if (isLiveId(prev) && seen && seen.used > 0) return prev;
-    return crypto.randomUUID(); // deliberately not registered
+    if (isLiveId(prev) && seen && seen.used > 0) return { lid: prev, began: seen.reset ? (seen.reset - SESSION_WINDOW_S) * 1000 : undefined };
+    return { lid: crypto.randomUUID() }; // deliberately not registered
   }
   const lid = crypto.randomUUID();
   try { await rateLimit(LID_BUCKET, lid, 1, 100_000, SESSION_WINDOW_S); } catch { /* unregistered: stricter budgets, voice still starts */ }
-  return lid;
+  return { lid };
 }
 
 /** POST { sdp, voice?, style?, rate?, history?, swap?, wake?, context?, lid? } -> { sdp, lid, idleS }: trades the
@@ -78,7 +79,7 @@ export async function POST(req: Request) {
   const swapped = woken ? "\nThis session continues the conversation after a brief reconnect; don't greet the visitor or mention it."
     : swap === true ? "\nThe visitor just switched your voice mid-conversation; don't greet them or mention reconnecting, just carry on." : "";
   const visitorId = isOwner(req) ? null : visitorIdFromCookie(req.headers.get("cookie"));
-  const [known, liveId] = await Promise.all([knownVisitor(visitorId), liveIdFor(limited.swap, lid)]);
+  const [known, live] = await Promise.all([knownVisitor(visitorId), liveIdFor(limited.swap, lid)]);
   const p = await voicePrompts({ style, rate, swapped, known, carry, context });
   const tools = p.tools.map((t) => ({ type: "function", name: t.function.name, description: t.function.description, parameters: t.function.parameters, strict: false })); // Responses-style; strict off, since several parameters are optional
   let res: Response;
@@ -103,14 +104,15 @@ export async function POST(req: Request) {
   } catch {
     return Response.json({ error: "Voice mode timed out." }, { status: 504 });
   }
-  const data = (await res.json().catch(() => ({}))) as { transport?: { sdp?: string }; error?: { message?: string } };
+  const data = (await res.json().catch(() => ({}))) as { session?: { id?: string }; transport?: { sdp?: string }; error?: { message?: string } };
   // one row per session: gpt-live bills by audio over the session, which only the Costs API reports exactly
   void recordUsage({ provider: "openai", feature: "voice", model: LIVE_MODEL, ok: res.ok && !!data.transport?.sdp });
   if (!res.ok || !data.transport?.sdp) {
     console.error("[voice] live session failed:", res.status, data.error?.message?.slice(0, 200));
     return Response.json({ error: "Voice mode could not start." }, { status: 502 });
   }
+  after(async () => { await noteLive(data.session?.id, live.began); await endOldLive(); });
   // a voice start (not a swap) is a first turn: fold the visitor's last quiet conversation into memory for their next one
   if (swap !== true) after(() => catchUpRecap(req, visitorId));
-  return Response.json({ sdp: data.transport.sdp, lid: liveId, idleS: STANDBY.idle_timeout_s }, { headers: { "Cache-Control": "no-store", ...rateHeaders(limited.info) } });
+  return Response.json({ sdp: data.transport.sdp, lid: live.lid, idleS: STANDBY.idle_timeout_s }, { headers: { "Cache-Control": "no-store", ...rateHeaders(limited.info) } });
 }

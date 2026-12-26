@@ -24,6 +24,7 @@ export { WINDOWS };
 export const SECTION_IDS = ["top", "work", "experience", "about", "play", "questions", "contact"];
 /** At most this many model steps (completion → tools → completion …) per turn. */
 export const MAX_STEPS = 4; // the last one answers (no tools)
+export const READ_STEPS = 2; // steps that only read code don't count, up to this many: file list + two files used to leave none to show them
 /** At most this many side-effect tools per step; extras are dropped. */
 export const MAX_SIDE_EFFECTS = 2;
 /** Read-only calendar tools: the server runs them inside the step loop; the visitor is never asked. */
@@ -418,6 +419,8 @@ export type ToolCtx = {
   models?: XrayNames | null;
   /** show_code: one file's text and its GitHub page (built from allow-listed names), or why it can't be read. */
   readFile?: (repo: string, path: string) => Promise<{ ok: true; body: string; href: string } | { ok: false; error: string }>;
+  /** Typed chat: the files read so far this turn ("repo/path"). show_code on one that isn't here would point at guessed lines. */
+  seen?: Set<string>;
   /** show_resume: the current resume's text (redacted at sync), "" when there is none. */
   resumeText?: () => Promise<string>;
 };
@@ -432,6 +435,7 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
   let lookups = 0;
   let artifacts = 0;
   let draws = 0;
+  const seen = ctx.seen && new Set(ctx.seen); // as the step began: a file read in this same step wasn't seen by the model yet
   for (const c of calls) {
     const v = validateToolCall(c, a, now);
     if (!v && c.name === "show_resume") { replies.push({ id: c.id, content: RESUME_STEPS_HELP }); continue; }
@@ -488,12 +492,18 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
     if (v.name === "read_code") {
       if (++lookups > MAX_CALENDAR) { replies.push({ id: c.id, content: "Rejected: too many lookups this step." }); continue; }
       const out = ctx.readCode ? await ctx.readCode(v.args.repo, v.args.path, Number(v.args.start) || undefined) : { text: "Code reading is unavailable here.", summary: "unavailable" };
+      ctx.seen?.add(`${v.args.repo}/${v.args.path}`);
       kept.push({ ...v, result: out.summary });
       replies.push({ id: c.id, content: out.text });
       continue;
     }
     if (v.name === "show_code") {
       const { repo, path } = v.args, steps = v.payload as CodeStep[]; // validateToolCall rebuilt them just above
+      if (seen && ctx.readCode && !seen.has(`${repo}/${path}`)) {
+        ctx.seen?.add(`${repo}/${path}`);
+        replies.push({ id: c.id, content: `Rejected: you hadn't read ${path}, so those line numbers are guesses. Here it is; call show_code again with lines from it.\n${(await ctx.readCode(repo, path)).text}` });
+        continue;
+      }
       const file = ctx.readFile ? await ctx.readFile(repo, path) : { ok: false as const, error: "Code reading is unavailable here." };
       if (!file.ok) { replies.push({ id: c.id, content: `Rejected: ${file.error} Explain it in words instead.` }); continue; }
       const view = viewWindow(file.body, Math.min(...steps.map((s) => s.from)));

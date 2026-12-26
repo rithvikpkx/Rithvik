@@ -274,8 +274,11 @@ export default function Darkroom() {
       },
       state: line,
       export: () => { void exportNow.current(); return `Exporting a PNG in the visitor's browser (nothing is uploaded). ${line()}`; },
+    }, () => {
+      const steps = stackNow.current.map(({ id, intensity, params }) => ({ id, intensity, params })), pic = orig.current, mine = ownNow.current;
+      return () => { if (mine && !ownNow.current && pic) loadSource(pic, true); apply(steps); };
     });
-  }, [commit, randomSteps, loadPortrait]);
+  }, [commit, randomSteps, loadPortrait, loadSource]);
 
   const label = stack.map((s) => BY_ID.get(s.id)?.name).join(" + ") || "Original";
   const lines = useMemo(() => {

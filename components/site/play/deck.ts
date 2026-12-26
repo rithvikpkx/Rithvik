@@ -47,6 +47,8 @@ export class Deck {
   constructor(private hooks: DeckHooks, private reduce: boolean) {}
 
   private get dur() { return this.buf ? this.buf.duration : 72; }
+  /** Where the playhead is, as a share of the track. */
+  get at() { return this.pos / this.dur; }
   private wrapT(t: number) { const d = this.dur; return ((t % d) + d) % d; }
   /** The speed the audio is really running at right now (0 once stopped). */
   private get rate() { return this.srcs[0] ? this.srcs[0].playbackRate.value : this.on ? speedRate(this.params.speed) : 0; }

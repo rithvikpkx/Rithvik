@@ -9,7 +9,8 @@ import { sayOutcome } from "@/lib/wingsuit/say";
 import { keepSeen } from "../wingsuit/windows";
 import { windowEl } from "../windows/stack";
 import { outcomeReply, refusal, settled, windowOpen, type Check } from "./outcome";
-import { RESUME_KEY, SAME_REQUEST_MS, comment, liveActive, liveId, liveQuiet, onLive } from "./live";
+import { RESUME_KEY, SAME_REQUEST_MS, comment, direct as tellLive, liveActive, liveId, liveQuiet, onLive } from "./live";
+import { stopEra } from "./stop";
 import { play } from "./sfx";
 import { LOOK_WAIT, lookTurn, operate } from "../play/bus";
 import { needsClick, operateLabel } from "@/lib/agent/operate";
@@ -101,6 +102,8 @@ const OPENS: Record<string, string> = { case: "project", resume: "resume", game:
 const winState = (win: string): string => !windowOpen(win) ? "" : (win === "project" ? windowEl(win)?.getAttribute("aria-label") : win === "play" ? document.querySelector('[id^="play-tab-"][aria-selected="true"]')?.id.slice(9) : "") || "open";
 /** Told to the voice when it would show something over a walk that is showing things itself. */
 const WALK_BUSY = "Rejected: the page is showing things one by one right now and says the lines itself. Add nothing; tour_control pauses or stops it.";
+/** The reply for an action a stop kept from running. */
+const DROPPED = "Rejected: the visitor said stop, so this did not run.";
 /** "Undo" for a tour or things shown one by one: ends it if it is still going. */
 const endWalk = () => { if (!walkRunning()) return false; walkControl("stop"); return true; };
 /** arrange_window "open" keys match the other tools' keys for the same window, so one button covers both. */
@@ -174,7 +177,9 @@ export function useAgent(host: Host) {
   const hIdx = useRef(-1);
   const direct = useRef(false); // the typed message being answered is a command: its actions run at once, Wingsuit on or off
   const leaving = useRef<"/recruiter" | "/" | null>(null); // the page to cross to once the answer being written is out
-  const flying = useRef(false); // Wingsuit is carrying out a typed request
+  const flying = useRef<object | null>(null); // the typed request Wingsuit is carrying out
+  const asks = useRef(0); // counts what was typed (and every Esc): an action still waiting its turn for an older one is dropped
+  const line = useRef<{ n: number; last: Promise<unknown> }>({ n: 0, last: Promise.resolve() }); // page actions running or waiting their turn
   const offers = useRef<Offer[]>([]); // this turn's proposals, turned into one row of buttons when the turn ends
   const presses = useRef(new Map<number, Offer["go"]>()); // button id → its action (held here so rows stay plain data)
   const shown = useRef<{ row: number | null; keys: string[] }>({ row: null, keys: [] }); // this turn's button row, so the late fallback offers join it
@@ -267,6 +272,7 @@ export function useAgent(host: Host) {
   const press = useCallback((rowId: number, buttonId: number) => {
     const go = presses.current.get(buttonId);
     if (!go) return;
+    past.next(); // a click of the visitor's own is a request like any other to "undo"
     const mark = (clicked: boolean) => patch(rowId, (i) => (i.kind === "actions" ? { ...i, buttons: i.buttons.map((b) => (b.id === buttonId ? { ...b, clicked } : b)) } : i));
     mark(true);
     const r = go();
@@ -368,11 +374,13 @@ export function useAgent(host: Host) {
         else past.add(() => { h.arrange?.({ window: win, action: "open" }); });
       };
     };
-    const act: typeof offer = (key, label, go, extra) => {
+    /** Resolves to whether it ran: a stop drops what was still waiting its turn. Nothing when it became a button. */
+    const act = (key: string, label: string, go: Offer["go"], extra?: Pick<Offer, "detail" | "once">): void | Promise<boolean> => {
       if (!acts || extra?.once) return offer(key, label, go, extra);
-      const mine = () => { markActing(); return go(); }; // what RAG opens itself never prompts a co-pilot remark
-      void performAsync(e.name, a, mine);
+      let ran = false;
+      const mine = () => { ran = true; markActing(); return go(); }; // what RAG opens itself never prompts a co-pilot remark
       add({ kind: "tool", name: tool.name, args: tool.args, result: label.replace(/^[↗↓]\s*/, "") });
+      return performAsync(e.name, a, mine).then(() => ran);
     };
     /** Adds an action's row once its outcome is known, says so in a toast when typed (the answer text is already out),
      *  and returns the reply for the voice model. `why` is "" when it worked. */
@@ -384,7 +392,7 @@ export function useAgent(host: Host) {
     /** act() for something the page can check: at once, it resolves only after `check` sees the effect (or gives up), so
      *  neither the row nor RAG claims an action that didn't happen. */
     const actChecked = (key: string, label: string, go: () => void, check: Check): void | Promise<string> => {
-      if (!acts) return offer(key, label, go);
+      if (!acts) return offer(key, label, () => { go(); past.stuck(); });
       const mine = () => { markActing(); go(); };
       const kind = key.split(":")[0], win = e.name === "arrange_window" ? a.window : OPENS[kind], moved = win ? track(win) : null, y = scrollY;
       return performAsync(e.name, a, mine).then(() => settled(check)).then((why) => {
@@ -424,7 +432,10 @@ export function useAgent(host: Host) {
         if (!walk) return no;
         // the server already replied "Shown": the page answers instead, once it knows a resume window came up (recruiter
         // mode shows the resume inline and has none), or RAG would introduce a walk nobody sees
-        return new Promise<string>((done) => act("resume-walk", "Walk through the resume", () => { const moved = track("resume"); void startResumeWalk(walk, () => host.openResume({ window: true })).then((ok) => { if (ok) { keepSeen("resume"); moved(); } done(ok ? RESUME_SHOWN : no); }); }));
+        return new Promise<string>((done) => {
+          const ran = act("resume-walk", "Walk through the resume", () => { const moved = track("resume"); void startResumeWalk(walk, () => host.openResume({ window: true })).then((ok) => { if (ok) { keepSeen("resume"); moved(); } done(ok ? RESUME_SHOWN : no); }); });
+          if (ran) void ran.then((r) => { if (!r) done(DROPPED); }); else done("");
+        });
       }
       case "remember_visitor": // saved on the server; the row keeps it visible that the agent noted it
         add({ kind: "tool", name: "Noted", args: Object.keys(a).join(", "), result: e.result ?? "Noted for Rithvik" });
@@ -440,7 +451,7 @@ export function useAgent(host: Host) {
           if (a.action === "close" && acts && !windowOpen(a.window)) return report(`Close ${WINDOW_NAMES[a.window] ?? a.window}`, "it isn't open");
           let why = "";
           return actChecked(key, `${a.action === "open" ? "Open" : "Close"} ${WINDOW_NAMES[a.window] ?? a.window}`,
-            () => { why = refusal(host.arrange?.(a) ?? "Rejected: windows can't be arranged on this page."); },
+            () => { why = refusal(hostRef.current.arrange?.(a) ?? "Rejected: windows can't be arranged on this page."); },
             () => why || windowOpen(a.window) === (a.action === "open"));
         }
         // moving, resizing or raising what is already open is layout only: no navigation or data, so it applies at once.
@@ -448,7 +459,7 @@ export function useAgent(host: Host) {
         return settled(() => windowOpen(a.window), 1500).then((shut) => {
           const el = shut ? null : windowEl(a.window), docked = a.window === "chat" && el?.dataset.detached !== "true";
           const { left, top, width, height } = el?.style ?? {};
-          const r = shut ? "" : host.arrange?.(a) ?? "Rejected: windows can't be arranged on this page.", name = WINDOW_NAMES[a.window] ?? a.window;
+          const r = shut ? "" : hostRef.current.arrange?.(a) ?? "Rejected: windows can't be arranged on this page.", name = WINDOW_NAMES[a.window] ?? a.window;
           const why = shut ? `${name} isn't open` : refusal(r);
           if (!why && (a.spot || a.size)) past.add(docked ? () => { hostRef.current.arrange?.({ window: "chat", action: "dock" }); } : () => { const w = windowEl(a.window); if (!w) return false; Object.assign(w.style, { left, top, width, height }); });
           return report(why ? `Arrange ${name}` : r, why);
@@ -504,7 +515,7 @@ export function useAgent(host: Host) {
         return actChecked(`scroll:${a.id}`, `↓ Go to ${sectionName(a.id)}`, () => scroll(ids), () => spotOf(el) !== null);
       }
       case "request_meeting": {
-        if (!a.name || !a.email || !a.times) return;
+        if (!a.name || !a.email || !a.times) return cannot("a meeting request needs a name, an email and at least one time. Ask for what is missing.");
         const detail = [`To: Rithvik`, `Name: ${a.name}`, `Email: ${a.email}`, a.company && `Company: ${a.company}`, a.role && `Role: ${a.role}`,
           `Times: ${a.times.split("\n").join(" · ")}`, a.notes && `Notes: ${a.notes}`].filter((x): x is string => !!x);
         act("meeting", "Send meeting request", () => sendMeeting(a), { detail, once: true });
@@ -526,20 +537,24 @@ export function useAgent(host: Host) {
       case "operate": { // a toy, the open project or performance mode, through the toy bus (components/site/play/bus.ts)
         const label = operateLabel(a);
         if (!label) return now ? "Rejected: the page can't do that." : undefined; // never let the server's "done" stand
-        const run = () => { play("click"); return operate(a.target, a.action, a, host); };
-        const moved = track("project"), lite = host.lite;
-        /** What "undo" does about it: performance mode flips back, the project window shows what it did; a toy can't be put back. */
+        let back: (() => unknown) | undefined;
+        const run = () => { play("click"); return operate(a.target, a.action, a, host, (f) => { back = f; }); };
+        const moved = track(a.target === "case" ? "project" : "play"), lite = host.lite;
+        /** What "undo" does about it: performance mode flips back, a window shows what it did, a toy goes back to how it
+         *  was set (a game's round can't). */
         const note = () => {
           if (a.target === "case") moved();
-          else if (a.target !== "site") { if (a.action !== "state") past.stuck(); }
+          else if (a.target !== "site") { if (a.action === "state") return; moved(); if (back) past.add(back); else past.stuck(); }
           else if (lite !== (a.on === "true")) past.add(() => hostRef.current.setLite(lite));
         };
         const why = (r: string) => (r.startsWith("Rejected") ? r.replace(/^Rejected:\s*/, "") : "");
-        if (!acts || needsClick(a)) { offer(`op:${label}`, label, () => { void run().then((r) => { if (why(r)) host.toast(why(r)); }); }); return; }
+        if (!acts || needsClick(a)) { offer(`op:${label}`, label, () => { void run().then((r) => { if (why(r)) host.toast(why(r)); else note(); }); }); return; }
         // The row is added once the toy answers, so a refusal ("no project window is
         // open") never shows as done; the toy's state line goes back to the voice model and is offered as an aside.
         return new Promise<string>((done) => {
+          let ran = false;
           const go = () => {
+            ran = true;
             void run().then((r) => {
               add({ kind: "tool", name: tool.name, args: tool.args, result: why(r) || label });
               if (!why(r)) note();
@@ -548,12 +563,12 @@ export function useAgent(host: Host) {
               if (!now && why(r)) host.toast(why(r)); // typed: the answer's text is already out
             });
           };
-          void performAsync(e.name, a, go);
+          void performAsync(e.name, a, go).then(() => { if (!ran) done(DROPPED); });
         });
       }
       case "draw_diagram": { // voice only: the server grounded every label; the page lays it out and narrates it
         const p = parseDiagram(e.payload);
-        if (!p.ok) return;
+        if (!p.ok) return "Rejected: the sketch couldn't be drawn. Explain it in words instead.";
         add({ kind: "tool", name: "Whiteboard", args: p.spec.title, result: `${p.spec.nodes.length} boxes` });
         // the reply already went back (RAG talks while the board loads); a board that never comes is explained in words
         void sketchOnBoard(p.spec, host).then((ok) => { if (!ok) { comment("the whiteboard did not load; explain in words"); host.toast("The whiteboard didn't load"); } });
@@ -598,7 +613,7 @@ export function useAgent(host: Host) {
         });
       }
       case "start_tour": { // the voice hears the tour's own reply
-        if (!isTourKind(a.kind)) return;
+        if (!isTourKind(a.kind)) return cannot("there is no such tour.");
         const kind = a.kind, focus = a.focus;
         if (!now) { act("tour", "Start the tour", () => { const r = beginTour(kind, focus); if (!r.ok) add({ kind: "note", text: r.reply }); }); return; }
         const r = beginTour(kind, focus);
@@ -625,6 +640,10 @@ export function useAgent(host: Host) {
       }
     }
   }, [add, offer, compose, host, scroll, sectionName, sendMeeting, beginTour, walkHost, caption]);
+
+  // An action that waited its turn runs with the page as it is by then, not as it was when it was asked for.
+  const toolRef = useRef(runTool);
+  useEffect(() => { toolRef.current = runTool; });
 
   /** Copies text and says how it went (a toast either way). Resolves to whether the clipboard took it. */
   const copy = useCallback(async (text: string, msg: string): Promise<boolean> => {
@@ -735,7 +754,8 @@ export function useAgent(host: Host) {
   /** Stops the in-flight turn. Before the answer completes it leaves "Interrupted"; after, it only drops the trailing chips. */
   const interrupt = useCallback(() => {
     stopSpeaking(); // a new question or Esc silences any reply being read aloud
-    if (flying.current) { stopFlying(); flying.current = false; setBusySince(null); }
+    asks.current++;
+    if (flying.current) { stopFlying(); flying.current = null; setBusySince(null); add({ kind: "note", text: "Interrupted" }); }
     leaving.current = null;
     const r = run.current;
     if (!r) return;
@@ -753,6 +773,18 @@ export function useAgent(host: Host) {
     tellVoice(q, a);
   }, []);
 
+  /** Runs page actions one after another, in the order they were asked for ("open it, then make it big"), typed or by
+   *  voice. The first runs at once; one that is no longer `wanted` by its turn doesn't run (null). */
+  const inTurn = useCallback(<T,>(job: () => T | Promise<T>, wanted: () => boolean): T | null | Promise<T | null> => {
+    const l = line.current, r = l.n ? l.last.then(() => (wanted() ? job() : null)) : job();
+    if (r instanceof Promise) {
+      l.n++;
+      const limit = new Promise((f) => { setTimeout(f, ACTION_MS); }); // one that never answers can't hold the rest
+      l.last = Promise.race([r, limit]).catch(() => { /* whoever asked hears of it */ }).finally(() => { l.n--; });
+    }
+    return r;
+  }, []);
+
   /** One question to /api/chat, rendered progressively from protocol v2 frames. History is real turns only. */
   const converse = useCallback(async (q: string) => {
     const me: Run = { ctl: new AbortController(), answered: false };
@@ -764,6 +796,7 @@ export function useAgent(host: Host) {
     shown.current = { row: null, keys: [] };
     setBusySince(Date.now());
     const gone = () => run.current !== me; // interrupted or cleared: stop touching the transcript
+    const mine = asks.current, era = stopEra(), wanted = () => asks.current === mine && stopEra() === era;
     const at = Date.now();
     const sel = selection.current;
     const quote = sel.text && Date.now() - sel.at < SELECTION_TTL ? sel.text : undefined;
@@ -858,7 +891,10 @@ export function useAgent(host: Host) {
             setUsage((p) => ({ ...p, cached: true }));
             add({ kind: "tool", name: "Cache", args: "semantic", result: `hit · answered ${formatAge(e.age)} ago` });
           } else if (e.t === "sources") sources = Array.isArray(e.items) ? e.items : [];
-          else if (e.t === "tool") runTool(e);
+          else if (e.t === "tool") {
+            const r = changesPage(e.name) ? inTurn(() => toolRef.current(e), wanted) : runTool(e);
+            if (r instanceof Promise) void r.then(() => { if (wanted()) flushOffers(); }, () => { /* its row says so */ }); // a button proposed after the answer was out
+          }
           else if (e.t === "artifact") {
             const a = parseArtifact(e.spec); // the client trusts no frame: rebuild it through the same gate
             if (a.ok) add({ kind: "artifact", spec: a.spec });
@@ -893,17 +929,16 @@ export function useAgent(host: Host) {
         setBusySince(null);
       }
     }
-  }, [add, host, patch, offerLink, flushOffers, runTool, settle, settleTurn, turns]);
+  }, [add, host, inTurn, patch, offerLink, flushOffers, runTool, settle, settleTurn, turns]);
 
   /** A typed request for the page. When it turns out not to be one, or the planner is down, the chat takes it as usual,
    *  with its own tools. */
   const command = useCallback(async (ask: Ask) => {
-    const at = Date.now();
-    flying.current = true;
+    const at = Date.now(), me = flying.current = {};
     setBusySince(at);
     const o = await carryOut(ask);
-    if (!flying.current) return; // interrupted meanwhile
-    flying.current = false;
+    if (flying.current !== me) return; // interrupted, or replaced by a newer request, meanwhile
+    flying.current = null;
     setBusySince(null);
     if (o.none || o.failed) { void converse(ask.text); return; }
     const a = sayOutcome(o.text);
@@ -920,6 +955,9 @@ export function useAgent(host: Host) {
     meeting.current = null;
     presses.current.clear();
     undos.current.clear();
+    past.clear(); forgetLast();
+    if (flying.current) { stopFlying(); flying.current = null; }
+    asks.current++;
     setBusySince(null);
     setTurns([]);
     setUsage({ tokens: 0 });
@@ -933,11 +971,14 @@ export function useAgent(host: Host) {
     const q = raw.trim();
     if (!q) return false;
     const isSlash = q.startsWith("/"), chip = tourChip(q), steer = walkRunning() ? walkWord(q) : null;
-    if (!isSlash && !steer && cooldown && cooldown.until > Date.now()) {
-      add({ kind: "note", tone: "warn", text: "Rate limited. Slash commands still work; questions resume when the timer clears." });
+    const ask = isSlash || steer || chip ? null : read(q);
+    // the limit is on questions: things to do on the page have their own
+    if (ask && !ask.page && cooldown && cooldown.until > Date.now()) {
+      add({ kind: "note", tone: "warn", text: "Rate limited. Slash commands and things to do on the page still work; questions resume when the timer clears." });
       return false;
     }
     interrupt();
+    past.next();
     if (!steer && walkPlaying()) walkControl("pause"); // typing over a walk holds it, as talking over it does
     const next = pushHistory(history, q);
     setHistory(next);
@@ -958,8 +999,7 @@ export function useAgent(host: Host) {
     else if (steer) add({ kind: "tool", name: "Walk", args: steer, result: walkControl(steer).replace(" The site says the lines; add nothing.", "") });
     else if (chip) tourNow(chip); // a tour chip: the visitor's own click starts it
     // Starter chips answer instantly from content, with no /api/chat call.
-    else {
-      const ask = read(q);
+    else if (ask) {
       if (ask.page) { direct.current = true; void command(ask); }
       else if (!answerStarter(q, host.content, add, (a) => settleTurn(q, a))) void converse(q);
     }
@@ -1036,7 +1076,7 @@ export function useAgent(host: Host) {
   const liveRescue = useCallback((words: string): Promise<string> | null => {
     const ask = read(words);
     if (!ask.quick && !planned(ask.goal)) return null;
-    const me = { at: Date.now(), result: carryOut(ask), since: "" };
+    const me = { at: Infinity, result: carryOut(ask), since: "" }; // Infinity: still running, so still current
     rescued.current = me;
     return me.result.then((o) => {
       me.at = Date.now();
@@ -1045,13 +1085,11 @@ export function useAgent(host: Host) {
       return o.text;
     });
   }, [add]);
-  const showsNow = useRef(0); // things shown since the visitor last spoke
-  const liveTool = useCallback(async (name: string, args: string): Promise<string> => {
-    let a: Record<string, unknown> = {};
-    try { a = (JSON.parse(args) as Record<string, unknown> | null) ?? {}; } catch { /* the server answers for bad arguments */ }
+  const showsNow = useRef<Record<string, number>>({}); // things shown since the visitor last spoke, by tool
+  const runLive = useCallback(async (name: string, args: string, a: Record<string, unknown>, stopped: () => boolean): Promise<string> => {
     if (walkBusy(name, a)) return WALK_BUSY;
-    // a third in one request is a walk done by hand, ahead of the voice
-    if (showsMore(name, a) && ++showsNow.current > 2) return "Rejected: that would run ahead of your voice. Call show_each once instead: the page shows them one by one and says a line over each.";
+    // a third of the same kind in one request is a walk done by hand, ahead of the voice
+    if (showsMore(name, a) && (showsNow.current[name] = (showsNow.current[name] ?? 0) + 1) > 2) return "Rejected: that would run ahead of your voice. Call show_each once instead: the page shows them one by one and says a line over each.";
     // the page is doing this itself (liveRescue): a late hand-over of the same request must not do it twice. Once the
     // visitor has said something more it is another request, and one that didn't work is worth another try.
     const r = rescued.current;
@@ -1063,8 +1101,12 @@ export function useAgent(host: Host) {
       // the backend spells "undo that" out ("undo opening the resume…"): the visitor's own words say it is the plain undo
       const undoing = /^\s*undo\b/i.test(String(a.goal)) && read(heard.current.text).quick?.do === "undo";
       const goal = undoing ? "undo" : String(a.goal ?? "").slice(0, 500);
-      const late = new Promise<string>((r) => { setTimeout(() => r("Still working on it on the page. Say so in a few words; don't claim it is done."), ACTION_MS); });
-      const reply = await Promise.race([Promise.resolve(runTool({ t: "tool", id: "live", name, args: { goal } }, true)), late]) ?? "Rejected: that didn't run.";
+      const still = "Still working on it on the page. Say so in a few words; don't claim it is done.";
+      const late = new Promise<string>((r) => { setTimeout(() => r(still), ACTION_MS); });
+      const work = Promise.resolve(toolRef.current({ t: "tool", id: "live", name, args: { goal } }, true));
+      const reply = await Promise.race([work, late]) ?? "Rejected: that didn't run.";
+      // the voice said it was still working: it hears how it ended, unless the visitor has stopped or replaced it
+      if (reply === still) void work.then((r) => { if (r && !stopped() && !/^Stopped:/m.test(r)) tellLive(`The page has finished what it was still working on ("${clip(goal, 120)}"). Result: ${r.slice(0, 500)} Say how it went in a few words; don't delegate it again.`); }, () => { /* the chat log has it */ });
       liveTools.current.push({ name, result: reply });
       return reply;
     }
@@ -1077,6 +1119,7 @@ export function useAgent(host: Host) {
       });
       j = await res.json();
     } catch { return "Rejected: the action could not run."; }
+    if (stopped()) return DROPPED; // said while the server was checking the call
     const c = j.call;
     let own: void | string | Promise<string> = undefined; // the page's own result, when the tool has one (a toy's new state)
     if (c) {
@@ -1084,27 +1127,38 @@ export function useAgent(host: Host) {
       offers.current = [];
       shown.current = { row: null, keys: [] };
       if (c.artifact) { const p = parseArtifact(c.artifact); if (p.ok) add({ kind: "artifact", spec: p.spec }); }
-      else own = runTool({ t: "tool", id: c.id, name: c.name, args: c.args, result: c.result, ...(c.payload !== undefined ? { payload: c.payload } : {}) }, true);
+      else own = toolRef.current({ t: "tool", id: c.id, name: c.name, args: c.args, result: c.result, ...(c.payload !== undefined ? { payload: c.payload } : {}) }, true);
       flushOffers();
     }
     // nothing may leave the voice waiting: past the limit it hears that the action can't be confirmed
     const late = new Promise<string>((r) => { setTimeout(() => r("Rejected: the page took too long, so it can't be confirmed. Tell the visitor it may not have worked."), ACTION_MS); });
     const reply = typeof own === "string" || own instanceof Promise ? await Promise.race([Promise.resolve(own).catch(() => "Rejected: the action failed."), late]) : j.reply ?? "Rejected.";
     liveTools.current.push({ name, result: reply });
-    if (c && changesPage(name) && !reply.startsWith("Rejected") && heard.current.text) carried(heard.current.text); // "no, the other one" is about this
+    if (c && changesPage(name) && !reply.startsWith("Rejected") && saidMore(heard.current.text)) carried(heard.current.text); // "no, the other one" is about this
     return reply;
-  }, [add, runTool, flushOffers]);
+  }, [add, flushOffers]);
+  const liveTool = useCallback(async (name: string, args: string): Promise<string> => {
+    let a: Record<string, unknown> = {};
+    try { a = (JSON.parse(args) as Record<string, unknown> | null) ?? {}; } catch { /* the server answers for bad arguments */ }
+    const era = stopEra(), stopped = () => stopEra() !== era;
+    const quick = name === "use_site" ? read(String(a.goal ?? "")).quick?.do : null;
+    // the backend may ask for several at once: they run in its order. Stopping and undoing never wait
+    if (!changesPage(name) || quick === "stop" || quick === "undo") return runLive(name, args, a, stopped);
+    return (await inTurn(() => runLive(name, args, a, stopped), () => !stopped())) ?? DROPPED;
+  }, [inTurn, runLive]);
 
   // RAG said it would act and nothing ran (./live tells it so): kept in the voice log, so the dashboard shows how often
   useEffect(() => {
     // while the visitor speaks a command, its plan is fetched already: by the time GPT-Live hands it over it is ready
-    let t: ReturnType<typeof setTimeout> | undefined;
+    let t: ReturnType<typeof setTimeout> | undefined, fresh = false;
     const off = onLive((e) => {
       if (e.t !== "in") return;
-      showsNow.current = 0;
+      showsNow.current = {};
       if (rescued.current) rescued.current.since += e.text;
       const h = heard.current, now = performance.now();
+      if (now - h.at > SAME_REQUEST_MS) fresh = true;
       heard.current = { text: (now - h.at > SAME_REQUEST_MS ? e.text : h.text + e.text).slice(-300), at: now };
+      if (fresh && saidMore(heard.current.text)) { fresh = false; past.next(); } // "okay" while RAG works isn't a new request
       clearTimeout(t);
       t = setTimeout(() => prepare(heard.current.text.trim()), 350);
     });

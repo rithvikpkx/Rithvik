@@ -152,6 +152,19 @@ export default function Records() {
       },
       seek: (a) => { const v = Number(a.at); if (!Number.isFinite(v)) return "Rejected: seek needs a fraction from 0 to 1."; deck.current?.seek(v); return line(); },
       state: line,
+    }, (action) => {
+      const d = deck.current, at = d?.at ?? 0, was = d && { ...d.params, layers: { ...d.params.layers } }, on = d?.on, n = trackNow.current;
+      return async () => {
+        const now = deck.current, song = songsNow.current[n];
+        if (!now || !was) throw new Error("the deck is gone");
+        if (now.on && !on) await now.toggle();
+        if (n !== trackNow.current && song) { setTrack(n); trackNow.current = n; void now.setTrack(song.url); }
+        KNOBS.forEach((k) => now.set(k, was[k]));
+        LAYERS.forEach(([l]) => now.setLayer(l, was.layers[l]));
+        setP(was);
+        if (!now.on && on) await now.toggle();
+        if (action === "seek") now.seek(at);
+      };
     });
   }, []);
 

@@ -22,6 +22,9 @@ const OPEN_WAIT_MS = 4000;
 const ACT_WAIT_MS = 10_000;
 const TOYS = new Set(PLAY.map((p) => p.id));
 const handlers = new Map<string, Map<string, Handler>>();
+/** Notes how a toy is set right before `action`; the result puts it back that way (it throws when it can't). */
+export type Keep = (action: string) => () => unknown;
+const keeps = new Map<string, Keep>();
 const waiters = new Set<() => void>();
 const locks = new Map<string, Promise<unknown>>();
 /** Look and performance-mode changes the agent makes: at most one every 3 s and three in 10 s, so the page never flashes. */
@@ -44,17 +47,29 @@ export async function lookTurn(ms = 3500): Promise<boolean> {
 /** The refusal for a look change that came too soon, worded for the agent to relay. */
 export const LOOK_WAIT = "Rejected: the look just changed. Wait a few seconds before changing it again.";
 
-/** Adds `target`'s named handlers and returns the function that removes exactly those (a remount's newer handlers stay). */
-export function register(target: string, hs: Record<string, Handler>): () => void {
+/** Adds `target`'s named handlers and returns the function that removes exactly those (a remount's newer handlers stay).
+ *  `keep` is what "undo" uses to put the toy back. */
+export function register(target: string, hs: Record<string, Handler>, keep?: Keep): () => void {
   const m = handlers.get(target) ?? new Map<string, Handler>();
   handlers.set(target, m);
   for (const [action, h] of Object.entries(hs)) m.set(action, h);
+  if (keep) keeps.set(target, keep);
   waiters.forEach((w) => w());
   return () => {
     for (const [action, h] of Object.entries(hs)) if (m.get(action) === h) m.delete(action);
     if (!m.size && handlers.get(target) === m) handlers.delete(target);
+    if (keeps.get(target) === keep) keeps.delete(target);
   };
 }
+
+/** How `target` is set now, as the way to put it back; null when the toy can't say. A toy closed since took its state
+ *  with it: there is nothing left to put back (false). */
+function keepAs(target: string, action: string): (() => unknown) | null {
+  const back = keeps.get(target)?.(action);
+  return back ? () => (keeps.has(target) ? back() : false) : null;
+}
+/** The same for the toy that is open, before one of its own buttons is pressed. */
+export const keepNow = (): (() => unknown) | null => { const t = [...keeps.keys()].at(-1); return t ? keepAs(t, "") : null; };
 
 /** Whether `target` has registered `action` (or anything, without one). */
 export const registered = (target: string, action?: string) => (action ? !!handlers.get(target)?.has(action) : !!handlers.get(target)?.size);
@@ -72,8 +87,8 @@ function whenRegistered(target: string, action: string, ms: number): Promise<boo
 
 /** Runs one action: performance mode through the host; a toy is brought up in the Play window (opened and waited for
  *  when it isn't mounted); the project window must already be open. Failures come back as "Rejected: …"; a handler or
- *  host that throws is turned into one by operate(). */
-async function run(target: string, action: string, args: Record<string, string>, host: BusHost): Promise<string> {
+ *  host that throws is turned into one by operate(). `undo` gets the way back of an action that worked, if the toy has one. */
+async function run(target: string, action: string, args: Record<string, string>, host: BusHost, undo?: (back: () => unknown) => void): Promise<string> {
   if (target === "site") {
     if (action !== "performance") return `Rejected: the page has no action "${action}".`;
     const on = args.on === "true";
@@ -95,10 +110,13 @@ async function run(target: string, action: string, args: Record<string, string>,
   // the toy may have unmounted while it opened; a handler that never settles must not hold the target's lock forever
   const h = handlers.get(target)?.get(action);
   if (!h) return "Rejected: the toy closed before it could act.";
+  const back = undo && action !== "state" ? keepAs(target, action) : null;
   let timer = 0;
   const late = new Promise<string>((done) => { timer = window.setTimeout(() => done("Rejected: the toy didn't answer in time."), ACT_WAIT_MS); });
   try {
-    return await Promise.race([Promise.resolve(h(args)), late]);
+    const r = await Promise.race([Promise.resolve(h(args)), late]);
+    if (back && !r.startsWith("Rejected")) undo!(back);
+    return r;
   } finally {
     clearTimeout(timer);
   }
@@ -136,9 +154,9 @@ export function openSketcher(host: BusHost, ms: number): Promise<Sketcher | null
 
 /** Operates `target`: actions on one target run one after another (each waits for the last), different targets in parallel.
  *  Never rejects: anything that throws (a handler, the host) comes back as "Rejected: …". */
-export function operate(target: string, action: string, args: Record<string, string>, host: BusHost): Promise<string> {
+export function operate(target: string, action: string, args: Record<string, string>, host: BusHost, undo?: (back: () => unknown) => void): Promise<string> {
   const prev = locks.get(target) ?? Promise.resolve(), mine = stopEra();
-  const next = prev.then(() => (mine === stopEra() ? run(target, action, args, host) : "Rejected: the visitor said stop.")).catch((err: unknown) => {
+  const next = prev.then(() => (mine === stopEra() ? run(target, action, args, host, undo) : "Rejected: the visitor said stop.")).catch((err: unknown) => {
     console.warn("[bus]", target, action, err);
     return "Rejected: that action failed on the page.";
   });

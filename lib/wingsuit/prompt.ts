@@ -73,5 +73,5 @@ none`;
 }
 /** The changing half: what is on screen, what already happened, and the request. */
 export function plannerInput(i: { goal: string; controls: string; scene: string; words?: string; done: string[] }): string {
-  return `SCREEN: ${i.scene}\nCONTROLS:\n${i.controls || "(none)"}\n${i.words ? `WORDS ON SCREEN:\n${i.words}\n` : ""}${i.done.length ? `ALREADY HAPPENED (don't repeat; continue from here):\n${i.done.join("\n")}\n` : ""}REQUEST: ${i.goal}`;
+  return `SCREEN: ${i.scene}\nCONTROLS:\n${i.controls || "(none)"}\n${i.words ? `WORDS ON SCREEN:\n${i.words}\n` : ""}${i.done.length ? `ALREADY HAPPENED (don't repeat; continue from here):\n${i.done.map((d) => d.replace(/ Say so in a few words.*$/, "")).join("\n")}\n` : ""}REQUEST: ${i.goal}${i.done.length ? `\nThat was only the start: now write the steps for the rest of the request, using what is on screen, one per line and no other words. Only when no part of it is left, write done instead.` : ""}`;
 }

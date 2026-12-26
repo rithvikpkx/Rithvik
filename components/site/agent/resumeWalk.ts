@@ -18,7 +18,7 @@ export function startResumeWalk(walk: ResumeWalk, open: () => void): Promise<boo
       if (!el) return false;
       if (fresh) place(el, "right");
       // until its page has painted it shows a wireframe; one still loading after that isn't waited for: the glow joins in
-      await until(() => !el.querySelector("[aria-busy]"), 3000, signal);
+      await until(() => !el.querySelector('[aria-busy="true"]'), 3000, signal);
       await introStarted(signal);
       return true;
     },

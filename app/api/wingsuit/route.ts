@@ -45,7 +45,7 @@ export async function POST(req: Request) {
   return new Response(new ReadableStream({
     async start(out) {
       let buf = "";
-      const send = (lines: string[]) => { for (const l of lines) if (parseStep(l)) out.enqueue(enc.encode(`${l.trim()}\n`)); };
+      const send = (lines: string[]) => { for (const l of lines) if (parseStep(l)) out.enqueue(enc.encode(`${l.trim()}\n`)); else if (l.trim()) console.warn("[wingsuit] not a step:", l.slice(0, 200)); };
       try {
         for await (const e of events) if ("text" in e) { const t = takeLines(buf + e.text); buf = t.rest; send(t.lines); }
         send([buf]);

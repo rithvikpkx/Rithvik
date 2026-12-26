@@ -33,19 +33,22 @@ export type Undone = "done" | "partly" | "cant" | "nothing";
 type Group = { back: (() => unknown)[]; stuck: boolean };
 const KEEP = 10;
 
-/** What can be taken back, newest request last. While a request is open its changes form one entry; anything done outside
- *  one is an entry of its own. */
+/** What can be taken back, newest request last. Everything done for one request, however many tools it took, is one
+ *  entry; a request that changed nothing leaves none. */
 export function undoHistory() {
   const past: Group[] = [];
   let open: Group | null = null;
-  const start = (): Group => { const g = { back: [], stuck: false }; past.push(g); if (past.length > KEEP) past.shift(); return g; };
+  const entry = (): Group => {
+    if (!open) { open = { back: [], stuck: false }; past.push(open); if (past.length > KEEP) past.shift(); }
+    return open;
+  };
   return {
-    /** Opens an entry for a request; the result closes it. */
-    begin(): () => void { const g = open = start(); return () => { if (open === g) open = null; }; },
+    /** The visitor asked for something new: what follows is an entry of its own. */
+    next() { open = null; },
     /** Notes how to take back the change just made. A function that finds it already taken back gives false. */
-    add(f: () => unknown) { (open ?? start()).back.push(f); },
+    add(f: () => unknown) { entry().back.push(f); },
     /** Notes a change that can't be taken back, so "undo" says so instead of reaching past it. */
-    stuck() { (open ?? start()).stuck = true; },
+    stuck() { entry().stuck = true; },
     /** Takes back the newest request, its last change first, each finished before the next (a slider needs its window
      *  open to slide back). One that fails counts as having no way back. */
     async undo(): Promise<Undone> {

@@ -1,7 +1,7 @@
 import { openWindows, pageUpdate, type PageContext } from "@/lib/agent/context";
 import { think } from "./live";
 import { chatCover } from "./visible";
-import { windows } from "../wingsuit/scan";
+import { sweeping, windows } from "../wingsuit/scan";
 
 /** The page-context feed: while voice mode is live, keeps the session told what the visitor is looking at (section in
  *  view, open case sheet, design, open windows, how much of the page the chat panel covers) so "what am I looking at?" and "tell me more about this" work by voice.
@@ -18,6 +18,7 @@ let poke: (() => void) | null = null;
 export function startPageFeed(get: () => PageContext | undefined): () => void {
   let t: ReturnType<typeof setTimeout> | undefined;
   const send = () => {
+    if (sweeping()) { later(POKE_MS); return; } // a look switch hides what covers what
     const c = get();
     const text = c ? pageUpdate({ ...c, windows: openWindows(), chat: chatCover(), covered: windows() }) : "";
     if (text) think("page", text);

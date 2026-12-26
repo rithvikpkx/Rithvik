@@ -50,7 +50,9 @@ export default function Privacy() {
         <h2>Who sees it</h2>
         <p>
           Only Rithvik can read the stored data. It lives in a private database and private file storage; the site&rsquo;s hosting and database providers
-          (Vercel and Supabase) process it on his behalf. A conversation is shared only if you create a share link from the chat; that link works for 30 days
+          (Vercel and Supabase) process it on his behalf. <b>OpenAI</b> runs the models behind RAG: it receives what you type to RAG, the parts of the page it needs to act on,
+          dictation, the text it reads aloud, and the questions the memory summary is written from. In voice mode your microphone audio goes from your browser straight to OpenAI while the conversation is on.
+          <b>Resend</b> delivers the emails and meeting requests you send. A conversation is shared only if you create a share link from the chat; that link works for 30 days
           and hides emails and phone numbers.
         </p>
 

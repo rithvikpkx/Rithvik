@@ -9,16 +9,18 @@ import "../play/play.css";
 import Boundary from "./Boundary";
 
 // Each toy is its own chunk, so Web Audio and canvas code only load when its tab first opens.
-const Records = dynamic(() => import("../play/Records"), { ssr: false });
-const Artboard = dynamic(() => import("../play/Artboard"), { ssr: false });
-const Darkroom = dynamic(() => import("../play/Darkroom"), { ssr: false });
-const Galton = dynamic(() => import("../play/Galton"), { ssr: false });
-const Morph = dynamic(() => import("../play/Morph"), { ssr: false });
+/** Marks a toy whose code is still loading, so Wingsuit waits for its controls instead of planning without them. */
+const Busy = () => <span hidden aria-busy="true" />;
+const Records = dynamic(() => import("../play/Records"), { ssr: false, loading: Busy });
+const Artboard = dynamic(() => import("../play/Artboard"), { ssr: false, loading: Busy });
+const Darkroom = dynamic(() => import("../play/Darkroom"), { ssr: false, loading: Busy });
+const Galton = dynamic(() => import("../play/Galton"), { ssr: false, loading: Busy });
+const Morph = dynamic(() => import("../play/Morph"), { ssr: false, loading: Busy });
 const GAME_VIEWS = {
-  typeracer: dynamic(() => import("../play/TypeRacer"), { ssr: false }),
-  angle: dynamic(() => import("../play/Angle"), { ssr: false }),
-  dots: dynamic(() => import("../play/Dots"), { ssr: false }),
-  center: dynamic(() => import("../play/CenterDiv"), { ssr: false }),
+  typeracer: dynamic(() => import("../play/TypeRacer"), { ssr: false, loading: Busy }),
+  angle: dynamic(() => import("../play/Angle"), { ssr: false, loading: Busy }),
+  dots: dynamic(() => import("../play/Dots"), { ssr: false, loading: Busy }),
+  center: dynamic(() => import("../play/CenterDiv"), { ssr: false, loading: Busy }),
 } as const;
 
 const indexOf = (id?: string) => Math.max(0, PLAY.findIndex((p) => p.id === id));
