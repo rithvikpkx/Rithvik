@@ -25,7 +25,7 @@ export default function ResumeWalkBar({ doc, busy }: { doc: Document | null; bus
 
   // Which blocks of the page show each numbered line. A block that shows a phone number, a graduation date (the page's
   // own scrub only knows the "expected" kind) or the GPA is never pointed at.
-  const blocks = useMemo(() => (doc?.body ? leafBlocks(doc) : []), [doc]);
+  const blocks = useMemo(() => (doc?.body ? leafBlocks(doc.body) : []), [doc]);
   const hidden = useMemo(() => neverGlow(blocks.map((b) => b.textContent ?? "")), [blocks]);
   const at = useMemo(() => (walk ? alignLines(walk.lines.map(lineKey), blocks.map((b) => lineKey(b.textContent ?? ""))) : []), [walk, blocks]);
   const targets = useMemo(() => {

@@ -118,7 +118,10 @@ html.lite .agent::after { display: none; }
 .t-line > .t-res { grid-column: 2; } /* .t-interrupted is a bare log child: a column here once split the whole log in two */
 .t-res::before, .t-interrupted::before { content: var(--a-res) "  "; }
 .t-interrupted { margin: 0; font-size: 12.5px; }
-.t-sources { margin: -4px 0 0 22px; padding: 0; list-style: none; font: 400 12px/1.6 var(--a-mono); color: var(--a-muted); }
+.t-sources { margin: -4px 0 0 22px; font: 400 12px/1.6 var(--a-mono); color: var(--a-muted); }
+.t-sources summary { width: fit-content; cursor: pointer; }
+.t-sources summary:hover { color: var(--a-fg); }
+.t-sources ol { margin: 4px 0 0; padding: 0; list-style: none; }
 .t-sources .n { color: var(--a-accent); }
 /* cited-source highlight (components/site/agent/highlight.ts): outline + shadow only, so no layout shift */
 .agent-hl { outline: 2px solid color-mix(in srgb, var(--ui-accent, #ff4d8d) 45%, transparent); outline-offset: 4px; animation: agent-hl 1.6s cubic-bezier(.22, 1, .36, 1) forwards; }
@@ -129,6 +132,8 @@ html.lite .agent::after { display: none; }
 html.lite .agent-hl { animation: none; } /* static ring, removed by the timer */
 .t-sources button { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 .t-sources button:hover { color: var(--a-fg); }
+.t-sources .t-quote { display: block; margin: 1px 0 6px; padding-left: 10px; border-left: 2px solid var(--a-accent); text-align: left; text-decoration: none; }
+.t-quote q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; quotes: none; }
 .t-interrupted.warn { color: var(--a-accent); }
 .t-detail { margin: 0 0 6px; padding: 8px 12px; list-style: none; border: 1px solid var(--a-line); border-radius: 4px; font: 400 12.5px/1.6 var(--a-mono); overflow-wrap: anywhere; }
 .t-line > .t-facts { grid-column: 2; margin: 4px 0 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 14px; row-gap: 2px; font: 400 12.5px/1.6 var(--a-mono); }

@@ -12,7 +12,7 @@ const full: TranscriptItem[] = [
   { kind: "tool", name: "Rewrite", args: '"What has Rithvik built, and where?"', at: AT },
   { kind: "tool", name: "Search", args: 'site, "what has he built"', result: "3 records · BoilerFrame 0.81, Purdue 0.64", at: AT },
   { kind: "answer", text: "He built BoilerFrame [1].", at: AT },
-  { kind: "sources", items: [{ n: 1, label: "BoilerFrame", anchor: "project-boilerframe" }], at: AT },
+  { kind: "sources", items: [{ n: 1, label: "BoilerFrame", anchor: "project-boilerframe" }, { label: "Resume", quote: "Built a tracker." }], at: AT },
   { kind: "actions", buttons: [{ label: "↗ Open BoilerFrame", clicked: true }, { label: "Draft email", clicked: false }, { label: "Send meeting request", clicked: true }], detail: ["Name: Ada", "Times: Tue 10:00"], at: AT },
   { kind: "tool", name: "Calendar", args: "check_availability, 2026-08-18", result: "Free 10:00-11:00", at: AT },
   { kind: "suggest", chips: ["How did he learn it?", "  ", "What's next?"], at: AT },
@@ -35,6 +35,7 @@ test("includes the user message (line breaks kept), rewrite row and search row w
 test("one RAG heading per reply, with answer and footnote sources", () => {
   assert.equal(md.match(/### RAG/g)?.length, 1);
   assert.ok(md.includes("He built BoilerFrame [1]."));
+  assert.ok(md.includes('- [1] BoilerFrame\n- Resume: "Built a tracker."'));
   assert.ok(md.includes("_Sources_\n\n- [1] BoilerFrame"));
 });
 

@@ -15,7 +15,7 @@ export default function ResumeLab() {
   const run = async () => {
     const html = await fetch("/resume.html").then((r) => (r.ok ? r.text() : ""), () => "");
     const page = new DOMParser().parseFromString(html, "text/html");
-    const lines = resumeLines(leafBlocks(page).map((b) => b.textContent ?? "").join("\n"));
+    const lines = resumeLines(leafBlocks(page.body).map((b) => b.textContent ?? "").join("\n"));
     const starts = [1, ...[0.25, 0.5, 0.75].map((f) => Math.max(1, Math.round(lines.length * f)))];
     const walk = parseResumeWalk({ lines, steps: starts.map((from, k) => ({ from, to: Math.min(lines.length, from + 2),
       say: k ? `Sample step ${k + 1}: a few lines under ${sectionOf(lines, from) || "the resume"}.` : "A sample walk. It starts at the top of the resume." })) });

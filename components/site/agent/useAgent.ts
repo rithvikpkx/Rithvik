@@ -33,8 +33,9 @@ import { parseResumeWalk, RESUME_SHOWN } from "@/lib/agent/resume-walk";
 import { startResumeWalk } from "./resumeWalk";
 import { collectContext } from "@/lib/agent/context";
 import { citedNumbers } from "@/lib/agent/highlight";
+import { loadResume, prove, resumeReady } from "./proof";
 import { capOffers, MAX_OFFERS } from "@/lib/agent/offers";
-import { normalizeActions, type ChatAction } from "@/lib/chat-actions";
+import { isDeclineAnswer, normalizeActions, type ChatAction } from "@/lib/chat-actions";
 import { normalizeSuggestions, parseFrames, type AgentEvent, type Source } from "@/lib/suggestion-protocol";
 import { GAMES, PLAY } from "@/lib/play/games";
 import { createShareLink } from "@/app/agent/share-actions";
@@ -803,14 +804,16 @@ export function useAgent(host: Host) {
     const context = collectContext({ design: host.design?.current, caseSlug: host.caseSlug ?? undefined, selection: quote }, lookPoint());
     selection.current = { text: "", at: 0 }; // a quote applies to one question
     let sources: Source[] = [];
-    let answer = "";
+    let answer = "", acted = false; // acted: RAG did something on the page this turn
     const finish = () => {
       if (me.answered) return;
       me.answered = true;
       setBusySince(null);
       settle(answerIds.current);
-      const notes = cited(answer, sources);
-      if (notes.length) add({ kind: "sources", items: notes });
+      const refs = cited(answer, sources), no = isDeclineAnswer(answer), notes = no ? refs : prove(answer, refs, !acted);
+      const row = notes.length ? add({ kind: "sources", items: notes }) : null;
+      // an answer from the cache can beat the resume's lines here: they join the row when they come
+      if (row !== null && !no && !resumeReady()) void loadResume().then(() => patch(row, (i) => (i.kind === "sources" ? { ...i, items: prove(answer, refs, false) } : i)));
       flushOffers(); // the tools' proposals appear with the answer, not after the slower suggestions
       settleTurn(q, answer, at);
       const totalMs = Date.now() - at, to = leaving.current;
@@ -892,6 +895,7 @@ export function useAgent(host: Host) {
             add({ kind: "tool", name: "Cache", args: "semantic", result: `hit · answered ${formatAge(e.age)} ago` });
           } else if (e.t === "sources") sources = Array.isArray(e.items) ? e.items : [];
           else if (e.t === "tool") {
+            if (changesPage(e.name)) acted = true;
             const r = changesPage(e.name) ? inTurn(() => toolRef.current(e), wanted) : runTool(e);
             if (r instanceof Promise) void r.then(() => { if (wanted()) flushOffers(); }, () => { /* its row says so */ }); // a button proposed after the answer was out
           }

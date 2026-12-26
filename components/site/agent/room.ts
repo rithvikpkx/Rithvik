@@ -46,10 +46,12 @@ export function putAside(side: "left" | "right") {
   kit?.float(side);
   ours = !theirs;
 }
-/** Floats a docked, open chat to the side before a walk over the page starts: its controls take the dock's place. */
-export function stepAside() {
+/** Floats a docked, open chat to the side: before a walk over the page starts (its controls take the dock's place), or
+ *  for as long as `beside` is on screen. */
+export function stepAside(beside?: Element) {
   const chat = document.querySelector<HTMLElement>('.agent[data-open="true"]');
   if (chat && chat.dataset.detached !== "true" && innerWidth > 640) putAside("right");
+  if (beside) watch(beside);
 }
 /** Keeps the chat aside while a walk moves from one thing to the next; released, it goes back. */
 export function holdRoom(on: boolean) { held = on; if (!on) giveBack(); }
