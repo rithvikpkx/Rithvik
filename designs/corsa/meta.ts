@@ -9,5 +9,4 @@ export const META: DesignMeta = {
   swatch: ["#0B0B0D", "#F4F1EA", "#D40000", "#F6C400"], // ground, ink, accent, second
   cardFont: "\"Saira\", system-ui, sans-serif",
   fonts: "family=Saira:ital,wdth,wght@0,50..125,100..900;1,50..125,100..900&family=JetBrains+Mono:wght@400..700",
-  load: () => import("@/designs/corsa"),
 };

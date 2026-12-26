@@ -91,7 +91,7 @@ app/
   (v7)/core.css       — v7 base tokens, type, view-transition sweep, shared chrome primitives, lite toggle
   (plain)/            — /buffett (bare layout + page)
   (lab)/              — /lab/<stream> dev harnesses (noindex)
-  icon.tsx / apple-icon.tsx / opengraph-image.tsx
+  icon.svg, apple-icon.png, opengraph-image.png
   admin/actions.ts, admin/rag-actions.ts, admin/auth-helper.ts (requireAuth)
   api/chat/route.ts   — guard rails → rate limit → HyDE → match_primary + match_secondary → gpt-4o-mini stream → suggestions/actions trailer
   api/contact/route.ts — honeypot + validation + rate limit + Resend send
@@ -101,16 +101,16 @@ designs/
 components/
   site/               — SitePage, SiteProvider, DesignProvider, ActiveDesign, switcher/, ShaderCanvas, LiteToggle (lab only), Glyph, Clock,
                         EditModeOverlays, overlays/*, agent/*, case/*, windows/*, play/*, layout/*, tether/*, mark/*, graph/*
-  EditModeProvider, InlineLoginPanel, EditBar, EditMode.css, SecondaryContextPanel, EditableText, EditableTagList
-  ThemeProvider, ThemeStyleInjector, SimpleMarkdown
+  EditModeProvider, InlineLoginPanel, AdminBar, EditMode.css, SecondaryContextPanel
+  ThemeStyleInjector, SimpleMarkdown
 lib/
   content/            — Content type, fixture, toContent (tested), getContent (cached)
   designs/            — registry (+ tested), server (getPalettes, getLook), types
   shader/             — GLSL head, runtime (one context, uniforms), helpers (tested)
   agent/, graph/, play/ — pure logic for the agent, knowledge graph, games (tested)
-  assets/             — icons/logos, land, spinners/banner/commits, SITE_CREDITS
+  assets/             — icons/logos, land, spinners, SITE_CREDITS
   supabase-browser.ts / supabase-server.ts, rate-limit.ts (tested), openai.ts (tested), embeddings.ts, chunk-text.ts,
   suggestion-protocol.ts, rag-settings.ts, chat-actions.ts, action-links.ts, suggestions.ts, transcript.ts,
-  file-extractors.ts, sanitize-html.ts, themes.ts, words.ts, types.ts
+  file-extractors.ts, sanitize-html.ts, themes.ts, types.ts
 docs/plans/v4-overhaul.md (plan + status), step1-contract.md;  docs/mockups/v7/ (design source);  docs/explanations/rag-pipeline.md
 ```

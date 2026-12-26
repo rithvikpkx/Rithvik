@@ -49,6 +49,8 @@ asked to start building it into the real site on `dev` (Vercel preview). Next se
   no invented facts); calm density; hireable.
 
 ## Links and files
+The v3-v6 mockup sources were removed from the repo; get one back with `git checkout 86f1132 -- docs/mockups/v6`.
+
 - **v7 mockup (current):** https://claude.ai/artifact/GiBtDmZtV7hf7uLv7PrArV — sources in `docs/mockups/v7/` (contract
   `CONTRACT.md`, ten designs in `themes/`, generated assets in `assets/`). `?theme=<id>` opens a design.
 - **v6 mockup (previous):** https://claude.ai/artifact/QAeMB9v6S4zsUdLqgAjHDp — sources in `docs/mockups/v6/` (contract

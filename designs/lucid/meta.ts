@@ -111,5 +111,4 @@ export const META: DesignMeta = {
   cardFont: "\"Plus Jakarta Sans\", system-ui, sans-serif",
   fonts: "family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&family=Geist+Mono:wght@400..600",
   shader: { colors: ["#0B0C22", "#FF6B4A", "#2EC8FF", "#9A5BFF"], scale: 0.45, source: SHADER },
-  load: () => import("@/designs/lucid"),
 };

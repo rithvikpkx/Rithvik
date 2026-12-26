@@ -103,8 +103,7 @@ freezes to one still under `html.lite` / reduced motion.
   (`components/site/Clock.tsx`).
 
 ## Copy
-One-word titles, no eyebrows, no emoji, no exclamation marks. No counts hardcoded as words (use
-`countWord` from `lib/words.ts`). GitHub / LinkedIn / Email / Resume live only in the hero cloud and the Contact cloud.
+One-word titles, no eyebrows, no emoji, no exclamation marks. No counts hardcoded as words. GitHub / LinkedIn / Email / Resume live only in the hero cloud and the Contact cloud.
 
 ## Verify
 `tsc --noEmit`, `eslint designs/<id>`, `npm run check:anchors`, `next build --webpack`; then `?theme=<id>` at

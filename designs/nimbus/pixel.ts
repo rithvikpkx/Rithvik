@@ -17,10 +17,6 @@ export const SKIES: Record<SkyKey, { label: string; c: [string, string, string, 
 
 /** Sky band for a local hour (0..24). */
 export const skyOf = (h: number): SkyKey => (h >= 5 && h < 8 ? "dawn" : h >= 8 && h < 17 ? "day" : h >= 17 && h < 20 ? "dusk" : "night");
-/** Daytime test used by the forecast card and place clocks. */
-export const isDay = (h: number) => h >= 6 && h < 19;
-/** Current hour (0..23) in an IANA zone. */
-export const hourIn = (tz: string) => parseInt(new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: tz }).format(new Date()), 10) % 24;
 
 /** The visitor's hour, or `?hour=` for screenshots/QA. */
 export function visitorHour(search: string, now = new Date()): number {
@@ -64,31 +60,6 @@ function runs(g: Grid, map: Map = {}): string {
 }
 const svg = (g: Grid, map: Map, cls = "") => `<svg class="nb-px ${cls}" viewBox="0 0 ${g.w} ${g.h}" shape-rendering="crispEdges" aria-hidden="true" focusable="false">${runs(g, map)}</svg>`;
 
-/** Periodic value noise so drifting cloud strips loop seamlessly. */
-function noise(seed: number, period: number) {
-  const H = (x: number, y: number) => { x = ((x % period) + period) % period; let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 2246822519); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-  return (x: number, y: number) => {
-    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-    const a = H(xi, yi) + (H(xi + 1, yi) - H(xi, yi)) * u, b = H(xi, yi + 1) + (H(xi + 1, yi + 1) - H(xi, yi + 1)) * u; return a + (b - a) * v;
-  };
-}
-/** Three-octave periodic fbm. */
-function fbm1(seed: number, period: number) { const o = [noise(seed, period), noise(seed + 7, period * 2), noise(seed + 13, period * 4)]; return (x: number, y: number) => o[0](x, y) * 0.55 + o[1](x * 2, y * 2) * 0.3 + o[2](x * 4, y * 4) * 0.15; }
-// value 0..1 → sky(0) mid(1) pale(2) white(3), with checker blocks between neighbours
-const TONE = ["s", "m", "p", "w"];
-/** Quantises a value into one tone or a checker between two. */
-function tone(v: number) { const x = Math.max(0, Math.min(0.999, v)) * 3, lo = Math.floor(x), fr = x - lo; return fr < 0.34 ? TONE[lo] : fr < 0.66 ? "k" + lo + (lo + 1) : TONE[lo + 1]; }
-const MAPSKY: Map = { s: "p0", m: "p1", p: "p2", w: "p3", k01: "k01", k12: "k12", k23: "k23" };
-
-/** A stepped pixel-cloud edge: white page on top melting into sky below (flip for the reverse). */
-export function edgeSvg(seed: number, flip: boolean) {
-  const W = 192, R = 8, g = grid(W, R), N = fbm1(seed, 24);
-  for (let y = 0; y < R; y++) for (let x = 0; x < W; x++) {
-    const yy = flip ? R - 1 - y : y;
-    put(g, x, y, tone(1.25 - (yy / (R - 1)) * 1.5 + (N(x / 6, y / 3) - 0.5) * 1.15));
-  }
-  return `<svg class="nb-px" viewBox="0 0 ${W} ${R}" preserveAspectRatio="xMidYMid slice" shape-rendering="crispEdges" aria-hidden="true" focusable="false">${runs(g, MAPSKY)}</svg>`;
-}
 
 /** The checker patterns the k01/k12/k23 classes fill with. */
 export const DEFS = `<defs>${[["k01", "p0", "p1"], ["k12", "p1", "p2"], ["k23", "p2", "p3"]].map(([id, a, b]) => `<pattern id="nb-${id}" width=".5" height=".5" patternUnits="userSpaceOnUse"><rect width=".5" height=".5" class="${a}"/><rect width=".25" height=".25" class="${b}"/><rect x=".25" y=".25" width=".25" height=".25" class="${b}"/></pattern>`).join("")}</defs>`;

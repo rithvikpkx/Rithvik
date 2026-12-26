@@ -3,7 +3,6 @@
 // camera maths that turn the page's scroll into a walk. Everything is in stage units: the stage is 1000 units tall
 // and its bottom edge is the bottom of the viewport; motion.ts scales a unit to CSS px.
 
-export const INK = "#0c0b12", CREAM = "#f1e6ca", FIRE = "#f4a63c";
 /** Stage height, the reference width the dune spacing is tuned for, the walk's length and the widest viewport served. */
 export const STAGE = 1000, REF_W = 1600, CAM_MAX = 4200, VIEW_MAX = 3400;
 /** How fast each layer slides against the camera (1 = the ridge the walker is on). */
@@ -131,9 +130,6 @@ export function buildBand(o: BandSpec): Band {
   });
   return { len: o.len, dunes, art };
 }
-
-/** Pen widths per band, in units (the CSS turns them into px and never lets them fall under a visible hair). */
-export const PEN = { far: 1.1 * K, mid: 1.7 * K, near: 2.1 * K } as const;
 
 /** The three bands of the land: far ink dunes with a thin cream line, the cream strip the walker reads against, and
  *  the near ink ridge the walker is on. Each is as long as its share of the walk plus the widest viewport. */

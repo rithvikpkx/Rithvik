@@ -1,4 +1,3 @@
-import type { ComponentType } from "react";
 import type { Content } from "@/lib/content/types";
 
 /** One GPU shader per design (docs/mockups/v7/CONTRACT.md "Shader"). The runtime
@@ -32,5 +31,4 @@ export type DesignMeta = {
   cardFont: string;
   fonts?: string; // Google Fonts css2 query, no host
   shader?: ShaderSpec;
-  load: () => Promise<{ default: ComponentType<DesignProps> }>; // lazy (next/dynamic)
 };

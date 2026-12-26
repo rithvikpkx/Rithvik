@@ -5,7 +5,8 @@ import { flushSync } from "react-dom";
 import type { DesignMeta, DesignProps } from "@/lib/designs/types";
 import type { Theme } from "@/lib/types";
 import { ACCENT_KEY, DEFAULT_THEME_SLUG, THEME_STORAGE_KEY } from "@/lib/themes";
-import { DESIGNS, DESIGN_KEY, designById, fontsHref, htmlAttrsFor, isDarkColor, loadClassic } from "@/lib/designs/registry";
+import { DESIGNS, DESIGN_KEY, designById, fontsHref, htmlAttrsFor, isDarkColor } from "@/lib/designs/registry";
+import { LOAD_LOOK } from "./looks";
 import { useSite } from "./SiteProvider";
 
 /** A dial entry: one of the nine designs, or a legacy palette rendered by Classic. */
@@ -43,7 +44,7 @@ export function loadedDesign(layoutId: string): ComponentType<DesignProps> | und
 async function ensureLoaded(look: string) {
   const layoutId = htmlAttrsFor(look).design;
   if (loaded.has(layoutId)) return;
-  const mod = await (designById(look)?.load() ?? loadClassic());
+  const mod = await LOAD_LOOK[layoutId]();
   loaded.set(layoutId, mod.default);
 }
 

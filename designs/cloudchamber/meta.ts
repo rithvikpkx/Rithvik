@@ -242,5 +242,4 @@ export const META: DesignMeta = {
     source: BACKGROUND,
     points: { count: POINTS, vertex: VERTEX, fragment: FRAGMENT },
   },
-  load: () => import("@/designs/cloudchamber"),
 };
