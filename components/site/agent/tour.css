@@ -1,4 +1,4 @@
-/* The tour HUD (TourHud.tsx): a pill just above the agent dock, over the windows a stop opens (raised windows count up
+/* The tour HUD (WalkHud.tsx): a pill just above the agent dock, over the windows a stop opens (raised windows count up
    from z 94, windows/stack.ts) and under the toasts (120). It lives outside .agent, so it reads the shared --ui-*
    tokens directly. `bottom` is set from the dock's top edge. */
 .tour-hud { position: fixed; z-index: 110; left: 50%; bottom: 88px; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 6px;

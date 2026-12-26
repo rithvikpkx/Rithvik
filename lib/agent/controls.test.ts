@@ -146,7 +146,7 @@ test("controls: rateGate allows one change per 3 s and three per 10 s", () => {
   assert.ok(ok(10_000)); // the first has aged out
 });
 
-test("controls: screenCalls makes operate a button in typed chat, acts in voice, and keeps clear and export as buttons", async () => {
+test("controls: screenCalls acts at once, makes operate a button with Wingsuit off, and always keeps clear and export as buttons", async () => {
   const T = { projects: [], roles: [], games: [], looks: [], places: [], songs: 2 };
   const c = (args: unknown) => ({ id: "c1", name: "operate", arguments: JSON.stringify(args) });
   const voice = { immediate: true, live: true };

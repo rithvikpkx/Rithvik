@@ -12,8 +12,9 @@ export function leafBlocks(doc: Document): HTMLElement[] {
 }
 
 /** The ring over the active step: `point` moves it to a set of blocks and scrolls them into view (no blocks hides it),
+ *  its right edge kept clear of the `avoid` blocks beside them (a graduation date in the right-hand column),
  *  `pulse` makes it breathe while the walk narrates, `remove` takes it out of the page. */
-export type Glow = { point: (els: readonly HTMLElement[], calm: boolean) => void; pulse: (on: boolean) => void; remove: () => void };
+export type Glow = { point: (els: readonly HTMLElement[], calm: boolean, avoid?: readonly HTMLElement[]) => void; pulse: (on: boolean) => void; remove: () => void };
 
 // A highlighter's yellow, not the look's accent: the resume is black on white paper in every look, and an accent
 // picked for a dark theme can vanish on it. Multiplied, so the text under it stays black.
@@ -29,11 +30,14 @@ export function mountGlow(doc: Document): Glow | null {
   // absolute boxes start in this document (a positioned <body> would shift them)
   const layer = doc.createElement("div"), ring = doc.createElement("div");
   layer.setAttribute("aria-hidden", "true");
+  ring.dataset.walkRing = ""; // what Wingsuit's clone rests on (../agent/resumeWalk)
   Object.assign(layer.style, { position: "absolute", left: "0", top: "0", width: "0", height: "0", pointerEvents: "none" });
   Object.assign(ring.style, { position: "absolute", display: "none", borderRadius: "6px", background: FILL, mixBlendMode: "multiply", boxShadow: EDGE, pointerEvents: "none" });
   layer.appendChild(ring);
   doc.body.appendChild(layer);
-  let els: readonly HTMLElement[] = [];
+  let els: readonly HTMLElement[] = [], shy: readonly HTMLElement[] = [];
+  /** Where a block's words are (the block itself can be as wide as the page). */
+  const words = (e: HTMLElement) => { const r = doc.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
   let beat: Animation | null = null;
 
   /** Fits the ring around the current blocks; returns their box in the frame's viewport, or null when there are none. */
@@ -41,7 +45,9 @@ export function mountGlow(doc: Document): Glow | null {
     if (!els.length) { ring.style.display = "none"; return null; }
     const rs = els.map((e) => e.getBoundingClientRect()), o = layer.getBoundingClientRect();
     const left = Math.min(...rs.map((r) => r.left)), top = Math.min(...rs.map((r) => r.top));
-    const right = Math.max(...rs.map((r) => r.right)), bottom = Math.max(...rs.map((r) => r.bottom));
+    const bottom = Math.max(...rs.map((r) => r.bottom));
+    const beside = shy.map(words).filter((r) => r.width && r.bottom > top + 2 && r.top < bottom - 2 && r.left > left + 40).map((r) => r.left - 16);
+    const right = Math.min(Math.max(...rs.map((r) => r.right)), ...beside);
     // the window zooms the page to fit (fitResumeFrame): rects come back zoomed, and the ring's own styles get zoomed again
     const z = Number(doc.documentElement.style.zoom) || 1;
     Object.assign(ring.style, { display: "block", left: `${(left - o.left) / z - 6}px`, top: `${(top - o.top) / z - 3}px`, width: `${(right - left) / z + 12}px`, height: `${(bottom - top) / z + 6}px` });
@@ -51,9 +57,10 @@ export function mountGlow(doc: Document): Glow | null {
   win.addEventListener("resize", refit); // the window was resized: the page reflowed under the ring
 
   return {
-    point(next, calm) {
+    point(next, calm, avoid = []) {
       const first = ring.style.display === "none";
       els = next;
+      shy = avoid;
       // the ring slides from one part to the next; it appears in place, and never animates in calm mode
       ring.style.transition = calm || first ? "none" : ["left", "top", "width", "height"].map((p) => `${p} ${SLIDE}`).join(", ");
       const box = fit();

@@ -2,7 +2,7 @@
 import { speak, stopSpeaking } from "./speech";
 import { performAsync } from "./cursor";
 import { fly, forThePage, planAhead, planned, quickStep, setKit, stopFlying, undoFlight, type Outcome } from "../wingsuit/run";
-import { isCommand, type Reflex } from "@/lib/wingsuit/reflex";
+import { isCommand, isCorrection, walkWord, type Reflex } from "@/lib/wingsuit/reflex";
 import { sayOutcome } from "@/lib/wingsuit/say";
 import { keepSeen } from "../wingsuit/windows";
 import { windowEl } from "../windows/stack";
@@ -44,9 +44,14 @@ import { runSlash } from "./slash";
 import { answerStarter } from "./starters";
 import type { LookOutcome } from "../DesignProvider";
 import type { Design, Item, NewItem, Turn } from "./types";
-import { markActing, startTour, tourControl } from "./tour";
+import { stopAll } from "./stop";
+import { wingOn } from "../wingsuit/flight";
+import { showEach, startTour, type TourHost } from "./tour";
+import { markActing, walkControl, walkPlaying, walkRunning } from "./walk";
+import { makeRoom, putAside } from "./room";
 import { setCopilot } from "./copilot";
 import { isTourKind, type TourKind } from "@/lib/agent/tour";
+import { SHOW_KINDS, parseItems } from "@/lib/agent/show-each";
 import { tourChip } from "@/lib/agent/starters";
 
 /** What the agent needs from the surrounding site. */
@@ -86,6 +91,8 @@ const ACTION_MS = 15_000;
 const LOOK_WHY: Partial<Record<LookOutcome, string>> = {
   unknown: "that look isn't on this page", failed: "the look didn't load", replaced: "another look was picked meanwhile",
 };
+/** Voice tools that show one more thing: a third in one request is a walk done by hand, ahead of the voice. */
+const SHOWS = new Set(["switch_design", "open_project", "show_section"]);
 const shortOutcome = (o: Outcome) => clip(sayOutcome(o.text), 160);
 /** What the opening and closing buttons of arrange_window call each window. */
 const WINDOW_NAMES: Record<string, string> = { chat: "the chat", email: "the email window", resume: "the resume", play: "Play", project: "the project", code: "the code window" };
@@ -160,7 +167,9 @@ export function useAgent(host: Host) {
   }, [items, turns]);
   const run = useRef<Run | null>(null);
   const hIdx = useRef(-1);
-  const direct = useRef(false); // the typed message being answered asks for something to be done: its actions run at once
+  const direct = useRef(false); // the typed message being answered is a command: its actions run at once, Wingsuit on or off
+  const leaving = useRef<"/recruiter" | "/" | null>(null); // the page to cross to once the answer being written is out
+  const lastDone = useRef<{ q: string; at: number } | null>(null); // the last typed request Wingsuit carried out
   const flying = useRef(false); // Wingsuit is carrying out a typed request
   const offers = useRef<Offer[]>([]); // this turn's proposals, turned into one row of buttons when the turn ends
   const presses = useRef(new Map<number, Offer["go"]>()); // button id → its action (held here so rows stay plain data)
@@ -254,8 +263,9 @@ export function useAgent(host: Host) {
    *  chat, never behind it). On a phone the open panel covers the page, so it closes first. */
   const scroll = useCallback((ids: string[]) => {
     const el = ids.map((id) => document.getElementById(id)).find(Boolean);
-    if (el && panelCoversPage()) host.close();
-    if (el) void reveal(el, "start");
+    if (!el) return;
+    if (panelCoversPage()) host.close();
+    void makeRoom(el, true).then(() => reveal(el, "start"));
   }, [host]);
 
   /** A scroll target's display name for its button. */
@@ -268,17 +278,8 @@ export function useAgent(host: Host) {
   /** Opens the composer from the agent, tagged with this conversation so the email's owner-only context links to it. */
   const compose = useCallback((subject?: string, body?: string) => host.openComposer(subject, body, { agentSessionId: readSession() ?? undefined }), [host]);
 
-  /** Turns a fallback server action (a record name, never a URL the model wrote) into an offer. */
-  const offerAction = useCallback((a: ChatAction) => {
-    if (a.type === "open_link") return offer(`link:${a.url}`, a.label.includes("↗") ? a.label : `${a.label} ↗`, () => { window.open(a.url, "_blank", "noopener,noreferrer"); });
-    if (a.type === "open_composer") return offer("compose", "Draft email", () => compose(""));
-    const r = resolveTarget(a.target);
-    if (r.kind === "case") {
-      const title = host.content.projects.find((p) => p.slug === r.slug)?.title;
-      if (title) return offer(`case:${r.slug}`, `↗ Open ${title}`, () => host.openCase(r.slug));
-    }
-    offer(`scroll:${a.target}`, `↓ Go to ${sectionName(a.target)}`, () => scroll(r.kind === "scroll" ? r.ids : ["work", "top"]));
-  }, [offer, compose, host, scroll, sectionName]);
+  /** Offers an external link as a button (its URL comes from the database, never from the model). */
+  const offerLink = useCallback((a: ChatAction) => offer(`link:${a.url}`, `${a.label} ↗`, () => { window.open(a.url, "_blank", "noopener,noreferrer"); }), [offer]);
 
   /** Sends a meeting request the visitor just clicked Send on; the row shows the outcome. Only ever called from that
    *  button. Resolves to whether it went, so a failed send leaves the button clickable for a retry. */
@@ -300,15 +301,14 @@ export function useAgent(host: Host) {
     }
   }, [add, patch]);
 
-  // A tour outlives the render that started it, so it reads the newest host when it acts.
+  // A walk outlives the render that started it, so it reads the newest host when it acts.
   const hostRef = useRef(host);
   useEffect(() => { hostRef.current = host; });
-  /** Starts a tour on the page; typed chat captions each stop in the log. `ok` false: it didn't start, `reply` says why. */
-  const beginTour = useCallback((kind: TourKind, focus?: string) => startTour(kind, {
+  /** What tours and one-by-one walks use of the page. */
+  const walkHost = useCallback((): TourHost => ({
     content: hostRef.current.content, openCase: (s) => hostRef.current.openCase(s), openResume: () => hostRef.current.openResume(),
     closeLayer: (k) => { hostRef.current.arrange?.({ window: k === "case" ? "project" : k, action: "close" }); },
     hidePanel: () => hostRef.current.close(),
-    asidePanel: () => { hostRef.current.arrange?.({ window: "chat", spot: "right", size: "small" }); },
     openPlay: (id) => hostRef.current.openPlay(id), setLite: (on) => hostRef.current.setLite(on),
     looks: () => {
       const d = hostRef.current.design;
@@ -316,7 +316,11 @@ export function useAgent(host: Host) {
       return { current: d.current, set: (id) => d.setDesign(id, undefined, { silent: true }), // the tour's line names it; no toast
         offered: d.entries.flatMap((x) => (x.kind === "design" ? [{ id: x.id, name: x.meta.name }] : [])) };
     },
-  }, { focus, caption: (text) => add({ kind: "answer", text, streaming: false }) }), [add]);
+  }), []);
+  /** Typed chat keeps each line of a walk in the log. */
+  const caption = useCallback((text: string) => { add({ kind: "answer", text, streaming: false }); }, [add]);
+  /** Starts a tour on the page. `ok` false: it didn't start, `reply` says why. */
+  const beginTour = useCallback((kind: TourKind, focus?: string) => startTour(kind, walkHost(), { focus, caption }), [walkHost, caption]);
   /** A tour the visitor asked for directly (/tour, the starter chip): it starts at once, logged as a row. */
   const tourNow = useCallback((kind: TourKind) => {
     const r = beginTour(kind);
@@ -324,19 +328,17 @@ export function useAgent(host: Host) {
   }, [add, beginTour]);
 
   /** Handles a model tool call the server already validated; the client re-checks names against content.
-   *  Typed chat: side effects only become buttons, so nothing happens until the visitor clicks. Voice mode (`now`):
-   *  the visitor asked out loud, so they happen at once with a tool row (recruiter mode too: RAG asked first and the
-   *  visitor said yes), except a meeting request, which still waits for a click. `e.payload` is the server-built structure of a tool that has
+   *  Voice mode (`now`), Wingsuit on, or a typed command: the visitor's go-ahead, so it happens at once with a tool row.
+   *  With Wingsuit off, what the model proposes in typed chat becomes a button instead. A meeting request, clearing the
+   *  artboard and exports always wait for a click. `e.payload` is the server-built structure of a tool that has
    *  one (ValidCall.payload; rebuild it with the feature's parser). A case may return the result text for the voice
    *  model (or a promise of it), e.g. a toy's own state line; liveTool then sends that instead of the server's reply. */
   const runTool = useCallback((e: ToolEvent, now = false): void | string | Promise<string> => {
     const a = e.args ?? {};
     const tool = { name: pascal(e.name), args: Object.values(a).map((v) => clip(String(v), 40)).join(", ") };
-    // a typed command ("open the resume") is the visitor's go-ahead, like asking out loud; anything else RAG proposes
-    // stays a button. Either way Wingsuit's clone shows the action on the page (./cursor)
-    const cursor = !now && direct.current;
+    const acts = now || direct.current || wingOn();
     const act: typeof offer = (key, label, go, extra) => {
-      if (!(now || cursor) || extra?.once) return offer(key, label, go, extra);
+      if (!acts || extra?.once) return offer(key, label, go, extra);
       const mine = () => { markActing(); return go(); }; // what RAG opens itself never prompts a co-pilot remark
       void performAsync(e.name, a, mine);
       add({ kind: "tool", name: tool.name, args: tool.args, result: label.replace(/^[↗↓]\s*/, "") });
@@ -351,9 +353,15 @@ export function useAgent(host: Host) {
     /** act() for something the page can check: at once, it resolves only after `check` sees the effect (or gives up), so
      *  neither the row nor RAG claims an action that didn't happen. */
     const actChecked = (key: string, label: string, go: () => void, check: Check): void | Promise<string> => {
-      if (!(now || cursor)) return offer(key, label, go);
+      if (!acts) return offer(key, label, go);
       const mine = () => { markActing(); go(); };
       return performAsync(e.name, a, mine).then(() => settled(check)).then((why) => { if (!why && OPENS[key.split(":")[0]]) keepSeen(OPENS[key.split(":")[0]]); return why; }).then((why) => report(label.replace(/^[↗↓]\s*/, ""), why));
+    };
+    /** Goes into or out of recruiter mode: by voice once RAG has finished its sentence, typed once the answer is out. */
+    const cross = (path: "/recruiter" | "/", key: string, label: string) => {
+      if (!acts) return offer(key, label, () => crossTo(path));
+      add({ kind: "tool", name: tool.name, args: tool.args, result: label });
+      if (run.current && !now) leaving.current = path; else crossTo(path);
     };
     /** Nothing to act on here: the voice hears why (never the server's "done"); typed chat just offers nothing. */
     const cannot = (why: string) => (now ? `Rejected: ${why}` : undefined);
@@ -385,10 +393,10 @@ export function useAgent(host: Host) {
         setUsage((p) => ({ ...p, memory: false }));
         return;
       case "arrange_window":
-        // opening or closing a window is a side effect like the others: a button (at once in voice/cursor mode)
+        // opening or closing a window is a side effect like the others
         if (a.action === "open" || a.action === "close") {
           const key = a.action === "close" ? `close:${a.window}` : OPEN_KEYS[a.window] ?? `open:${a.window}`;
-          if (a.action === "close" && (now || cursor) && !windowOpen(a.window)) return report(`Close ${WINDOW_NAMES[a.window] ?? a.window}`, "it isn't open");
+          if (a.action === "close" && acts && !windowOpen(a.window)) return report(`Close ${WINDOW_NAMES[a.window] ?? a.window}`, "it isn't open");
           let why = "";
           return actChecked(key, `${a.action === "open" ? "Open" : "Close"} ${WINDOW_NAMES[a.window] ?? a.window}`,
             () => { why = refusal(host.arrange?.(a) ?? "Rejected: windows can't be arranged on this page."); },
@@ -424,7 +432,7 @@ export function useAgent(host: Host) {
           add({ kind: "tool", name: tool.name, args: a.id, result: `Applied ${name}` }, () => { void d.setDesign(prev); });
           return outcomeReply(`switched to ${name}`, "");
         };
-        if (!(now || cursor)) { offer(`design:${a.id}`, `Switch to ${name}`, () => { void change(); }); return; }
+        if (!acts) { offer(`design:${a.id}`, `Switch to ${name}`, () => { void change(); }); return; }
         return (async () => {
           // acting at once, the agent may not flash the page (one look change per 3 s, three per 10 s): wait the turn
           if (hostRef.current.design?.current !== a.id && !(await lookTurn())) {
@@ -465,28 +473,19 @@ export function useAgent(host: Host) {
       case "open_recruiter_mode": {
         // already there: say so, or the voice would announce a switch that never comes
         if (location.pathname === "/recruiter") return now ? "Rejected: the visitor is already in recruiter mode." : undefined;
-        const go = () => crossTo("/recruiter");
-        // by voice RAG asked out loud and the visitor said yes, so it switches over (no button, a tool row like the
-        // other voice actions); typed chat and cursor mode keep the button, since leaving the page there is a click
-        if (now && liveActive()) { add({ kind: "tool", name: tool.name, args: tool.args, result: "Switching to recruiter mode" }); go(); }
-        else offer("recruiter", "Open recruiter mode", go);
-        return;
+        return cross("/recruiter", "recruiter", "Open recruiter mode"); // RAG asked first and the visitor said yes
       }
       case "exit_recruiter_mode": { // the way back out, the same way in
         if (location.pathname !== "/recruiter") return now ? "Rejected: the visitor is already on the full site, not in recruiter mode." : undefined;
-        const go = () => crossTo("/");
-        if (now && liveActive()) { add({ kind: "tool", name: tool.name, args: tool.args, result: "Back to the full site" }); go(); }
-        else offer("full-site", "Back to the full site", go);
-        return;
+        return cross("/", "full-site", "Back to the full site");
       }
       case "operate": { // a toy, the open project or performance mode, through the toy bus (components/site/play/bus.ts)
         const label = operateLabel(a);
         if (!label) return now ? "Rejected: the page can't do that." : undefined; // never let the server's "done" stand
         const run = () => { play("click"); return operate(a.target, a.action, a, host); };
         const why = (r: string) => (r.startsWith("Rejected") ? r.replace(/^Rejected:\s*/, "") : "");
-        // typed chat, and always for clearing the artboard or an export: a button, so nothing runs until the visitor clicks
-        if (!(now || cursor) || needsClick(a)) { offer(`op:${label}`, label, () => { void run().then((r) => { if (why(r)) host.toast(why(r)); }); }); return; }
-        // voice (and cursor mode): at once. The row is added once the toy answers, so a refusal ("no project window is
+        if (!acts || needsClick(a)) { offer(`op:${label}`, label, () => { void run().then((r) => { if (why(r)) host.toast(why(r)); }); }); return; }
+        // The row is added once the toy answers, so a refusal ("no project window is
         // open") never shows as done; the toy's state line goes back to the voice model and is offered as an aside.
         return new Promise<string>((done) => {
           const go = () => {
@@ -494,6 +493,7 @@ export function useAgent(host: Host) {
               add({ kind: "tool", name: tool.name, args: tool.args, result: why(r) || label });
               done(r);
               if (now && !why(r)) comment(r);
+              if (!now && why(r)) host.toast(why(r)); // typed: the answer's text is already out
             });
           };
           void performAsync(e.name, a, go);
@@ -523,7 +523,7 @@ export function useAgent(host: Host) {
         return actChecked(`game:${g.id}`, `Play ${g.name}`, () => host.openPlay(g.id), () => document.getElementById(`play-tab-${g.id}`)?.getAttribute("aria-selected") === "true");
       }
       case "draft_email":
-        if (now || cursor) { // the clone opens an empty draft and types it in front of the visitor
+        if (acts) { // the clone opens an empty draft and types it in front of the visitor
           return performAsync(e.name, a, () => {}, { open: () => compose("", ""), subject: a.subject ?? "", body: a.body ?? "" })
             .then(() => settled(() => windowOpen("email"))).then((why) => report("Typed the draft into the email window (not sent)", why));
         }
@@ -536,10 +536,14 @@ export function useAgent(host: Host) {
       case "use_site": { // several steps, or a control no other tool covers: Wingsuit plans it from what is on the page
         const goal = a.goal ?? "";
         if (!goal) return cannot("nothing was asked for.");
-        if (!(now || cursor)) { offer(`wing:${goal}`, `Do it: ${clip(goal, 40)}`, () => { void fly(goal); }); return; }
-        return fly(goal).then((o) => { const r = o.text || "Rejected: that isn't something to do on the page. Answer in words."; add({ kind: "tool", name: "Wingsuit", args: clip(goal, 60), result: shortOutcome(o) }); return r; });
+        if (!acts) { offer(`wing:${goal}`, `Do it: ${clip(goal, 40)}`, () => { void fly(goal); }); return; }
+        return fly(goal).then((o) => {
+          add({ kind: "tool", name: "Wingsuit", args: clip(goal, 60), result: o.none ? "Nothing to do on the page" : shortOutcome(o) });
+          if (!now && !o.none) add({ kind: "answer", text: sayOutcome(o.text), streaming: false }); // typed: the model answered before this was known
+          return o.text || "Rejected: that isn't something to do on the page. Answer in words.";
+        });
       }
-      case "start_tour": { // typed: a "Start the tour" button; voice: at once, and the voice hears the tour's own reply
+      case "start_tour": { // the voice hears the tour's own reply
         if (!isTourKind(a.kind)) return;
         const kind = a.kind, focus = a.focus;
         if (!now) { act("tour", "Start the tour", () => { const r = beginTour(kind, focus); if (!r.ok) add({ kind: "note", text: r.reply }); }); return; }
@@ -547,8 +551,15 @@ export function useAgent(host: Host) {
         add({ kind: "tool", name: tool.name, args: tool.args, result: r.ok ? `Narrating the ${kind} tour` : r.reply });
         return r.reply;
       }
-      case "tour_control": { // steering a tour already on screen: applies at once
-        const r = tourControl(a.action ?? "");
+      case "show_each": { // looks, projects or roles one by one, each with its line (./tour)
+        const what = SHOW_KINDS.find((k) => k === a.what), items = parseItems(e.payload) ?? undefined; // the page trusts no frame
+        if (!what) return cannot("that can't be shown one by one.");
+        const start = () => { const r = showEach(what, items, walkHost(), caption); add({ kind: "tool", name: tool.name, args: tool.args, result: r.ok ? `Showing ${what} one by one` : r.reply }); return r.reply; };
+        if (!acts) { offer(`show:${what}`, `Show the ${what} one by one`, () => { start(); }); return; }
+        return start();
+      }
+      case "tour_control": { // steering a walk already on screen: applies at once
+        const r = walkControl(a.action ?? "");
         add({ kind: "tool", name: tool.name, args: tool.args, result: r });
         return r;
       }
@@ -559,7 +570,7 @@ export function useAgent(host: Host) {
         return on ? "Co-pilot remarks are on." : "Co-pilot remarks are off: no more unprompted remarks. Say so in a few words.";
       }
     }
-  }, [add, offer, compose, host, scroll, sectionName, sendMeeting, beginTour]);
+  }, [add, offer, compose, host, scroll, sectionName, sendMeeting, beginTour, walkHost, caption]);
 
   /** Copies text and says how it went (a toast either way). Resolves to whether the clipboard took it. */
   const copy = useCallback(async (text: string, msg: string): Promise<boolean> => {
@@ -671,6 +682,7 @@ export function useAgent(host: Host) {
   const interrupt = useCallback(() => {
     stopSpeaking(); // a new question or Esc silences any reply being read aloud
     if (flying.current) { stopFlying(); flying.current = false; setBusySince(null); }
+    leaving.current = null;
     const r = run.current;
     if (!r) return;
     run.current = null;
@@ -686,6 +698,7 @@ export function useAgent(host: Host) {
     run.current = me;
     answerIds.current = [];
     offers.current = [];
+    leaving.current = null;
     shown.current = { row: null, keys: [] };
     setBusySince(Date.now());
     const gone = () => run.current !== me; // interrupted or cleared: stop touching the transcript
@@ -706,8 +719,9 @@ export function useAgent(host: Host) {
       if (notes.length) add({ kind: "sources", items: notes });
       flushOffers(); // the tools' proposals appear with the answer, not after the slower suggestions
       setTurns((p) => [...p, { q, a: answer, suggestions: [], at }]);
-      const totalMs = Date.now() - at;
+      const totalMs = Date.now() - at, to = leaving.current;
       setUsage((p) => ({ ...p, totalMs }));
+      if (to) setTimeout(() => crossTo(to), 1200); // time to read the last line, and for saveLog to carry it over
     };
     try {
       const res = await fetch("/api/chat", {
@@ -723,7 +737,8 @@ export function useAgent(host: Host) {
           context,
           sessionId: readSession() ?? undefined,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-          cursor: direct.current, // a command: actions happen at once, so the model shouldn't talk about buttons
+          acts: direct.current || wingOn(), // off: actions become buttons, and the model should say so
+          command: direct.current,
         }),
       });
       if (gone()) return;
@@ -791,8 +806,8 @@ export function useAgent(host: Host) {
           else if (e.t === "trailer") {
             const used = Number(e.usage?.total_tokens);
             if (used > 0) setUsage((p) => ({ ...p, tokens: p.tokens + used, lastTokens: used }));
-            normalizeActions(e.actions).forEach(offerAction);
-            flushOffers(); // fallback buttons join the row (or start it), ahead of the follow-up chips
+            normalizeActions(e.actions).forEach(offerLink);
+            flushOffers(); // the links join the row (or start it), ahead of the follow-up chips
             const chips = normalizeSuggestions(e.suggestions);
             if (chips.length) {
               setTurns((t) => t.map((x) => (x.at === at ? { ...x, suggestions: chips } : x)));
@@ -817,25 +832,28 @@ export function useAgent(host: Host) {
         setBusySince(null);
       }
     }
-  }, [add, host, patch, offerAction, flushOffers, runTool, settle, turns]);
+  }, [add, host, patch, offerLink, flushOffers, runTool, settle, turns]);
 
   /** A typed command: the reflex or the planner carries it out on the page. When it turns out not to be something to do
    *  there, the chat answers it as usual. */
   const command = useCallback(async (q: string, quick?: Reflex) => {
+    const before = lastDone.current; // a correction ("you didn't pick the song") needs the request it is about
+    const goal = !quick && before && isCorrection(q) ? `${q} (they are correcting this earlier request: "${before.q}")` : q;
     const at = Date.now();
     const say = (a: string) => { add({ kind: "answer", text: a, streaming: false }); void speak(a); setTurns((p) => [...p, { q, a, suggestions: [], at }]); };
-    if (quick?.do === "stop") { stopFlying(); say("Stopped."); return; }
+    if (quick?.do === "stop") { say(stopAll() ? "Stopped." : "Nothing is running."); return; }
     if (quick?.do === "undo") {
       say(undoFlight() ? "Undone." : "There's nothing to undo.");
       return;
     }
     flying.current = true;
     setBusySince(at);
-    const o = await fly(q, quick);
+    const o = await fly(goal, quick);
     if (!flying.current) return; // interrupted meanwhile
     flying.current = false;
     setBusySince(null);
     if (o.none) { void converse(q); return; }
+    lastDone.current = { q, at: Date.now() };
     say(sayOutcome(o.text));
   }, [add, converse]);
 
@@ -860,8 +878,8 @@ export function useAgent(host: Host) {
   const submit = useCallback((raw: string): boolean => {
     const q = raw.trim();
     if (!q) return false;
-    const isSlash = q.startsWith("/"), chip = tourChip(q);
-    if (!isSlash && cooldown && cooldown.until > Date.now()) {
+    const isSlash = q.startsWith("/"), chip = tourChip(q), steer = walkRunning() ? walkWord(q) : null;
+    if (!isSlash && !steer && cooldown && cooldown.until > Date.now()) {
       add({ kind: "note", tone: "warn", text: "Rate limited. Slash commands still work; questions resume when the timer clears." });
       return false;
     }
@@ -882,9 +900,10 @@ export function useAgent(host: Host) {
         forget: () => void forgetMe(), tour: tourNow,
       });
     }
+    else if (steer) add({ kind: "tool", name: "Walk", args: steer, result: walkControl(steer).replace(" The site says the lines; add nothing.", "") });
     else if (chip) tourNow(chip); // a tour chip: the visitor's own click starts it
     // Starter chips answer instantly from content, with no /api/chat call.
-    else if (forThePage(q) || quickStep(q)) { direct.current = true; void command(q, quickStep(q) ?? undefined); }
+    else if (forThePage(q) || quickStep(q) || (lastDone.current && Date.now() - lastDone.current.at < 90_000 && isCorrection(q))) { direct.current = true; void command(q, quickStep(q) ?? undefined); }
     else if (!answerStarter(q, host.content, add, (a) => setTurns((p) => [...p, { q, a, suggestions: [], at: Date.now() }]))) void converse(q);
     return true;
   }, [add, clear, command, compose, converse, cooldown, copy, exportMd, downloadChat, forgetMe, history, host, interrupt, items, scroll, sessionId, share, showUsage, turns, tourNow]);
@@ -916,7 +935,7 @@ export function useAgent(host: Host) {
         looks: host.design?.entries.map((e) => ({ id: e.id, name: e.kind === "design" ? e.meta.name : e.name })) ?? [],
         toys: PLAY.map((p) => ({ id: p.id, name: p.name })), windows: [],
       }),
-      aside: (side) => { host.arrange?.({ window: "chat", spot: side, size: "small" }); },
+      aside: putAside,
       row: (name, args, result) => { add({ kind: "tool", name, args, result }); },
       undo: () => { const last = [...undos.current.keys()].at(-1); if (last === undefined) return false; undo(last); return true; },
     });
@@ -968,7 +987,11 @@ export function useAgent(host: Host) {
     if (!planned(ask)) return null;
     return fly(ask.trim()).then((o) => { rescued.current = { at: Date.now(), text: o.text }; add({ kind: "tool", name: "Wingsuit", args: clip(ask.trim(), 60), result: shortOutcome(o) }); liveTools.current.push({ name: "rescued", result: o.text }); return o.text; });
   }, [add]);
+  const showsNow = useRef(0); // things shown since the visitor last spoke
   const liveTool = useCallback(async (name: string, args: string): Promise<string> => {
+    const show = SHOWS.has(name) || (name === "operate" && /"(?:next|prev)"/.test(args) && /"case"/.test(args));
+    if ((show || name === "use_site") && walkPlaying()) return "Rejected: the page is showing things one by one right now and says the lines itself. Add nothing; tour_control pauses or stops it.";
+    if (show && ++showsNow.current > 2) return "Rejected: that would run ahead of your voice. Call show_each once instead: the page shows them one by one and says a line over each.";
     // the page has just done this itself (liveRescue): a late hand-over of the same request must not do it twice
     const r = rescued.current;
     rescued.current = null;
@@ -1013,6 +1036,7 @@ export function useAgent(host: Host) {
     let heard = "", at = 0, t: ReturnType<typeof setTimeout> | undefined;
     const off = onLive((e) => {
       if (e.t !== "in") return;
+      showsNow.current = 0;
       heard = (performance.now() - at > SAME_REQUEST_MS ? e.text : heard + e.text).slice(-300);
       at = performance.now();
       clearTimeout(t);

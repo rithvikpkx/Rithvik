@@ -1,10 +1,12 @@
 import { adminHeaders } from "@/lib/admin-tab";
 import { mapText, type Control } from "@/lib/wingsuit/map";
 import { MAX_STEPS, parseStep, takeLines, type Step } from "@/lib/wingsuit/steps";
-import { isCommand, namesControl, reflex, wantsWords, type Known } from "@/lib/wingsuit/reflex";
-import { markActing } from "../agent/tour";
-import { calm, panelInTheWay, reveal, spotOf } from "../agent/visible";
+import { isCommand, namesControl, reflex, wantsWalk, wantsWords, type Known } from "@/lib/wingsuit/reflex";
+import { makeRoom } from "../agent/room";
+import { markActing } from "../agent/walk";
+import { calm, reveal, spotOf } from "../agent/visible";
 import { place, raise } from "../windows/stack";
+import { onStop } from "../agent/stop";
 import { Halt, encircleAll, goHome, halt, highlight, inUse, press, setBusy, slide, typeInto, waiting, yourTurn } from "./flight";
 import { findText, pageWords, resolve, scan, scene, windows } from "./scan";
 import { keepSeen } from "./windows";
@@ -35,7 +37,10 @@ const ok = (did: string) => `Done: ${did}`;
 const no = (why: string) => `Rejected: ${why}`;
 const refused = (r: string) => r.startsWith("Rejected");
 let turn = 0; // the newest request; an older one stops at its next step
-let clearMarks: (() => void) | null = null, undoLast: (() => void) | null = null;
+let clearMarks: (() => void) | null = null;
+/** How to take back what each request changed, newest request last. */
+const undos: (() => void)[][] = [];
+const undoable = (f: () => void) => { undos.at(-1)?.push(f); };
 
 /** Watches for a change on the page while `f` runs and shortly after: whether anything a visitor would notice happened. */
 async function changes(f: () => Promise<void>): Promise<boolean> {
@@ -67,6 +72,16 @@ async function bring(el: Element, kit: Kit): Promise<boolean> {
     if (await reveal(el)) return true;
   }
   return spotOf(el) !== null;
+}
+/** Scrolls so several things on the page are in view at once when they fit, and moves the chat off them. */
+async function together(els: Element[]) {
+  const free = els.filter((e) => !e.closest("[data-win], .agent, .ly-head"));
+  await makeRoom(free);
+  if (free.length < 2 || free.every((e) => spotOf(e))) return;
+  const r = free.map((e) => e.getBoundingClientRect()), top = Math.min(...r.map((x) => x.top)), bottom = Math.max(...r.map((x) => x.bottom));
+  if (bottom - top > innerHeight - 160) return;
+  window.scrollBy({ top: (top + bottom - innerHeight) / 2, behavior: "auto" });
+  await makeRoom(free);
 }
 /** The side of the screen `el` isn't on. */
 const away = (el: Element) => { const r = el.getBoundingClientRect(); return r.left + r.width / 2 > innerWidth / 2 ? "left" as const : "right" as const; };
@@ -102,7 +117,6 @@ async function exec(s: Step, kit: Kit, early: (text: string) => void): Promise<s
   const target = "ref" in s ? resolve(s.ref) : null;
   if ("ref" in s && !target) return no(`${s.ref} isn't on the page right now`);
   const el = target?.el, c = target?.c;
-  if ((s.do === "point" || s.do === "mark") && panelInTheWay()) { const t = s.do === "point" ? resolve(s.refs[0])?.el : null; kit.aside(t ? away(t) : "right"); await new Promise((r) => setTimeout(r, 120)); }
   if (el) await bring(el, kit);
   for (let i = 0; el && (el as HTMLButtonElement).disabled && i < 20; i++) await new Promise((r) => setTimeout(r, 50)); // a button may wake once its form is filled
   if (el && (el as HTMLButtonElement).disabled) return no(`"${c!.label}" can't be used right now`);
@@ -110,6 +124,9 @@ async function exec(s: Step, kit: Kit, early: (text: string) => void): Promise<s
     case "click": {
       if (c!.theirs) return theirTurn(el!, c!, `This one is yours: press "${c!.label}" when you're ready.`, early);
       const moved = await changes(() => press(el!, () => { markActing(); (el as HTMLElement).click(); }));
+      // a button that turned into its opposite (Play to Pause, open to closed) is taken back by pressing it again
+      const after = resolve(s.ref);
+      if (after?.el === el && (after!.c.label !== c!.label || after!.c.state !== c!.state)) undoable(() => (el as HTMLElement).click());
       return moved ? ok(`pressed "${c!.label}"`) : `Done: pressed "${c!.label}", but nothing on the page visibly changed.`;
     }
     case "set": {
@@ -118,7 +135,7 @@ async function exec(s: Step, kit: Kit, early: (text: string) => void): Promise<s
         if (!/^\d+$/.test(s.to)) return no(`"${c!.label}" takes a number from 0 to 100`);
         const r = await setSlider(el!, Number(s.to));
         if (Math.abs(r.now - Number(s.to)) > 4) return no(`"${c!.label}" stopped at ${r.now}%`);
-        undoLast = () => void setSlider(el!, r.from);
+        undoable(() => void setSlider(el!, r.from));
         return ok(`set "${c!.label}" to ${r.now}%`);
       }
       if (c!.state === s.to) return ok(`"${c!.label}" is already ${s.to}`);
@@ -126,26 +143,39 @@ async function exec(s: Step, kit: Kit, early: (text: string) => void): Promise<s
       await press(el!, () => (el as HTMLElement).click());
       for (let i = 0; i < 10 && resolve(s.ref)?.c.state !== s.to; i++) await new Promise((r) => setTimeout(r, 50));
       if (resolve(s.ref)?.c.state !== s.to) return no(`"${c!.label}" didn't turn ${s.to}`);
-      undoLast = () => (el as HTMLElement).click();
+      undoable(() => (el as HTMLElement).click());
       return ok(`turned "${c!.label}" ${s.to}`);
     }
     case "type": {
       if (c!.role !== "field" || c!.theirs || !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return no(`"${c!.label}" can't be typed into`);
       if (el.value && document.activeElement === el) return no("the visitor is typing there");
+      const was = el.value;
       await typeInto(el, s.text);
+      undoable(() => void typeInto(el, was));
       return el.value.length >= Math.min(s.text.length, 1) ? ok(`typed into "${c!.label}"`) : no(`"${c!.label}" didn't take the text`);
     }
     case "wait": return theirTurn(el!, c!, s.note, early);
-    case "open":
-      return (s.what === "project" ? kit.tool("open_project", { slug: s.id! }) : s.what === "resume" ? kit.tool("open_resume", {}) : s.what === "play" && s.id ? kit.tool("open_toy", { id: s.id }) : kit.tool("arrange_window", { window: s.what, action: "open" }));
-    case "close": return kit.tool("arrange_window", { window: s.win, action: "close" });
+    case "dock": return kit.tool("arrange_window", { window: "chat", action: "dock" });
+    case "open": {
+      const name = s.what, open = windows().some((w) => w.name === name);
+      const r = await (s.what === "project" ? kit.tool("open_project", { slug: s.id! }) : s.what === "resume" ? kit.tool("open_resume", {}) : s.what === "play" && s.id ? kit.tool("open_toy", { id: s.id }) : kit.tool("arrange_window", { window: s.what, action: "open" }));
+      if (!open && !refused(r)) undoable(() => void kit.tool("arrange_window", { window: name, action: "close" }));
+      return r;
+    }
+    case "close": {
+      const title = document.querySelector(`[data-win="${CSS.escape(s.win)}"]`)?.getAttribute("aria-label") ?? "", p = kit.known().projects.find((x) => title === `Project: ${x.name}`);
+      const r = await kit.tool("arrange_window", { window: s.win, action: "close" });
+      if (!refused(r) && s.win !== "code" && (s.win !== "project" || p)) undoable(() => void (p ? kit.tool("open_project", { slug: p.id }) : kit.tool("arrange_window", { window: s.win, action: "open" })));
+      return r;
+    }
     case "place": return kit.tool("arrange_window", { window: s.win, action: "move", spot: s.spot, ...(s.size ? { size: s.size } : {}) });
     case "go": return kit.tool("show_section", { id: s.id });
-    case "look": return kit.tool("switch_design", { id: s.id });
+    case "look": { const r = await kit.tool("switch_design", { id: s.id }); if (/^Done/.test(r)) undoable(() => void kit.undo()); return r; }
     case "scroll": {
       const y = scrollY, h = innerHeight * 0.8, top = s.to === "top" ? 0 : s.to === "bottom" ? document.documentElement.scrollHeight : y + (s.to === "down" ? h : -h);
       window.scrollTo({ top, behavior: calm() ? "auto" : "smooth" });
       await new Promise((r) => setTimeout(r, 350));
+      await makeRoom(document.elementFromPoint(innerWidth / 2, innerHeight / 3)?.closest("section") ?? null);
       return Math.abs(scrollY - y) > 2 ? ok(`scrolled ${s.to === "top" || s.to === "bottom" ? `to the ${s.to}` : s.to}`) : `Done: the page is already at the ${s.to === "up" || s.to === "top" ? "top" : "bottom"}.`;
     }
     case "point": {
@@ -154,14 +184,17 @@ async function exec(s: Step, kit: Kit, early: (text: string) => void): Promise<s
       const got = all.filter((x, i) => all.findIndex((y) => y.c.label === x.c.label) === i);
       if (!got.length) return no("that isn't on the page right now");
       if (!(await bring(got[0].el, kit))) return no(`"${got[0].c.label}" is hidden right now`);
+      await together(got.map((g) => g.el));
+      const seen = got.filter((g) => spotOf(g.el)), names = (l: typeof got) => l.map((g) => `"${g.c.label}"`).join(", ");
       clearMarks?.();
-      const drop = await encircleAll(got.map((g) => g.el));
-      linger(drop, got.map((g) => g.el));
-      return ok(`pointed out ${got.map((g) => `"${g.c.label}"`).join(", ")} with an outline`);
+      linger(await encircleAll(seen.map((g) => g.el)), seen.map((g) => g.el));
+      return ok(`pointed out ${names(seen)} with an outline${seen.length < got.length ? `; ${names(got.filter((g) => !seen.includes(g)))} didn't fit in view with them` : ""}`);
     }
     case "mark": {
       const r = findText(s.text);
       if (!r) return no("those words aren't on the page right now");
+      const at = r.startContainer.parentElement;
+      if (at?.ownerDocument === document) { await bring(at, kit); await makeRoom(at); }
       const drop = await highlight(r), before = clearMarks;
       clearMarks = null;
       linger(() => { drop(); before?.(); }, []);
@@ -247,6 +280,9 @@ function watch(): () => void {
   return () => c.abort();
 }
 
+let asked: { goal: string; text: string } | null = null; // the last thing left to the visitor, and what was answered
+let flights = 0; // requests being carried out (or waiting for the visitor)
+onStop(() => { const on = flights > 0; stopFlying(); return on; });
 /** Stops whatever Wingsuit is doing. */
 export function stopFlying(why = "the visitor stopped it") { turn++; ahead?.ctl.abort(); ahead = null; clearMarks?.(); halt(why); }
 
@@ -254,24 +290,30 @@ export function stopFlying(why = "the visitor stopped it") { turn++; ahead?.ctl.
 export const quickStep = (text: string) => lent && reflex(text, { ...lent.known(), controls: scan(), windows: windows().map((w) => w.name) });
 
 /** Whether typed text is something to do on this page rather than a question for the chat. */
-export const forThePage = (text: string): boolean => isCommand(text) || namesControl(text, scan());
+export const forThePage = (text: string): boolean => !wantsWalk(text) && (isCommand(text) || namesControl(text, scan()));
 
 /** Carries out `goal`. `quick` skips the planner with a reflex's step. Resolves when it is done, stopped, or waiting for
  *  the visitor (then the rest goes on by itself once they have done their part). */
 export function fly(goal: string, quick?: Step): Promise<Outcome> {
   const kit = lent;
   if (!kit) return Promise.resolve({ text: "Rejected: the page isn't ready yet." });
+  // the same request again while its note is still up: the visitor has already been asked
+  if (asked?.goal === goal && waiting()) return Promise.resolve({ text: asked.text });
   const me = ++turn;
   halt("a newer request replaced it");
   clearMarks?.();
   return new Promise((answer) => {
     let told = false;
-    const early = (text: string) => { if (told) return; told = true; answer({ text: [...did, text].join("\n") }); };
+    const early = (text: string) => { asked = { goal, text }; if (told) return; told = true; answer({ text: [...did, text].join("\n") }); };
     const did: string[] = [];
     void (async () => {
       const unwatch = watch(), ctl = new AbortController();
+      flights++;
       setBusy(true);
-      let none = false;
+      let none = false, missed = -1; // the refused step being tried again, dropped from the report once that works
+      const once = new Set<string>(); // what already worked: a re-plan must not open and close the same thing again
+      undos.push([]);
+      if (undos.length > 10) undos.shift();
       try {
         for (let round = 0, n = 0; round < 4 && n < MAX_STEPS; round++) {
           const a = ahead && ahead.goal === goal && performance.now() - ahead.at < 20_000 ? ahead : null;
@@ -283,12 +325,16 @@ export function fly(goal: string, quick?: Step): Promise<Outcome> {
             if (s.do === "none") { none = !did.length; if (!none) did.push(no("the rest of that couldn't be done on the page")); break; }
             if (s.do === "again") { more = round < 3; break; }
             if (++n > MAX_STEPS) break;
+            const key = ["open", "close", "place", "go", "look"].includes(s.do) ? JSON.stringify(s) : "";
+            if (key && once.has(key)) continue;
             const r = await exec(s, kit, early);
             did.push(r);
+            if (!refused(r)) { if (key) once.add(key); if (missed >= 0) { did.splice(missed, 1); missed = -1; } }
             if (s.do === "open") keepSeen(s.what === "play" ? "play" : s.what);
             if (!refused(r)) continue;
             // the page wasn't as planned: look once more, unless the step itself said it can't be done
             more = !quick && s.do !== "cannot" && round < 1;
+            if (more) missed = did.length - 1;
             break;
           }
           if (!got && round) did.push(no("the rest of that couldn't be done on the page"));
@@ -299,7 +345,7 @@ export function fly(goal: string, quick?: Step): Promise<Outcome> {
         if (e instanceof Halt) did.push(`Stopped: ${e.message}.`);
         else if (!(e instanceof DOMException && e.name === "AbortError")) { console.error("[wingsuit]", e); did.push("Rejected: that failed on the page."); }
       } finally {
-        ctl.abort(); unwatch();
+        ctl.abort(); unwatch(); flights--;
         if (me === turn) { setBusy(false); goHome(); }
       }
       const text = did.join("\n") || (none ? "" : "Rejected: nothing on the page matched that request.");
@@ -308,5 +354,8 @@ export function fly(goal: string, quick?: Step): Promise<Outcome> {
     })();
   });
 }
-/** "Undo that": the last slider or switch Wingsuit changed, else the newest undoable action in the log. */
-export function undoFlight(): boolean { const u = undoLast; undoLast = null; if (u) { u(); return true; } return lent?.undo() ?? false; }
+/** "Undo that": everything the newest request changed, last change first; else the newest undoable action in the log. */
+export function undoFlight(): boolean {
+  while (undos.length) { const u = undos.pop()!; if (u.length) { u.reverse().forEach((f) => f()); return true; } }
+  return lent?.undo() ?? false;
+}

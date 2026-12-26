@@ -1,11 +1,11 @@
 /**
- * Derives the small set of things the RAG bot can *do* on a given turn:
- * open a relevant link, point at a section of the page, or open the email
- * composer.
+ * Derives the external links offered as buttons under an answer (GitHub, a
+ * demo, an employer's site). They are the only actions that stay buttons:
+ * anything on the page itself Wingsuit does when asked.
  *
  * Entirely deterministic. `match_primary` already returns `source_table`,
  * `source_id`, `metadata` and `similarity`, which is enough to know which
- * record the answer drew on — so "which section?" and "which link?" are
+ * record the answer drew on — so "which link?" is
  * answered by retrieval, before any model is involved. No tool calling, no
  * extra API call, no hallucination surface.
  *
@@ -18,10 +18,7 @@
  * Pure and dependency-free so it unit-tests with node:test.
  */
 
-export type ChatAction =
-  | { type: "open_link"; label: string; url: string }
-  | { type: "scroll_to"; label: string; target: string }
-  | { type: "open_composer"; label: string };
+export type ChatAction = { type: "open_link"; label: string; url: string };
 
 /** A retrieved primary chunk, narrowed to the fields actions need.
  *  All optional: this is RPC data, and a missing column should degrade to
@@ -82,9 +79,6 @@ export function isDeclineAnswer(answer: string): boolean {
 /** At most this many buttons, so the action row can't crowd out the chips. */
 export const MAX_ACTIONS = 2;
 
-/** Questions that should offer the composer regardless of what was retrieved. */
-const CONTACT_INTENT = /\b(email|e-mail|contact|reach|reach out|hire|hiring|get in touch|message him|talk to)\b/i;
-
 /** Nice labels for the link keys projects actually use. */
 const LINK_LABELS: Record<string, string> = {
   github: "View on GitHub",
@@ -124,70 +118,24 @@ function str(v: unknown): string | null {
  * what the answer was actually about, and mixing sources produces buttons that
  * feel arbitrary.
  */
-export function deriveActions(
-  chunks: PrimaryChunkMeta[],
-  links: ActionLinkSources,
-  question: string,
-  relevanceScore: number,
-): ChatAction[] {
-  const actions: ChatAction[] = [];
-  const contactWanted = CONTACT_INTENT.test(question);
-
+export function deriveActions(chunks: PrimaryChunkMeta[], links: ActionLinkSources, relevanceScore: number): ChatAction[] {
   // Two different signals, on purpose:
-  //  - `relevanceScore` (bare-question retrieval) decides WHETHER to act. It is
+  //  - `relevanceScore` (bare-question retrieval) decides WHETHER to offer. It is
   //    the only one that separates on-topic from off-topic.
   //  - `chunks` (the same HyDE retrieval the answer used) decides WHAT to point
-  //    at, so the button matches what the answer actually talked about.
-  if (relevanceScore < ACTION_SIMILARITY_FLOOR) return [];
-
+  //    at, so the link matches what the answer actually talked about.
   const top = chunks[0];
-
-  if (top) {
-    const meta = top.metadata ?? {};
-    const slug = str(meta.slug);
-
-    if (top.source_table === "projects" && slug) {
-      const projectLinks = links.projectLinks[slug] ?? {};
-      for (const [key, value] of Object.entries(projectLinks)) {
-        const url = safeUrl(value);
-        if (!url) continue;
-        actions.push({ type: "open_link", label: LINK_LABELS[key] ?? `Open ${key}`, url });
-      }
-      actions.push({
-        type: "scroll_to",
-        label: `Show ${str(meta.title) ?? "it"} on the page`,
-        target: `project-${slug}`,
-      });
-    } else if (top.source_table === "experience" && slug) {
-      const url = safeUrl(links.experienceUrls[slug]);
-      if (url) actions.push({ type: "open_link", label: `Visit ${str(meta.org) ?? "site"}`, url });
-      actions.push({ type: "scroll_to", label: "Show me on the page", target: `experience-${slug}` });
-    } else if (top.source_table === "education") {
-      const school = str(meta.school);
-      const url = school ? safeUrl(links.educationUrls[school]) : null;
-      if (url) actions.push({ type: "open_link", label: `Visit ${school}`, url });
-      actions.push({ type: "scroll_to", label: "Show me on the page", target: "education" });
-    } else if (top.source_table === "site_content") {
-      const key = str(meta.key) ?? "";
-      if (key.startsWith("contact.")) {
-        actions.push({ type: "open_composer", label: "Email Rithvik" });
-      } else if (key.startsWith("bento.")) {
-        actions.push({ type: "scroll_to", label: "Show me on the page", target: "bento" });
-      } else if (key.startsWith("hero.")) {
-        actions.push({ type: "scroll_to", label: "Show me on the page", target: "about" });
-      }
-    }
-  }
-
-  // Contact intent wins a slot even when retrieval pointed elsewhere — someone
-  // asking how to reach him wants the composer, not a project link.
-  if (contactWanted && !actions.some((a) => a.type === "open_composer")) {
-    actions.unshift({ type: "open_composer", label: "Email Rithvik" });
-  }
-
-  // link > composer > scroll, so the most concrete option survives the cap.
-  const rank = (a: ChatAction) => (a.type === "open_link" ? 0 : a.type === "open_composer" ? 1 : 2);
-  return actions.sort((a, b) => rank(a) - rank(b)).slice(0, MAX_ACTIONS);
+  if (!top || relevanceScore < ACTION_SIMILARITY_FLOOR) return [];
+  const meta = top.metadata ?? {}, slug = str(meta.slug), school = str(meta.school);
+  const found: [label: string, url: unknown][] =
+    top.source_table === "projects" && slug ? Object.entries(links.projectLinks[slug] ?? {}).map(([k, v]) => [LINK_LABELS[k] ?? `Open ${k}`, v])
+    : top.source_table === "experience" && slug ? [[`Visit ${str(meta.org) ?? "site"}`, links.experienceUrls[slug]]]
+    : top.source_table === "education" && school ? [[`Visit ${school}`, links.educationUrls[school]]]
+    : [];
+  return found.flatMap(([label, raw]): ChatAction[] => {
+    const url = safeUrl(raw);
+    return url ? [{ type: "open_link", label, url }] : [];
+  }).slice(0, MAX_ACTIONS);
 }
 
 /** Client-side guard: the panel trusts the payload no more than the server
@@ -200,19 +148,8 @@ export function normalizeActions(raw: unknown): ChatAction[] {
     const { type, label } = item as { type?: unknown; label?: unknown };
     const l = str(label);
     if (!l) continue;
-    if (type === "open_link") {
-      const url = safeUrl((item as { url?: unknown }).url);
-      if (url) out.push({ type: "open_link", label: l, url });
-    } else if (type === "scroll_to") {
-      const target = str((item as { target?: unknown }).target);
-      // Element ids only — never a selector, so this can't be used to reach
-      // arbitrary parts of the document.
-      if (target && /^[a-zA-Z0-9_-]+$/.test(target)) {
-        out.push({ type: "scroll_to", label: l, target });
-      }
-    } else if (type === "open_composer") {
-      out.push({ type: "open_composer", label: l });
-    }
+    const url = type === "open_link" ? safeUrl((item as { url?: unknown }).url) : null;
+    if (url) out.push({ type: "open_link", label: l, url });
     if (out.length === MAX_ACTIONS) break;
   }
   return out;

@@ -16,7 +16,8 @@ import { cmdKElsewhere, escElsewhere, isTyping } from "../agent/keys";
 import Voice from "../agent/Voice";
 import { pageFeed } from "../agent/pageFeed";
 import VoiceInvite from "../agent/VoiceInvite";
-import TourHud from "../agent/TourHud";
+import WalkHud from "../agent/WalkHud";
+import { chatIsTheirs, setRoom } from "../agent/room";
 import { useVoiceFresh } from "../agent/voiceHint";
 import { setReady, setWing, useWing } from "../wingsuit/flight";
 import { useLive } from "../agent/live";
@@ -57,7 +58,13 @@ export default function AgentDock() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   // closing also docks a floating chat again (dropping its spot and size), and leaves the prompt: typing into a
   // focused prompt with the panel shut would send a question nobody can see the answer to
-  const close = useCallback(() => { inputRef.current?.blur(); dock.current?.removeAttribute("style"); setDetached(false); site.close("agent"); }, [site]);
+  const toDock = useCallback(() => { chatIsTheirs(); dock.current?.removeAttribute("style"); setDetached(false); }, []);
+  const close = useCallback(() => { inputRef.current?.blur(); toDock(); site.close("agent"); }, [site, toDock]);
+  // RAG moves the docked chat off what it is showing, and back
+  useEffect(() => {
+    setRoom({ float: (spot) => { setDetached(true); setFull(false); requestAnimationFrame(() => { if (dock.current) place(dock.current, spot, "small"); }); }, dock: toDock });
+    return () => setRoom(null);
+  }, [toDock]);
   const [input, setInput] = useState("");
   const [palIdx, setPalIdx] = useState(0);
   const logRef = useRef<HTMLDivElement>(null);
@@ -90,6 +97,7 @@ export default function AgentDock() {
       arrange: (a: Record<string, string>) => {
         const name = a.window, kind = ({ chat: "agent", email: "composer", resume: "resume", play: "play", project: "case", code: "code" } as const)[name as "chat"];
         if (!kind) return "Rejected: unknown window";
+        if (a.action === "dock") { if (name !== "chat") return "Rejected: only the chat has a dock"; toDock(); return "Docked the chat"; }
         if (a.action === "close") { if (name === "chat") close(); else site.close(kind); return `Closed ${name}`; }
         if (name === "project" && !site.layers.case) return "Rejected: no project is open (open one with open_project)";
         if (name === "code" && !site.layers.code) return "Rejected: no code is open (show a file with show_code)";
@@ -97,7 +105,7 @@ export default function AgentDock() {
           inputRef.current?.blur();
           if (name === "email") site.openComposer(); else if (name === "resume") site.openResume(); else if (name === "play") site.openPlay();
         }
-        if (name === "chat" && (a.spot || a.size)) { setDetached(true); setFull(false); } // placing the chat floats it
+        if (name === "chat" && (a.spot || a.size)) { chatIsTheirs(); setDetached(true); setFull(false); } // placing the chat floats it
         // a window opened just now mounts over the next frames
         let tries = 0;
         const go = () => {
@@ -109,7 +117,7 @@ export default function AgentDock() {
         return `${a.action === "open" ? "Opened" : a.action === "front" ? "Brought forward" : "Moved"} ${name}${a.spot ? ` to the ${a.spot}` : ""}${a.size ? `, ${a.size}` : ""}`;
       },
     };
-  }, [content, design, caseSlug, site, close]);
+  }, [content, design, caseSlug, site, close, toDock]);
   const agent = useAgent(host);
   const { items, busySince } = agent;
   // the status bar shows this visitor's windows (chat, voice) as soon as the panel opens
@@ -264,6 +272,7 @@ export default function AgentDock() {
             if (!detached || !el || (e.target as Element).closest("button")) return;
             const dx = e.clientX - el.offsetLeft, dy = e.clientY - el.offsetTop, bar = e.currentTarget;
             bar.setPointerCapture(e.pointerId);
+            chatIsTheirs();
             const move = (ev: PointerEvent) => {
               el.style.left = `${Math.max(80 - el.offsetWidth, Math.min(innerWidth - 80, ev.clientX - dx))}px`;
               el.style.top = `${Math.max(8, Math.min(innerHeight - 48, ev.clientY - dy))}px`;
@@ -273,7 +282,7 @@ export default function AgentDock() {
           }}>
             <span className="agent-title"><span className="at-mark" aria-hidden="true">✻</span> RAG</span>
             <span className="agent-actions">
-              <button type="button" className="ag-btn ag-cursor" aria-pressed={wing} aria-label={wing ? "Wingsuit on: watch RAG work the page with a copy of your cursor" : "Wingsuit off: RAG works the page without showing a cursor"} onClick={() => setWing(!wing)}>
+              <button type="button" className="ag-btn ag-cursor" aria-pressed={wing} aria-label={wing ? "Wingsuit on: watch RAG work the page with a copy of your cursor" : "Wingsuit off: RAG asks with a button before it does anything"} onClick={() => setWing(!wing)}>
                 <Icon name="mouse-pointer-2" /><span>Wingsuit</span>
               </button>
               <button type="button" className="ag-btn" aria-label="Copy chat as Markdown" title="Copy chat" disabled={!agent.canExport} onClick={agent.copyChat}><Icon name="copy" /></button>
@@ -283,8 +292,8 @@ export default function AgentDock() {
                 <button type="button" className="ag-btn" aria-pressed={detached} aria-label={detached ? "Dock the chat" : "Detach the chat into a window"} title={detached ? "Dock" : "Detach"}
                   onClick={() => {
                     const el = dock.current;
-                    if (detached) { el?.removeAttribute("style"); setDetached(false); return; }
-                    setDetached(true); setFull(false);
+                    if (detached) { toDock(); return; }
+                    chatIsTheirs(); setDetached(true); setFull(false);
                     requestAnimationFrame(() => { if (el) place(el, "right", "medium"); }); // after the detached styles apply
                   }}>
                   <svg className="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -340,7 +349,7 @@ export default function AgentDock() {
         <button className={`ab-send${busy ? " busy" : ""}`} type="submit" aria-label={busy ? "Interrupt" : "Send"}><Icon name={busy ? "square" : "arrow-up"} /></button>
       </form>
       {open && <StatusLine usage={agent.usage} busySince={busySince} cooldown={agent.cooldown} model={process.env.NEXT_PUBLIC_CHAT_MODEL} onForget={agent.forgetMe} />}
-      <TourHud />{/* portalled above the dock */}
+      <WalkHud />{/* portalled above the dock */}
       {fly && open && <Handoff key={fly.id} question={fly.q} from={fly.from} target={flyTarget} onLand={() => land(fly.q)} onDone={() => setFly(null)} />}
     </div>
   );

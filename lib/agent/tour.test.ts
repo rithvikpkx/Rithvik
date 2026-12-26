@@ -123,7 +123,7 @@ test("tour tools: start_tour and tour_control validate names only, in both modes
   assert.ok(names.includes("start_tour") && names.includes("tour_control"));
 });
 
-test("tour tools: voice starts at once and is told to stay quiet; typed chat gets a button", async () => {
+test("tour tools: starts at once and the model is told to stay quiet; a button with Wingsuit off", async () => {
   const voice = await screenCalls([call("start_tour", { kind: "quick" })], A, new Date(), undefined, { immediate: true, live: true });
   assert.equal(voice.replies[0].content, TOUR_STARTED);
   const typed = await screenCalls([call("start_tour", { kind: "quick" })], A);

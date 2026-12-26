@@ -13,7 +13,7 @@ test("budgetClass: every listed tool maps to its class; free tools to null; anyt
 });
 
 test("CAPS: the package's per-conversation table", () => {
-  assert.deepEqual(Object.fromEntries(Object.entries(CAPS).map(([k, v]) => [k, v.perSession])), { art: 4, code: 6, draw: 3, cal: 6, note: 6, tour: 3, resume: 6, fx: 40 });
+  assert.deepEqual(Object.fromEntries(Object.entries(CAPS).map(([k, v]) => [k, v.perSession])), { art: 4, code: 6, draw: 3, cal: 6, note: 6, tour: 6, resume: 6, fx: 40 });
   assert.equal(CAPS.code.perIpHour, 20);
   assert.equal(CAPS.draw.perIpHour, 6);
   assert.equal(CAPS.draw.perHourSite, 60);
@@ -33,7 +33,7 @@ test("budgetChecks: an unregistered id gets half caps (at least 1), keyed by IP"
   const c = budgetChecks("fx", false);
   assert.deepEqual([c[0].keyBy, c[1].keyBy, c[1].cap], ["ip", "ip", 20]);
   assert.equal(budgetChecks("draw", false)[1].cap, 1);
-  assert.equal(budgetChecks("tour", false)[1].cap, 1);
+  assert.equal(budgetChecks("tour", false)[1].cap, 3);
 });
 
 test("each bucket always uses one window (the RPC prunes by it)", () => {

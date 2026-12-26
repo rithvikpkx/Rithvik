@@ -17,7 +17,7 @@ export const CAPS: Record<BudgetClass, ClassCaps> = {
   draw: { tools: ["draw_diagram", "show_xray"], perSession: 3, perIpHour: 6, perHourSite: 60 },
   cal: { tools: ["check_availability", "suggest_times"], perSession: 6 },
   note: { tools: ["remember_visitor"], perSession: 6 },
-  tour: { tools: ["start_tour"], perSession: 3 },
+  tour: { tools: ["start_tour", "show_each"], perSession: 6 },
   // a resume walk costs a cached read and some speech, no outside API: its own class, so pointing at single lines for
   // a recruiter neither spends the code budget nor is refused once the code budget is spent; no hourly cap needed
   resume: { tools: ["show_resume"], perSession: 6 },

@@ -136,10 +136,10 @@ export function buildTour(c: Content, kind: TourKind, focus?: string, o: TourOpt
     steps.push(
       opening(c),
       p && { action: "case", target: p.slug, label: "Work", line: tourLine(`Here's ${p.title}`, p.headline) },
-      p && { action: "close-case", label: "Code walk", line: tourLine("Every project opens like that", code ? `In voice, ask how ${code.title} works and I'll open its real code and walk you through it` : "Ask me how any of them works") },
+      p && { action: "close-case", label: "Code walk", line: tourLine("Every project opens like that", code ? `Ask how ${code.title} works and I'll open its real code and walk you through it` : "Ask me how any of them works") },
       r && { action: "section", target: "experience", label: "Experience", line: tourLine(`Most recently: ${r.role} at ${r.org}`, r.desc[0]) },
       { action: "resume", label: "Resume", line: tourLine("Here's the resume, everything on one page", "Ask me about any line on it") },
-      { action: "close-resume", label: "Recruiter mode", line: tourLine("Hiring? Ask me for recruiter mode", "I'll offer a button to one calm page with just the essentials") },
+      { action: "close-resume", label: "Recruiter mode", line: tourLine("Hiring? Ask me for recruiter mode", "I'll switch you to one calm page with just the essentials") },
       ...ragStops(first, o),
       { action: "section", target: "contact", label: "Contact", line: tourLine("That's the full tour", `Want to reach ${first}? I'll draft an email for you to edit and send yourself`) },
     );

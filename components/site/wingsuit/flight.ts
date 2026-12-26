@@ -25,7 +25,8 @@ const store = (k: string, v: string) => { try { localStorage.setItem(k, v); } ca
 const stored = (k: string) => { try { return typeof window === "undefined" ? null : localStorage.getItem(k); } catch { return null; } };
 let on: boolean | null = null, speed = 0, ready = false;
 
-/** Whether the clone is shown at all (on unless the visitor turned it off). Off, RAG still acts, without the show. */
+/** On unless the visitor turned it off. On is also their yes to RAG acting on the page; off, what RAG proposes in typed
+ *  chat waits for a click (an explicit command, or voice mode, still runs, without the clone). */
 export const wingOn = (): boolean => (on ??= stored(KEY) !== "0");
 export function setWing(v: boolean) { on = v; store(KEY, v ? "1" : "0"); if (!v) halt("Wingsuit was turned off"); outline(); subs.forEach((f) => f()); }
 /** How fast the clone moves: 1 is normal. */
@@ -101,8 +102,17 @@ const home: Place = () => {
   const r = document.querySelector(".agent-bar")?.getBoundingClientRect();
   return r?.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : { x: innerWidth / 2, y: innerHeight - 60 };
 };
+/** What holds `el` on this page: itself, or its frame when it sits inside the resume's own document. */
+const hostOf = (el: Element): Element => (el.ownerDocument === document ? el : el.ownerDocument.defaultView?.frameElement ?? el);
+/** Where `el` is on screen, its frame's place and zoom included. */
+function rectOf(el: Element) {
+  const r = el.getBoundingClientRect(), f = hostOf(el);
+  if (f === el) return r;
+  const o = f.getBoundingClientRect(), k = o.width / (f as HTMLElement).offsetWidth || 1;
+  return new DOMRect(o.left + r.left * k, o.top + r.top * k, r.width * k, r.height * k);
+}
 /** A point on `el` as shares of its size. Large targets are pointed at near their start, like a hand would. */
-export const on_ = (el: Element, fx = 0.5, fy = 0.5): Place => () => { const r = el.getBoundingClientRect(); return { x: r.left + Math.min(r.width * fx, fx === 0.5 ? 140 : Infinity), y: r.top + Math.min(r.height * fy, fy === 0.5 ? 60 : Infinity) }; };
+export const on_ = (el: Element, fx = 0.5, fy = 0.5): Place => () => { const r = rectOf(el); return { x: r.left + Math.min(r.width * fx, fx === 0.5 ? 140 : Infinity), y: r.top + Math.min(r.height * fy, fy === 0.5 ? 60 : Infinity) }; };
 
 let page: HTMLElement | null = null, fixed: HTMLElement | null = null, under: HTMLElement | null = null;
 /** The drawing layers, made on first use: over the page, over the screen, and the page's highlights below the windows. */
@@ -175,7 +185,7 @@ export class Wing {
   }
   /** Flies to a place on `el` (splitting off the visitor's pointer first if it hasn't yet). */
   async go(el: Element, to: Place = on_(el), T?: number) {
-    this.mount(scrolls(el));
+    this.mount(scrolls(hostOf(el)));
     if (!this.o) {
       const s = home(), b = to(), a = Math.atan2(b.y - s.y, b.x - s.x) + this.spread;
       this.at = () => s;
@@ -253,11 +263,15 @@ export async function press(el: Element, act: () => void, alive: () => boolean =
   play("landed");
   goHome();
 }
-/** Rests the clone on `el` without a click. */
-export async function rest(el: Element): Promise<void> {
-  if (!spotOf(el)) await reveal(el);
-  if (spotOf(el)) await wing()?.go(el);
-  goHome();
+/** Rests the clone on `el` without a click. `beside`: on its lower right edge, clear of the words, for as long as a walk
+ *  talks about it (the walk sends it home). */
+export async function rest(el: Element, beside = false): Promise<void> {
+  const host = hostOf(el), win = host.closest("[data-win]"), edge = on_(el, 0.97, 0.9);
+  /** Kept inside the window: a long line of code reaches past its edge. */
+  const at: Place = () => { const p = edge(), w = win?.getBoundingClientRect(); return w ? { x: Math.min(p.x, w.right - 40), y: Math.min(p.y, w.bottom - 100) } : p; };
+  if (!spotOf(host)) await reveal(host);
+  if (spotOf(host)) await wing()?.go(el, beside ? at : undefined);
+  goHome(beside ? 20_000 : undefined);
 }
 
 /** Types into a field in front of the visitor: the clone rides the end of the text. Focus is never taken. */
@@ -346,9 +360,9 @@ export async function encircle(el: Element, w: Wing | null = wing()): Promise<()
     return drop;
   } finally { free(); goHome(1200); }
 }
-/** Points out up to three separate things at once, each with its own clone. */
+/** Points out up to four separate things at once, each with its own clone. */
 export async function encircleAll(els: Element[]): Promise<() => void> {
-  const few = els.slice(0, 3);
+  const few = els.slice(0, 4);
   if (few.length < 2 || !flies()) { const d = await Promise.all(few.map((el) => encircle(el, null))); return () => d.forEach((f) => f()); }
   const drops = await Promise.all(few.map((el, i) => { const w = i ? new Wing() : wing()!; w.spread = (i - (few.length - 1) / 2) * 0.7; return encircle(el, w); }));
   return () => drops.forEach((f) => f());

@@ -40,7 +40,7 @@ import {
 /** Kept tight on purpose. Each candidate costs a question AND a verbatim quote,
  *  and this call has to finish inside the answer's streaming window (~2.5s) to
  *  stay free. At 8 candidates with long quotes the turn went 2.4s -> 6.3s. */
-const MAX_TOKENS = 400; // reasoning AUX models count their (minimal) reasoning against this too
+const MAX_TOKENS = 400;
 /** Enough slack for the gates to reject a couple without leaving us short. */
 const CANDIDATES = 6;
 /** Quotes long enough to be verifiable, short enough to generate fast. */
@@ -172,7 +172,7 @@ export async function generateSuggestions(
       // Low (classic models only): this is extraction against the Context, not a
       // creative task. Higher temperature is exactly what produced invented questions.
       temperature: 0.3,
-      reasoningEffort: "minimal",
+      reasoningEffort: "none",
       json: true,
       feature: "suggestions",
       messages: [

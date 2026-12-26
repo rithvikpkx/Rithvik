@@ -33,6 +33,7 @@ export default function Records() {
   const { toast } = useSite();
   const [on, setOn] = useState(false);
   const [songs, setSongs] = useState<Song[]>([]);
+  const [filling, setFilling] = useState(true); // the crate is still loading (Wingsuit waits for it before reading the records)
   const [track, setTrack] = useState(0);
   const [p, setP] = useState<DeckParams>(DEFAULTS);
   const deck = useRef<Deck | null>(null);
@@ -83,7 +84,7 @@ export default function Records() {
       songsNow.current = list;
       setSongs(list);
       if (list[0]) void d.setTrack(list[0].url);
-    }).catch(() => { /* no crate: the deck spins silently */ });
+    }).catch(() => { /* no crate: the deck spins silently */ }).finally(() => setFilling(false));
     d.kick(); // paint the idle screen once
     const ro = new ResizeObserver(() => { sc.resize(); d.kick(); });
     ro.observe(canvas.current!);
@@ -172,7 +173,7 @@ export default function Records() {
 
   return (
     <div className={`deck${on ? " is-on" : ""}`} id="records">
-      <div className="dk-grid">
+      <div className="dk-grid" aria-busy={filling}>
         <div className="dk-disc">
           <div className="dk-spin" ref={spin} aria-hidden="true">
             <svg viewBox="-50 -50 100 100">
