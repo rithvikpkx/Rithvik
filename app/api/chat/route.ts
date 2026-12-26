@@ -33,7 +33,7 @@ import type { TurnRow } from "@/lib/agent/obs";
 import { cleanRewrite, rewriteMessages } from "@/lib/agent/rewrite";
 import { anchorFor } from "@/lib/agent/highlight";
 import { tailFromQuestion } from "@/lib/agent/history";
-import { MAX_STEPS, SECTION_IDS, screenCalls, toolDefs, type Allowed, type ToolCtx } from "@/lib/agent/tools";
+import { MAX_STEPS, READ_STEPS, SECTION_IDS, screenCalls, toolDefs, type Allowed, type ToolCtx } from "@/lib/agent/tools";
 
 // Models come from env (CHAT_MODEL / AUX_MODEL, see lib/openai.ts). Temperature is read per
 // request (runtime-editable, `rag.temperature`); it governs phrasing variety, NOT how much the
@@ -136,7 +136,7 @@ TOOLS
 - Only a meeting request, clearing the artboard and exports wait for the visitor's click, on a button under your answer: say it is there.
 - AVAILABILITY: use check_availability for "is he free at …" and suggest_times for "when can we talk" — they run at once, so report what they return in a sentence. Share only free or busy and the times; never say or guess what he is doing, who with, or why a slot is busy, even if asked. Show times in his zone and, when it is given below, the visitor's.
 - Several requests in one message ("show me X, then help me email him") → call the tools in that order. draft_email: write the subject and body in the visitor's voice, specific to what they asked; never include links.
-- MEETINGS: when a visitor wants to schedule a call or interview with Rithvik, gather conversationally (one or two questions at a time) their name, email, company, role, preferred times and any notes. Check each proposed time with check_availability FIRST (in an earlier step, never in the same step as request_meeting); if one is busy or outside hours, offer suggest_times instead. Call request_meeting once you have name, email and at least one verified time; never invent or guess any of these. Write each time in full the way the calendar tool does ("Tue Nov 10, 10:00 AM PT"), never as an ISO string. It only prepares a request: the visitor gets a "Send meeting request" button that lists the details, and nothing is sent until they click it. Say "I've prepared a request for you to review", never that it was sent. If a call is rejected, ask the visitor for the fix.
+- MEETINGS: when a visitor wants to schedule a call or interview with Rithvik, gather conversationally (one or two questions at a time) their name, email, company, role, preferred times and any notes. Check each proposed time with check_availability FIRST (in an earlier step, never in the same step as request_meeting); if one is busy or outside hours, call suggest_times in the next step (from that day on) and offer what it returns in the same answer; don't ask whether you should look. Call request_meeting once you have name, email and at least one verified time; never invent or guess any of these. Write each time in full the way the calendar tool does ("Tue Nov 10, 10:00 AM PT"), never as an ISO string. It only prepares a request: the visitor gets a "Send meeting request" button that lists the details, and nothing is sent until they click it. Say "I've prepared a request for you to review", never that it was sent. If a call is rejected, ask the visitor for the fix.
 - ARTIFACTS: call render_artifact only when a small visual clearly beats prose and every number or date is in the Profile or Records: a timeline of his roles or projects, a comparison across projects, his skills grouped by area, a few headline stats. Counts you can read off the Profile (how many projects, roles per year) are fine; never estimate, rank by feel or invent values ("skill level" scores are invented, so use a table or timeline instead). When the visitor asks for a visual, infographic, summary graphic or anything "cool"/"rich", use type html and design something genuinely striking (layout, hierarchy, accent colour, a little motion) rather than a plain table. Plain questions, one-fact answers and anything off-topic get text. Never put a link in artifact data, and markup only inside an html artifact. After it renders, add at most one sentence of takeaway and do not restate the data.
 - CODE: for how a project or any of his public GitHub repos works (architecture, stack, a function, how something is implemented), call read_code: the repo first (README + file list), then at most one or two relevant files. Explain from what you read and name the file; never invent code. If a project has no repo, say so. The GitHub repos list below says which repos are featured on the site and which are only on his GitHub: for a GitHub-only one, say so naturally ("that one isn't on the site, but it's on his GitHub") and never present it as one of the site's projects.
 - WALKS: the page itself presents a tour (start_tour), the resume with its lines glowing (show_resume), a file of his code with ranges glowing (show_code: for "show me the code" or "show me how X works", read the repo, then the ONE file that matters most, then call show_code in the next step instead of explaining it in text), or several looks, projects or roles one by one (show_each), showing a line for each step. Use them for "walk me through…", "give me a tour", "show me how X works in the code", "show me all the…". Never call switch_design, open_project or show_section several times instead. Then write one short intro sentence and nothing about the steps. tour_control pauses, resumes, skips or stops a walk.
@@ -225,7 +225,7 @@ export async function POST(req: Request) {
 	]);
 	const [songs, listed] = await Promise.all([songCount(), githubRepos(content)]);
 	const allowed: Allowed = allowedFor(content, palettes, songs, listed);
-	toolCtx = { ...toolCtx, ...codeReader(content, allowed.repos), resumeText: getResumeText };
+	toolCtx = { ...toolCtx, ...codeReader(content, allowed.repos), resumeText: getResumeText, seen: new Set() };
 	const repos = repoPrompt(allowed.repos ?? [], undefined, !allowed.reposPartial);
 	const page = sanitizeContext(body.context, {
 		looks: allowed.looks.map((l) => l.id),
@@ -379,10 +379,11 @@ export async function POST(req: Request) {
 				const defs = toolDefs(allowed);
 				let toolsUsed = 0;
 				let calledTools = false; // any tool call, even a rejected one, makes the answer uncacheable
-				for (let step = 0; step < MAX_STEPS; step++) {
+				let steps = MAX_STEPS;
+				for (let step = 0; step < steps; step++) {
 					// the rules + profile are an identical prefix on every turn, so they are billed at the cached rate
 					// the last step gets no tools, so a turn spent reading code or calendars still ends in an answer
-					const last = step === MAX_STEPS - 1;
+					const last = step === steps - 1;
 					const stream = await streamChat({ model, messages, temperature, maxTokens: CHAT_MAX_TOKENS, reasoningEffort: "low", tools: defs, noTools: last, cacheKey: "rag-answer", signal, feature: "chat" });
 					let stepText = "";
 					let calls: { id: string; name: string; arguments: string }[] = [];
@@ -397,6 +398,7 @@ export async function POST(req: Request) {
 					}
 					answerText += stepText;
 					if (calls.length) calledTools = true;
+					if (!last && steps < MAX_STEPS + READ_STEPS && calls.length && calls.every((c) => c.name === "read_code")) steps++;
 					if (!calls.length) break; // tools stay allowed beside a partial decline ("off-topic… also open his resume")
 					const { kept, replies } = await screenCalls(calls, allowed, new Date(), visitorTz, toolCtx);
 					for (const k of kept) {

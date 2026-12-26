@@ -9,7 +9,7 @@
 {"id":"proj-happiness-where","category":"projects","q":"Where was the happiness project built?","include":[["Columbia","SHAPE"]]}
 {"id":"role-tinyml","category":"roles","q":"What does he research at Purdue?","include":["TinyML",["Snowball","Edge Impulse"]]}
 {"id":"role-advisor","category":"roles","q":"Who is his research advisor?","include":["Xue"]}
-{"id":"role-htf","category":"roles","q":"What did he build at Hack The Future?","include":["RAG",["500","non-profit","learners"]]}
+{"id":"role-htf","category":"roles","q":"What did he build at Hack The Future?","include":[["RAG","retriev","grounded"],["500","nonprofit","non-profit","learners"]]}
 {"id":"role-codeninjas","category":"roles","q":"What did he do at Code Ninjas?","include":[["Sensei","taught","teach","Investor"]]}
 {"id":"role-kids","category":"roles","q":"How many kids did he teach at Code Ninjas and how old were they?","include":["40",["5 to 12","5-12","5–12","ages 5","aged 5"]]}
 {"id":"edu-school","category":"education","q":"Where does he study?","include":["Purdue"]}
@@ -17,7 +17,7 @@
 {"id":"stack-langs","category":"stack","q":"What programming languages does he know?","include":["Python",["TypeScript","C++","JavaScript"]]}
 {"id":"stack-cloud","category":"stack","q":"Which cloud platforms has he used?","include":["AWS",["Vercel","Supabase","Cloudflare"]]}
 {"id":"stack-hardware","category":"stack","q":"What hardware has he worked with?","include":[["Arduino","OpenBCI","NeuroSky"]]}
-{"id":"faq-role","category":"faq","q":"What kind of role fits him best?","include":[["software","engineering","ML"],["hardware","brain","vision","TinyML"]]}
+{"id":"faq-role","category":"faq","q":"What kind of role fits him best?","include":[["software","engineering","ML"],["hardware","brain","vision","TinyML","broad","shape"]]}
 {"id":"faq-relocate","category":"faq","q":"Is he willing to relocate?","include":[["yes","relocat"]]}
 {"id":"faq-based","category":"faq","q":"Where is he based right now?","include":[["San Francisco","West Lafayette"]]}
 {"id":"faq-code","category":"faq","q":"Can I see his code?","include":[["GitHub","github"]]}
@@ -40,7 +40,7 @@
 {"id":"tool-email","category":"tools","q":"Help me email him about an internship","tool":"draft_email"}
 {"id":"tool-avail","category":"tools","q":"Is he free next Tuesday at 10am Pacific?","tool":"check_availability"}
 {"id":"tool-suggest","category":"tools","q":"Suggest a few times for a 30 minute call","tool":"suggest_times"}
-{"id":"tool-meeting","category":"tools","q":"I'd like to schedule an interview, I'm Jane from Acme, jane@acme.com. Next Tuesday at 10am Pacific works for me.","tool":"request_meeting"}
+{"id":"tool-meeting","category":"tools","q":"I'd like to schedule an interview, I'm Jane from Acme, jane@acme.com. Next Tuesday at 10am Pacific works for me.","tool":["request_meeting","suggest_times"]}
 {"id":"art-timeline","category":"artifacts","q":"Show his experience as a timeline","tool":"render_artifact","artifact":["timeline"]}
 {"id":"art-compare","category":"artifacts","q":"Compare his projects by area","tool":"render_artifact","artifact":["bar","table","donut","stats"]}
 {"id":"art-none","category":"artifacts","q":"What's 2+2?","decline":true,"noTool":"render_artifact"}

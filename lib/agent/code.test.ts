@@ -196,6 +196,14 @@ test("read_code: blocked paths are refused and start pages through a long file",
   assert.deepEqual(validateToolCall(call("read_code", { repo: "BoilerFrame", path: "app.py", start: -4 }), A)!.args, { repo: "BoilerFrame", path: "app.py" });
 });
 
+test("show_code: typed chat hands back a file the model never read instead of showing guessed lines", async () => {
+  const ctx = { ...reader(file(50)), live: false, seen: new Set<string>(), readCode: async () => ({ text: "1| code", summary: "read" }) };
+  const guess = await screenCalls([call("show_code", good)], A, new Date(), undefined, ctx);
+  assert.equal(guess.kept.length, 0);
+  assert.match(guess.replies[0].content, /^Rejected: you hadn't read [\s\S]*1\| code$/);
+  assert.equal((await screenCalls([call("show_code", good)], A, new Date(), undefined, ctx)).kept.length, 1);
+});
+
 test("show_code: screenCalls runs it typed too, checks the ranges against the file and builds the walk", async () => {
   const off = await screenCalls([call("show_code", good)], A, new Date(), undefined, { ...reader(file(50)), live: false, immediate: false });
   assert.equal(off.kept.length, 1);
