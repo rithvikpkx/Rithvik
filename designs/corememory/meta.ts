@@ -225,5 +225,4 @@ export const META: DesignMeta = {
   cardFont: "\"Jost\", \"Futura\", \"Century Gothic\", system-ui, sans-serif",
   fonts: "family=Jost:wght@400;500;600&family=Space+Mono:wght@400;700",
   shader: SHADER,
-  load: () => import("@/designs/corememory"),
 };

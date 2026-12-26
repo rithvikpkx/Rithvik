@@ -52,5 +52,4 @@ void main(){
   gl_FragColor = vec4(c, 1.);
 }`,
   },
-  load: () => import("@/designs/blueprint"),
 };

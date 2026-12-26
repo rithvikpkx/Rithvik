@@ -2,7 +2,7 @@ import type { DesignMeta } from "./types";
 import { MORE_DESIGNS } from "./more.ts";
 
 // Metadata and shaders copied from each docs/mockups/v7/themes/<id>.js V6.theme({...}) call.
-// Order = dial / `T` order. Each `load` is its own lazy chunk (the design's markup + CSS).
+// Order = dial / `T` order.
 const BASE_DESIGNS: DesignMeta[] = [
   {
     id: "nimbus", name: "Nimbus", mood: "pixel clouds, your sky", dark: false,
@@ -71,7 +71,6 @@ void main(){
   gl_FragColor = vec4(c, 1.);
 }`,
     },
-    load: () => import("@/designs/nimbus"),
   },
   {
     id: "stipple", name: "Stipple", mood: "breath on cold glass", dark: false,
@@ -122,7 +121,6 @@ void main(){
   gl_FragColor = vec4(c, 1.);
 }`,
     },
-    load: () => import("@/designs/stipple"),
   },
   {
     id: "glyph", name: "Glyph", mood: "a machine dreaming in text", dark: true,
@@ -306,7 +304,6 @@ void main(){
   gl_FragColor = vec4(max(col, 0.), 1.);
 }`,
     },
-    load: () => import("@/designs/glyph"),
   },
   {
     id: "prism", name: "Prism", mood: "light, split", dark: false,
@@ -430,7 +427,6 @@ void main(){
   gl_FragColor = vec4(col, 1.);
 }`,
     },
-    load: () => import("@/designs/prism"),
   },
   {
     id: "mercury", name: "Mercury", mood: "liquid chrome, slow and heavy", dark: true,
@@ -545,7 +541,6 @@ void main(){
   gl_FragColor = vec4(c, 1.);
 }`,
     },
-    load: () => import("@/designs/mercury"),
   },
   {
     id: "thermal", name: "Thermal", mood: "seeing the heat of the work", dark: true,
@@ -606,7 +601,6 @@ void main(){
   gl_FragColor = vec4(max(col, 0.), 1.);
 }`,
     },
-    load: () => import("@/designs/thermal"),
   },
   {
     id: "starlight", name: "Starlight", mood: "night vision, phosphor", dark: true,
@@ -713,7 +707,6 @@ void main(){
   gl_FragColor = vec4(c, 1.);
 }`,
     },
-    load: () => import("@/designs/starlight"),
   },
   {
     id: "tracker", name: "Tracker", mood: "a vision model watching", dark: false,
@@ -788,7 +781,6 @@ void main(){
   gl_FragColor = vec4(col, 1.);
 }`,
     },
-    load: () => import("@/designs/tracker"),
   },
   {
     id: "foil", name: "Foil", mood: "holo card, tilted light", dark: true,
@@ -839,7 +831,6 @@ void main(){
   gl_FragColor = vec4(clamp(col, 0., 1.), 1.);
 }`,
     },
-    load: () => import("@/designs/foil"),
   },
 ];
 
@@ -848,7 +839,6 @@ export const DESIGNS: DesignMeta[] = [...BASE_DESIGNS, ...MORE_DESIGNS];
 
 /** Palettes all render through this one layout, coloured by the palette's tokens. */
 export const CLASSIC_ID = "classic";
-export const loadClassic = () => import("@/designs/classic");
 
 /** Cookie (SSR) + localStorage (client) key holding the chosen design id or palette slug. */
 export const DESIGN_KEY = "rithvik-design";

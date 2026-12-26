@@ -123,5 +123,4 @@ export const META: DesignMeta = {
   cardFont: "\"Fraunces\", Georgia, serif",
   fonts: "family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..700&family=Fragment+Mono&family=Instrument+Sans:wght@400..600",
   shader: SHADER,
-  load: () => import("@/designs/chladni"),
 };

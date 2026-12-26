@@ -153,5 +153,4 @@ export const META: DesignMeta = {
     source: BACKGROUND,
     points: { count: 64000, vertex: VERTEX, fragment: FRAGMENT },
   },
-  load: () => import("@/designs/flux"),
 };

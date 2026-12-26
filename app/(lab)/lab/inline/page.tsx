@@ -4,7 +4,8 @@ import DesignProvider from "@/components/site/DesignProvider";
 import ActiveDesign from "@/components/site/ActiveDesign";
 import Overlays from "@/components/site/overlays/Overlays";
 import ThemeStyleInjector from "@/components/ThemeStyleInjector";
-import { BOOT_SCRIPT, designById, fontsHref, loadClassic } from "@/lib/designs/registry";
+import ServerLook from "@/components/site/looks";
+import { BOOT_SCRIPT, designById, fontsHref, htmlAttrsFor } from "@/lib/designs/registry";
 import { getLook, getPalettes } from "@/lib/designs/server";
 import { fixture } from "@/lib/content/fixture";
 import LabEdit from "./LabEdit";
@@ -16,7 +17,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const sp = await searchParams;
   const themes = await getPalettes();
   const look = await getLook(themes, sp.theme ?? null);
-  const { default: Design } = await (designById(look)?.load() ?? loadClassic());
   const fonts = fontsHref(designById(look));
   return (
     <>
@@ -26,7 +26,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       <SiteProvider content={fixture} overlays={null}>
         <LabEdit bar={sp.bar === "1"} panel={sp.panel === "1"}>
           <DesignProvider initial={look} palettes={themes}>
-            <ActiveDesign initial={look}><Design content={fixture} /></ActiveDesign>
+            <ActiveDesign initial={look}><ServerLook id={htmlAttrsFor(look).design} content={fixture} /></ActiveDesign>
             <Overlays />
           </DesignProvider>
         </LabEdit>
