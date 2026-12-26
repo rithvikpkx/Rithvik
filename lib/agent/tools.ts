@@ -500,7 +500,7 @@ export async function screenCalls(calls: ToolCall[], a: Allowed, now = new Date(
       if (!checkSteps(steps, view)) { replies.push({ id: c.id, content: `Rejected: lines must be between ${view.start} and ${viewEnd(view)} of ${path}; read it with read_code first.` }); continue; }
       const walk: CodeWalk = { repo, path, lang: langOf(path), ...view, steps, href: file.href };
       kept.push({ ...v, result: `${steps.length} step${steps.length === 1 ? "" : "s"}`, payload: walk });
-      replies.push({ id: c.id, content: ctx.immediate ? "Shown. The page narrates each step; say one short intro sentence only." : WALK_BUTTON });
+      replies.push({ id: c.id, content: ctx.immediate ? "Shown. The page narrates each step; say one short intro sentence only, and if they just asked to see his code, that the rest is on his GitHub." : WALK_BUTTON });
       continue;
     }
     if (v.name === "show_resume") {

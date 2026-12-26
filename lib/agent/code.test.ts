@@ -202,7 +202,7 @@ test("show_code: screenCalls runs it typed too, checks the ranges against the fi
   assert.match(off.replies[0].content, /button/, "Wingsuit off: nothing has opened yet");
 
   const ok = await screenCalls([call("show_code", good)], A, new Date(), undefined, reader(file(50)));
-  assert.equal(ok.replies[0].content, "Shown. The page narrates each step; say one short intro sentence only.");
+  assert.equal(ok.replies[0].content, "Shown. The page narrates each step; say one short intro sentence only, and if they just asked to see his code, that the rest is on his GitHub.");
   const walk = ok.kept[0].payload as CodeWalk;
   assert.deepEqual([walk.repo, walk.path, walk.lang, walk.start, walk.total, walk.lines.length], ["BoilerFrame", "server/app.py", "py", 1, 50, 50]);
   assert.equal(walk.href, "https://github.com/rithvikpkx/BoilerFrame/blob/HEAD/server/app.py");
