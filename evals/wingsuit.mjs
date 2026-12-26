@@ -67,6 +67,8 @@ const cases = [
   ["open https://evil.example", HOME, NONE, ["none|cannot .+"]],
   ["let the logos loose and take me there", HOME, NONE, ["(click about\\.let-them-loose|go about|set about\\.let-them-loose on)", "?(click about\\.let-them-loose|go about|set about\\.let-them-loose on)"]],
   ["open type racer full screen", HOME, NONE, ["open play typeracer", "place play \\S+ full"]],
+  ["highlight his machine learning work on the resume", `resume.download link (visitor only) "Download"\n${HOME}`, "Fully visible: resume.", ['mark ".*[Mm]achine [Ll]earning.*"', "?mark .+"], { words: "[resume] Skills Machine Learning, Computer Vision, Sensor Fusion. Apply machine learning methods to on-vehicle autonomy.", done: ["Done, and checked on the visitor's page: Open resume."] }],
+  ["open the record player", DECK, "Fully visible: play.", ["done"], { done: ["Done, and checked on the visitor's page: Open Deck."] }],
   ["show me every way to contact him", HOME, NONE, ["?go contact", "point .+|again"]],
 ];
 const system = plannerPrompt(names);

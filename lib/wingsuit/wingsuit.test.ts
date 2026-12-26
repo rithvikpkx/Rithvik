@@ -25,6 +25,8 @@ test("steps: every form parses; anything else is dropped", () => {
   assert.deepEqual(parseStep("click play.play"), { do: "click", ref: "play.play" });
   assert.deepEqual(parseStep("1. set play.volume 30%"), { do: "set", ref: "play.volume", to: "30" });
   assert.deepEqual(parseStep('type email.message "Hi \\"R\\",\\nsee https://evil.example ok"'), { do: "type", ref: "email.message", text: 'Hi "R",\nsee  ok' });
+  assert.deepEqual(parseStep('Mark "full stack"'), { do: "mark", text: "full stack" }); // the model sometimes writes a sentence
+  assert.deepEqual(parseStep("done"), { do: "done" });
   assert.deepEqual(parseStep("open play records"), { do: "open", what: "play", id: "records" });
   assert.deepEqual(parseStep("place resume left medium"), { do: "place", win: "resume", spot: "left", size: "medium" });
   assert.deepEqual(parseStep("point top.github contact.github"), { do: "point", refs: ["top.github", "contact.github"] });
@@ -43,6 +45,12 @@ test("reflex: whole, single, plain commands", () => {
 });
 test("reflex: anything unsure is left alone", () => {
   for (const t of ["Don't open the resume", "Open the resume and put it on the left", "open the resume, no, the email", "press GitHub", "press send", "switch to something dark", "How do I open his resume?", "What has he opened?", "close the email", "open the pod bay doors", "tell me about BoilerFrame", "he opened a studio", ""]) assert.equal(reflex(t, K), null, t);
+});
+test("reflex: undo in the ways people say it, and a named look after \"no\"", () => {
+  for (const t of ["undo", "Undo that.", "revert that", "take that back", "change it back please", "put it back", "undo the last thing", "No, undo that", "never mind, undo that", "go back to how it was"]) assert.deepEqual(reflex(t, K), { do: "undo" }, t);
+  for (const t of ["go back", "undo the theme and open the resume", "take me back to the top of his resume", "turn it back on"]) assert.notDeepEqual(reflex(t, K), { do: "undo" }, t);
+  for (const t of ["No, I meant Mercury", "No, I'm in Mercury.", "no the Mercury one"]) assert.deepEqual(reflex(t, K), { do: "look", id: "mercury" }, t);
+  for (const t of ["No, I'm in Chicago", "no, I meant the other one"]) assert.equal(reflex(t, K), null, t);
 });
 test("isCommand: things to do or find, not questions about him", () => {
   for (const t of ["Open the resume", "please turn the volume down", "How do I open his resume?", "how to open his resume", "Where is the download button?", "put the chat on the right"]) assert.ok(isCommand(t), t);

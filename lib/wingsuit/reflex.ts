@@ -39,6 +39,8 @@ export const namesControl = (text: string, controls: Control[]): boolean => {
   return w.length > 2 && !/^(?:what|why|who|when|which|where|how|are|is|does|did|can|the|his|tell|about|email|write|draft)$/.test(w) && controls.some((c) => c.label.toLowerCase().split(/[^a-z]+/).filter(Boolean)[0] === w);
 };
 
+/** "Undo that", in the ways people say it. */
+const UNDO = /^(?:(?:no|nope|wait|oops|never ?mind)[\s,]+)*(?:(?:undo|revert)(?: (?:that|it|this|everything|(?:the |that )?last (?:one|thing|change|step|action)|what you (?:just )?did))?|(?:take|change|switch|turn|put) (?:that|it|this|everything) back(?: (?:to )?(?:how|the way) it was)?|(?:go|put it) back to (?:how|the way) it was)$/;
 const SECTIONS: Record<string, string> = { top: "top", work: "work", projects: "work", experience: "experience", about: "about", play: "play", games: "play", questions: "questions", faq: "questions", contact: "contact" };
 const WINDOW: Record<string, string> = { resume: "resume", cv: "resume", chat: "chat", email: "email", composer: "email", play: "play", games: "play", project: "project", code: "code" };
 
@@ -47,7 +49,9 @@ export function reflex(text: string, k: Known): Reflex | null {
   const t = plain(text);
   if (stopIn(text) === "stop" && !besidesStop(text)) return { do: "stop" };
   if (/^(?:dock|re-?dock)(?: the| this)? ?(?:chat|window|it)?(?: back)?$|^put (?:the )?chat back(?: in(?:to)? (?:its|the) (?:dock|place))?$/.test(t)) return { do: "dock" };
-  if (/^undo(?: that| it| this)?$/.test(t)) return { do: "undo" };
+  if (UNDO.test(t)) return { do: "undo" };
+  const meant = t.match(/^(?:no|nope)[\s,]+(?:i meant|i mean|i said|i want(?:ed)?|i'm in|the)(?: the)? (.+?)(?: theme| look| design| one)?$/); // "I'm in": how speech hears "I meant"
+  if (meant) { const l = one(k.looks.filter((x) => key(x.name) === key(meant[1]))); return l ? { do: "look", id: l.id } : null; }
   if (t.length > 60 || /\b(?:don't|dont|do not|never|not|no|without|instead|but|if|then|and|or|after|before|while|when|how|why|what|which|who)\b|,/.test(t)) return null;
   let m: RegExpMatchArray | null;
   if ((m = t.match(/^(?:scroll|go|jump)(?: back)?(?: to)?(?: the)? (up|down|top|bottom)(?: a (?:bit|little)| of the page)?$/))) return { do: "scroll", to: m[1] as "up" };

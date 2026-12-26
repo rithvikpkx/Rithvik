@@ -29,17 +29,15 @@ test("tools: what changes the page, and what may not run over a walk", () => {
 test("undo: newest request first, its last change first, one request at a time", async () => {
   const h = undoHistory(), log: string[] = [], add = (s: string) => h.add(() => { log.push(s); });
   add("window");
-  const end = h.begin();
-  add("a"); add("b");
-  end();
-  add("look");
+  h.next(); add("a"); add("b");
+  h.next(); add("look");
   assert.deepEqual([await h.undo(), await h.undo(), await h.undo(), await h.undo()], ["done", "done", "done", "nothing"]);
   assert.deepEqual(log, ["look", "b", "a", "window"]);
 });
-test("undo: skips requests that changed nothing and what was already taken back", async () => {
+test("undo: skips requests that changed nothing, which never push real ones out, and what was already taken back", async () => {
   const h = undoHistory(); let n = 0;
   h.add(() => { n++; });
-  h.begin()();
+  for (let i = 0; i < 30; i++) h.next();
   h.add(() => false);
   assert.equal(await h.undo(), "done");
   assert.equal(n, 1);
@@ -47,25 +45,24 @@ test("undo: skips requests that changed nothing and what was already taken back"
 test("undo: says so when the newest thing has no way back, instead of undoing an older one", async () => {
   const h = undoHistory(); let n = 0;
   h.add(() => { n++; });
-  h.stuck();
+  h.next(); h.stuck();
   assert.equal(await h.undo(), "cant");
   assert.equal(n, 0);
   assert.equal(await h.undo(), "done");
-  const end = h.begin(); h.add(() => {}); h.stuck(); end();
+  h.next(); h.add(() => {}); h.stuck();
   assert.equal(await h.undo(), "partly");
 });
-test("undo: an older request finishing late doesn't close the newer one", async () => {
-  const h = undoHistory(), log: string[] = [], old = h.begin(), now = h.begin();
-  h.add(() => { log.push("1"); }); old(); h.add(() => { log.push("2"); }); now();
+test("undo: what comes after an undo is a new entry", async () => {
+  const h = undoHistory(), log: string[] = [];
+  h.add(() => { log.push("1"); }); await h.undo(); h.add(() => { log.push("2"); });
   assert.equal(await h.undo(), "done");
-  assert.deepEqual(log, ["2", "1"]);
+  assert.deepEqual(log, ["1", "2"]);
 });
 test("undo: waits for each change before the next, and a failed one is reported", async () => {
-  const h = undoHistory(), log: string[] = [], end = h.begin();
+  const h = undoHistory(), log: string[] = [];
   h.add(() => { log.push("close"); });
   h.add(() => new Promise<void>((r) => { setTimeout(() => { log.push("slide"); r(); }, 5); }));
   h.add(() => Promise.reject(new Error("gone")));
-  end();
   assert.equal(await h.undo(), "partly");
   assert.deepEqual(log, ["slide", "close"]);
 });

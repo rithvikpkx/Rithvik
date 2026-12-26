@@ -8,8 +8,9 @@ import { markActing } from "../agent/walk";
 import { calm, reveal, spotOf } from "../agent/visible";
 import { place, raise } from "../windows/stack";
 import { onStop } from "../agent/stop";
+import { keepNow } from "../play/bus";
 import { Halt, encircleAll, goHome, halt, highlight, inUse, press, setBusy, slide, typeInto, waiting, yourTurn } from "./flight";
-import { findText, pageWords, resolve, scan, scene, windows } from "./scan";
+import { chosen, findText, pageWords, readOf, resolve, scan, scene, swept, windows } from "./scan";
 import { keepSeen } from "./windows";
 
 /** Wingsuit's executor: takes a request ("play the record and turn the volume down"), gets steps from the reflex or the
@@ -110,6 +111,16 @@ async function setSlider(el: Element, to: number) {
   return { now: Math.round(now() * 100), from: Math.round(from * 100) };
 }
 
+/** Taking it back failed, so "undo" must not say it worked. */
+const lost = (): never => { throw new Error("no way back"); };
+/** Presses a control again and checks it is back to what it said and was set to (a "Copied" button isn't). */
+async function pressBack(el: HTMLElement, was: { label: string; state?: string }) {
+  if (!el.isConnected) lost();
+  el.click();
+  for (let i = 0; i < 10; i++) { await new Promise((r) => setTimeout(r, 50)); const is = readOf(el); if (is.label === was.label && is.state === was.state) return; }
+  lost();
+}
+
 /** Runs one step. Resolves to "Done: …" or "Rejected: …"; throws Halt when the visitor stopped it. `early` hands back a
  *  result before a wait for the visitor, so the voice isn't left hanging. */
 async function exec(s: Step, kit: Kit, early: (text: string) => void): Promise<string> {
@@ -122,10 +133,14 @@ async function exec(s: Step, kit: Kit, early: (text: string) => void): Promise<s
   switch (s.do) {
     case "click": {
       if (c!.theirs) return theirTurn(el!, c!, `This one is yours: press "${c!.label}" when you're ready.`, early);
+      const was = readOf(el!), before = chosen(), toy = el!.closest(".play-body") ? keepNow() : null;
       const moved = await changes(() => press(el!, () => { markActing(); (el as HTMLElement).click(); }));
-      // a button that turned into its opposite (Play to Pause, open to closed) is taken back by pressing it again
-      const after = resolve(s.ref);
-      if (after?.el === el && (after!.c.label !== c!.label || after!.c.state !== c!.state)) past.add(() => (el as HTMLElement).click());
+      const is = readOf(el!), off = is.state === "selected" && was.state !== "selected" ? before.filter((x) => x.isConnected && readOf(x).state !== "selected") : [];
+      // a tab or option is taken back by choosing the one before it; a button that turned into its opposite (Play to
+      // Pause, open to closed) by pressing it again
+      if (off.length === 1) past.add(() => (off[0] as HTMLElement).click());
+      else if (moved && toy && el!.isConnected) past.add(toy); // a preset, a layer: the toy knows how it was set
+      else if (is.state !== "selected" && el!.isConnected && (is.label !== was.label || is.state !== was.state)) past.add(() => pressBack(el as HTMLElement, was));
       else if (moved) past.stuck();
       return moved ? ok(`pressed "${c!.label}"`) : `Done: pressed "${c!.label}", but nothing on the page visibly changed.`;
     }
@@ -134,8 +149,8 @@ async function exec(s: Step, kit: Kit, early: (text: string) => void): Promise<s
       if (c!.role === "slider") {
         if (!/^\d+$/.test(s.to)) return no(`"${c!.label}" takes a number from 0 to 100`);
         const r = await setSlider(el!, Number(s.to));
+        if (r.now !== r.from) past.add(() => (el!.isConnected ? setSlider(el!, r.from) : lost()));
         if (Math.abs(r.now - Number(s.to)) > 4) return no(`"${c!.label}" stopped at ${r.now}%`);
-        past.add(() => setSlider(el!, r.from));
         return ok(`set "${c!.label}" to ${r.now}%`);
       }
       if (c!.state === s.to) return ok(`"${c!.label}" is already ${s.to}`);
@@ -143,7 +158,7 @@ async function exec(s: Step, kit: Kit, early: (text: string) => void): Promise<s
       await press(el!, () => (el as HTMLElement).click());
       for (let i = 0; i < 10 && resolve(s.ref)?.c.state !== s.to; i++) await new Promise((r) => setTimeout(r, 50));
       if (resolve(s.ref)?.c.state !== s.to) return no(`"${c!.label}" didn't turn ${s.to}`);
-      past.add(() => (el as HTMLElement).click());
+      past.add(() => pressBack(el as HTMLElement, { label: c!.label, state: c!.state }));
       return ok(`turned "${c!.label}" ${s.to}`);
     }
     case "type": {
@@ -151,7 +166,7 @@ async function exec(s: Step, kit: Kit, early: (text: string) => void): Promise<s
       if (el.value && document.activeElement === el) return no("the visitor is typing there");
       const was = el.value;
       await typeInto(el, s.text);
-      past.add(() => typeInto(el, was));
+      past.add(() => (el.isConnected ? typeInto(el, was) : lost()));
       return el.value.length >= Math.min(s.text.length, 1) ? ok(`typed into "${c!.label}"`) : no(`"${c!.label}" didn't take the text`);
     }
     case "wait": return theirTurn(el!, c!, s.note, early);
@@ -198,7 +213,7 @@ async function exec(s: Step, kit: Kit, early: (text: string) => void): Promise<s
 /** Waits (at most 4 s) for what just opened to draw itself: its controls, and the resume's own page. */
 async function drawn() {
   await new Promise((r) => setTimeout(r, 250));
-  const busy = () => [...document.querySelectorAll<HTMLElement>("[data-win]")].some((w) => w.dataset.win !== "chat" && (!!w.querySelector("[aria-busy], [data-loading]")));
+  const busy = () => [...document.querySelectorAll<HTMLElement>("[data-win]")].some((w) => w.dataset.win !== "chat" && (!!w.querySelector('[aria-busy="true"], [data-loading]')));
   for (let i = 0; i < 75 && busy(); i++) await new Promise((r) => setTimeout(r, 50));
 }
 /** Highlights stay until the visitor uses what they point at, asks for something else, or ~9 seconds pass. */
@@ -228,6 +243,7 @@ class NoPlan extends Halt {}
 
 /** Streams a plan for `goal` from the planner, one step at a time. */
 async function* plan(goal: string, done: string[], signal: AbortSignal): AsyncGenerator<Step> {
+  await swept();
   const lost = (e: unknown): never => { throw signal.aborted ? e : new NoPlan("the planner didn't answer"); };
   const res = await fetch("/api/wingsuit", { method: "POST", signal, headers: { "Content-Type": "application/json", ...adminHeaders() }, body: JSON.stringify({ goal, controls: mapText(scan()), scene: scene(), done, ...(wantsWords(goal) ? { words: pageWords() } : {}) }) }).catch(lost);
   if (!res.ok || !res.body) throw new NoPlan(res.status === 429 ? "too many requests in the last hour" : "the planner didn't answer");
@@ -299,9 +315,8 @@ export function fly(goal: string, quick?: Step): Promise<Outcome> {
   clearMarks?.();
   return new Promise((answer) => {
     let told = false;
-    const seal = past.begin();
     // while it waits for the visitor, whatever else RAG does is a request of its own to "undo"
-    const early = (text: string) => { asked = { goal, text }; seal(); if (told) return; told = true; answer({ text: [...did, text].join("\n") }); };
+    const early = (text: string) => { asked = { goal, text }; past.next(); if (told) return; told = true; answer({ text: [...did, text].join("\n") }); };
     const did: string[] = [];
     void (async () => {
       const unwatch = watch(), ctl = new AbortController();
@@ -317,6 +332,7 @@ export function fly(goal: string, quick?: Step): Promise<Outcome> {
           for await (const s of quick ? [quick] : round === 0 && a ? prepared(a) : plan(goal, did, ctl.signal)) {
             if (me !== turn) throw new Halt("a newer request replaced it");
             got++;
+            if (s.do === "done") break;
             if (s.do === "none") { none = !did.length; if (!none) did.push(no("the rest of that couldn't be done on the page")); break; }
             if (s.do === "again") { more = round < 3; break; }
             if (++n > MAX_STEPS) break;
@@ -342,9 +358,10 @@ export function fly(goal: string, quick?: Step): Promise<Outcome> {
         else if (e instanceof Halt) did.push(`Stopped: ${e.message}.`);
         else if (!(e instanceof DOMException && e.name === "AbortError")) { console.error("[wingsuit]", e); did.push("Rejected: that failed on the page."); }
       } finally {
-        ctl.abort(); unwatch(); seal(); flights--;
+        ctl.abort(); unwatch(); flights--;
         if (me === turn) { setBusy(false); goHome(); }
       }
+      await swept();
       const text = did.join("\n") || (none ? "" : "Rejected: nothing on the page matched that request.");
       if (!told) { told = true; answer({ none, failed, text: `${text}${none ? "" : `\nOn screen now: ${scene()}`}` }); }
       else if (did.length) kit.row("Wingsuit", goal.slice(0, 60), did.at(-1)!.replace(/^(Done|Rejected): /, ""));

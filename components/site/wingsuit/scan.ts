@@ -74,6 +74,17 @@ export function resolve(ref: string): { el: Element; c: Control } | null {
   return c && el ? { el, c } : null;
 }
 
+/** What a control says and is set to right now, whatever it has been renamed to since ("Play" became "Pause"). */
+export const readOf = (el: Element) => ({ label: labelOf(el), state: stateOf(el, roleOf(el)) });
+/** Every control that is the chosen one of its group (a tab, an option). */
+export const chosen = (): Element[] => { const cs = scan(); return cs.flatMap((c) => (c.state === "selected" ? [found.get(c.ref)!] : [])); };
+
+/** Whether a look switch is sweeping over the page: until it is over every point on screen answers <html>, so nothing
+ *  can be said about what covers what. */
+export const sweeping = (): boolean => /\bvt-(?:reveal|fade)\b/.test(document.documentElement.className); // DesignProvider's, while it runs
+/** Waits (at most 2 s) for that to end. */
+export async function swept() { for (let i = 0; i < 40 && sweeping(); i++) await new Promise((r) => setTimeout(r, 50)); }
+
 const GRID = [0.1, 0.3, 0.5, 0.7, 0.9];
 /** How much of `el` the visitor can really see: a grid of points, each asked which element is on top there. */
 export function share(el: Element): number {

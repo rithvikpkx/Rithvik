@@ -21,6 +21,7 @@ export type Step =
   | { do: "mark"; text: string }
   | { do: "wait"; ref: string; note: string } // the visitor's turn
   | { do: "again" } // look at the page again and plan the rest
+  | { do: "done" } // looked again, and nothing is left
   | { do: "none" } // not something to do on the page
   | { do: "cannot"; why: string };
 
@@ -33,8 +34,8 @@ export const cleanText = (s: string, max: number): string =>
 
 /** One line to a step, or null when it isn't one. */
 export function parseStep(line: string): Step | null {
-  const l = line.trim().replace(/^[-*\d.\s`]+(?=[a-z])/, "").replace(/`$/, "");
-  const [verb, a, b, c] = l.split(/\s+/), quoted = l.match(/"((?:[^"\\]|\\.)*)"\s*$/)?.[1]?.replace(/\\"/g, '"');
+  const l = line.trim().replace(/^[-*\d.\s`]+(?=[a-z])/i, "").replace(/`$/, "");
+  const [head, a, b, c] = l.split(/\s+/), verb = head.toLowerCase(), quoted = l.match(/"((?:[^"\\]|\\.)*)"\s*$/)?.[1]?.replace(/\\"/g, '"');
   switch (verb) {
     case "click": return REF.test(a ?? "") ? { do: "click", ref: a } : null;
     case "set": return REF.test(a ?? "") && (/^(on|off)$/.test(b ?? "") || (/^\d{1,3}%?$/.test(b ?? "") && parseInt(b) <= 100)) ? { do: "set", ref: a, to: b.replace("%", "") } : null;
@@ -50,6 +51,7 @@ export function parseStep(line: string): Step | null {
     case "mark": { const text = cleanText(quoted ?? "", 300); return text.length > 2 ? { do: "mark", text } : null; }
     case "wait": { const note = cleanText(quoted ?? "", 120); return REF.test(a ?? "") && note ? { do: "wait", ref: a, note } : null; }
     case "again": return { do: "again" };
+    case "done": return { do: "done" };
     case "none": return { do: "none" };
     case "cannot": return { do: "cannot", why: cleanText(quoted ?? "", 160) || "that isn't possible on this page" };
   }
