@@ -2,6 +2,7 @@
 .dash {
   & .ideas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 1080px; }
   & .id-add { display: grid; grid-template-columns: minmax(0, 1fr) 190px auto; gap: 10px; } & .id-add .field { height: 44px; font-size: 15px; } & .id-add .btn { height: 44px; padding: 0 22px; }
+  & select.field { appearance: none; padding-right: 30px; background: var(--card) linear-gradient(45deg, transparent 50%, var(--dim) 50%) calc(100% - 15px) 52% / 5px 5px no-repeat; cursor: pointer; } & select.field option { background: #151518; }
   & .id-bar { display: flex; gap: 10px; align-items: center; } & .id-bar .field { flex: 1; }
   & .ideas .seg button { padding: 0 12px; border-radius: 3px; color: var(--muted); font-size: 13px; line-height: 30px; } & .ideas .seg button:hover { color: var(--fg); } & .ideas .seg button[aria-pressed="true"] { background: #222227; color: var(--fg); }
 
