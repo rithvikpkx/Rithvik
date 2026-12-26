@@ -1,8 +1,10 @@
 "use client";
 import { speak, stopSpeaking } from "./speech";
 import { performAsync } from "./cursor";
-import { fly, forThePage, planAhead, planned, quickStep, setKit, stopFlying, undoFlight, type Outcome } from "../wingsuit/run";
-import { isCommand, isCorrection, walkWord, type Reflex } from "@/lib/wingsuit/reflex";
+import { past, planned, setKit, stopFlying, type Outcome } from "../wingsuit/run";
+import { carried, carryOut, forgetLast, prepare, read, tellVoice, walkBusy } from "./requests";
+import { changesPage, saidMore, showsMore, type Ask } from "@/lib/wingsuit/request";
+import { walkWord } from "@/lib/wingsuit/reflex";
 import { sayOutcome } from "@/lib/wingsuit/say";
 import { keepSeen } from "../wingsuit/windows";
 import { windowEl } from "../windows/stack";
@@ -44,7 +46,6 @@ import { runSlash } from "./slash";
 import { answerStarter } from "./starters";
 import type { LookOutcome } from "../DesignProvider";
 import type { Design, Item, NewItem, Turn } from "./types";
-import { stopAll } from "./stop";
 import { wingOn } from "../wingsuit/flight";
 import { showEach, startTour, type TourHost } from "./tour";
 import { markActing, walkControl, walkPlaying, walkRunning } from "./walk";
@@ -91,13 +92,17 @@ const ACTION_MS = 15_000;
 const LOOK_WHY: Partial<Record<LookOutcome, string>> = {
   unknown: "that look isn't on this page", failed: "the look didn't load", replaced: "another look was picked meanwhile",
 };
-/** Voice tools that show one more thing: a third in one request is a walk done by hand, ahead of the voice. */
-const SHOWS = new Set(["switch_design", "open_project", "show_section"]);
 const shortOutcome = (o: Outcome) => clip(sayOutcome(o.text), 160);
 /** What the opening and closing buttons of arrange_window call each window. */
 const WINDOW_NAMES: Record<string, string> = { chat: "the chat", email: "the email window", resume: "the resume", play: "Play", project: "the project", code: "the code window" };
 /** The window each opening action brings up, by its offer key. */
 const OPENS: Record<string, string> = { case: "project", resume: "resume", game: "play", compose: "email" };
+/** What a window shows: "" when closed, a project's title, a toy's id, else just "open". */
+const winState = (win: string): string => !windowOpen(win) ? "" : (win === "project" ? windowEl(win)?.getAttribute("aria-label") : win === "play" ? document.querySelector('[id^="play-tab-"][aria-selected="true"]')?.id.slice(9) : "") || "open";
+/** Told to the voice when it would show something over a walk that is showing things itself. */
+const WALK_BUSY = "Rejected: the page is showing things one by one right now and says the lines itself. Add nothing; tour_control pauses or stops it.";
+/** "Undo" for a tour or things shown one by one: ends it if it is still going. */
+const endWalk = () => { if (!walkRunning()) return false; walkControl("stop"); return true; };
 /** arrange_window "open" keys match the other tools' keys for the same window, so one button covers both. */
 const OPEN_KEYS: Record<string, string> = { email: "compose", resume: "resume", play: "play" };
 
@@ -169,7 +174,6 @@ export function useAgent(host: Host) {
   const hIdx = useRef(-1);
   const direct = useRef(false); // the typed message being answered is a command: its actions run at once, Wingsuit on or off
   const leaving = useRef<"/recruiter" | "/" | null>(null); // the page to cross to once the answer being written is out
-  const lastDone = useRef<{ q: string; at: number } | null>(null); // the last typed request Wingsuit carried out
   const flying = useRef(false); // Wingsuit is carrying out a typed request
   const offers = useRef<Offer[]>([]); // this turn's proposals, turned into one row of buttons when the turn ends
   const presses = useRef(new Map<number, Offer["go"]>()); // button id → its action (held here so rows stay plain data)
@@ -196,15 +200,25 @@ export function useAgent(host: Host) {
     return () => { document.removeEventListener("selectionchange", onSel); document.removeEventListener("pointerdown", onPress, true); };
   }, []);
 
-  /** Appends a row. `undo` (tool rows only) is held in a ref so state stays plain data and the
-   *  callback never runs inside a state updater. */
-  const add = useCallback((it: NewItem, undo?: () => void): number => {
-    const id = ++seq.current;
-    if (undo) undos.current.set(id, undo);
-    setItems((p) => [...p, { ...it, ...(undo ? { undo: true } : {}), at: Date.now(), id } as Item]);
-    return id;
-  }, []);
   const patch = useCallback((id: number, f: (i: Item) => Item) => setItems((p) => p.map((i) => (i.id === id ? f(i) : i))), []);
+  /** Takes back a row's action (its Undo button, or "undo that"). False when that was done already. */
+  const undo = useCallback((id: number): boolean => {
+    const f = undos.current.get(id);
+    if (!f) return false;
+    undos.current.delete(id);
+    f();
+    patch(id, (i) => (i.kind === "tool" ? { ...i, undo: false, result: `${i.result ?? ""} · undone` } : i));
+    return true;
+  }, [patch]);
+
+  /** Appends a row. `takeBack` (tool rows only) is held in a ref so state stays plain data and the
+   *  callback never runs inside a state updater. */
+  const add = useCallback((it: NewItem, takeBack?: () => void): number => {
+    const id = ++seq.current;
+    if (takeBack) { undos.current.set(id, takeBack); past.add(() => undo(id)); }
+    setItems((p) => [...p, { ...it, ...(takeBack ? { undo: true } : {}), at: Date.now(), id } as Item]);
+    return id;
+  }, [undo]);
 
   /** Records a proposed action; it becomes a button at the end of the turn and never runs by itself. */
   const offer = useCallback((key: string, label: string, go: Offer["go"], extra?: Pick<Offer, "detail" | "once">) => {
@@ -320,7 +334,7 @@ export function useAgent(host: Host) {
   /** Typed chat keeps each line of a walk in the log. */
   const caption = useCallback((text: string) => { add({ kind: "answer", text, streaming: false }); }, [add]);
   /** Starts a tour on the page. `ok` false: it didn't start, `reply` says why. */
-  const beginTour = useCallback((kind: TourKind, focus?: string) => startTour(kind, walkHost(), { focus, caption }), [walkHost, caption]);
+  const beginTour = useCallback((kind: TourKind, focus?: string) => { const r = startTour(kind, walkHost(), { focus, caption }); if (r.ok) past.add(endWalk); return r; }, [walkHost, caption]);
   /** A tour the visitor asked for directly (/tour, the starter chip): it starts at once, logged as a row. */
   const tourNow = useCallback((kind: TourKind) => {
     const r = beginTour(kind);
@@ -337,6 +351,23 @@ export function useAgent(host: Host) {
     const a = e.args ?? {};
     const tool = { name: pascal(e.name), args: Object.values(a).map((v) => clip(String(v), 40)).join(", ") };
     const acts = now || direct.current || wingOn();
+    if (e.id !== "wing" && walkBusy(e.name, a)) {
+      if (!now) add({ kind: "tool", name: tool.name, args: tool.args, result: "Didn't happen: a walk is showing things" });
+      return WALK_BUSY;
+    }
+    /** Remembers what window `win` shows now; the result notes how to put that back once it has changed. */
+    const track = (win: string) => {
+      const was = winState(win);
+      return () => {
+        if (winState(win) === was) return;
+        const h = hostRef.current, p = win === "project" && h.content.projects.find((x) => was === `Project: ${x.title}`);
+        if (!was) past.add(() => { h.arrange?.({ window: win, action: "close" }); });
+        else if (p) past.add(() => h.openCase(p.slug));
+        else if (win === "play") past.add(() => h.openPlay(was));
+        else if (win === "project" || win === "code") past.stuck(); // what they showed can't be asked for by name
+        else past.add(() => { h.arrange?.({ window: win, action: "open" }); });
+      };
+    };
     const act: typeof offer = (key, label, go, extra) => {
       if (!acts || extra?.once) return offer(key, label, go, extra);
       const mine = () => { markActing(); return go(); }; // what RAG opens itself never prompts a co-pilot remark
@@ -355,7 +386,14 @@ export function useAgent(host: Host) {
     const actChecked = (key: string, label: string, go: () => void, check: Check): void | Promise<string> => {
       if (!acts) return offer(key, label, go);
       const mine = () => { markActing(); go(); };
-      return performAsync(e.name, a, mine).then(() => settled(check)).then((why) => { if (!why && OPENS[key.split(":")[0]]) keepSeen(OPENS[key.split(":")[0]]); return why; }).then((why) => report(label.replace(/^[↗↓]\s*/, ""), why));
+      const kind = key.split(":")[0], win = e.name === "arrange_window" ? a.window : OPENS[kind], moved = win ? track(win) : null, y = scrollY;
+      return performAsync(e.name, a, mine).then(() => settled(check)).then((why) => {
+        if (!why) {
+          if (OPENS[kind]) keepSeen(OPENS[kind]);
+          if (moved) moved(); else if (Math.abs(scrollY - y) > 4) past.add(() => scrollTo({ top: y }));
+        }
+        return report(label.replace(/^[↗↓]\s*/, ""), why);
+      });
     };
     /** Goes into or out of recruiter mode: by voice once RAG has finished its sentence, typed once the answer is out. */
     const cross = (path: "/recruiter" | "/", key: string, label: string) => {
@@ -374,7 +412,10 @@ export function useAgent(host: Host) {
         const walk = parseWalk(e.payload), open = host.openCode;
         // the server already replied "Shown": say otherwise, or RAG would talk about a window nobody sees
         if (!walk || !open) return "Rejected: the code window could not open here. Explain the code in words instead.";
-        act(`code:${walk.repo}/${walk.path}`, `Walk through ${walk.path}`, () => startCodeWalk(walk, open));
+        act(`code:${walk.repo}/${walk.path}`, `Walk through ${walk.path}`, () => {
+          if (!windowOpen("code")) past.add(() => { hostRef.current.arrange?.({ window: "code", action: "close" }); });
+          return startCodeWalk(walk, open);
+        });
         return;
       }
       case "show_resume": {
@@ -383,7 +424,7 @@ export function useAgent(host: Host) {
         if (!walk) return no;
         // the server already replied "Shown": the page answers instead, once it knows a resume window came up (recruiter
         // mode shows the resume inline and has none), or RAG would introduce a walk nobody sees
-        return new Promise<string>((done) => act("resume-walk", "Walk through the resume", () => { void startResumeWalk(walk, () => host.openResume({ window: true })).then((ok) => { if (ok) keepSeen("resume"); done(ok ? RESUME_SHOWN : no); }); }));
+        return new Promise<string>((done) => act("resume-walk", "Walk through the resume", () => { const moved = track("resume"); void startResumeWalk(walk, () => host.openResume({ window: true })).then((ok) => { if (ok) { keepSeen("resume"); moved(); } done(ok ? RESUME_SHOWN : no); }); }));
       }
       case "remember_visitor": // saved on the server; the row keeps it visible that the agent noted it
         add({ kind: "tool", name: "Noted", args: Object.keys(a).join(", "), result: e.result ?? "Noted for Rithvik" });
@@ -405,8 +446,11 @@ export function useAgent(host: Host) {
         // moving, resizing or raising what is already open is layout only: no navigation or data, so it applies at once.
         // A window opened a moment ago may still be mounting, so it is waited for; one that isn't open can't be moved.
         return settled(() => windowOpen(a.window), 1500).then((shut) => {
+          const el = shut ? null : windowEl(a.window), docked = a.window === "chat" && el?.dataset.detached !== "true";
+          const { left, top, width, height } = el?.style ?? {};
           const r = shut ? "" : host.arrange?.(a) ?? "Rejected: windows can't be arranged on this page.", name = WINDOW_NAMES[a.window] ?? a.window;
           const why = shut ? `${name} isn't open` : refusal(r);
+          if (!why && (a.spot || a.size)) past.add(docked ? () => { hostRef.current.arrange?.({ window: "chat", action: "dock" }); } : () => { const w = windowEl(a.window); if (!w) return false; Object.assign(w.style, { left, top, width, height }); });
           return report(why ? `Arrange ${name}` : r, why);
         });
       case "local_time":
@@ -483,6 +527,13 @@ export function useAgent(host: Host) {
         const label = operateLabel(a);
         if (!label) return now ? "Rejected: the page can't do that." : undefined; // never let the server's "done" stand
         const run = () => { play("click"); return operate(a.target, a.action, a, host); };
+        const moved = track("project"), lite = host.lite;
+        /** What "undo" does about it: performance mode flips back, the project window shows what it did; a toy can't be put back. */
+        const note = () => {
+          if (a.target === "case") moved();
+          else if (a.target !== "site") { if (a.action !== "state") past.stuck(); }
+          else if (lite !== (a.on === "true")) past.add(() => hostRef.current.setLite(lite));
+        };
         const why = (r: string) => (r.startsWith("Rejected") ? r.replace(/^Rejected:\s*/, "") : "");
         if (!acts || needsClick(a)) { offer(`op:${label}`, label, () => { void run().then((r) => { if (why(r)) host.toast(why(r)); }); }); return; }
         // The row is added once the toy answers, so a refusal ("no project window is
@@ -491,6 +542,7 @@ export function useAgent(host: Host) {
           const go = () => {
             void run().then((r) => {
               add({ kind: "tool", name: tool.name, args: tool.args, result: why(r) || label });
+              if (!why(r)) note();
               done(r);
               if (now && !why(r)) comment(r);
               if (!now && why(r)) host.toast(why(r)); // typed: the answer's text is already out
@@ -524,8 +576,9 @@ export function useAgent(host: Host) {
       }
       case "draft_email":
         if (acts) { // the clone opens an empty draft and types it in front of the visitor
+          const moved = track("email");
           return performAsync(e.name, a, () => {}, { open: () => compose("", ""), subject: a.subject ?? "", body: a.body ?? "" })
-            .then(() => settled(() => windowOpen("email"))).then((why) => report("Typed the draft into the email window (not sent)", why));
+            .then(() => settled(() => windowOpen("email"))).then((why) => { if (!why) moved(); return why; }).then((why) => report("Typed the draft into the email window (not sent)", why));
         }
         return actChecked("compose", "Draft email", () => compose(a.subject ?? "", a.body ?? ""), () => windowOpen("email"));
       case "open_toy": { // Wingsuit only: any Play toy, the games included
@@ -536,10 +589,11 @@ export function useAgent(host: Host) {
       case "use_site": { // several steps, or a control no other tool covers: Wingsuit plans it from what is on the page
         const goal = a.goal ?? "";
         if (!goal) return cannot("nothing was asked for.");
-        if (!acts) { offer(`wing:${goal}`, `Do it: ${clip(goal, 40)}`, () => { void fly(goal); }); return; }
-        return fly(goal).then((o) => {
+        if (!acts) { offer(`wing:${goal}`, `Do it: ${clip(goal, 40)}`, () => { void carryOut(read(goal)); }); return; }
+        return carryOut(read(goal)).then((o) => {
           add({ kind: "tool", name: "Wingsuit", args: clip(goal, 60), result: o.none ? "Nothing to do on the page" : shortOutcome(o) });
           if (!now && !o.none) add({ kind: "answer", text: sayOutcome(o.text), streaming: false }); // typed: the model answered before this was known
+          if (o.failed && now) return `${o.text}\nDo it with your other tools if one fits; otherwise say plainly that it didn't work.`;
           return o.text || "Rejected: that isn't something to do on the page. Answer in words.";
         });
       }
@@ -554,7 +608,7 @@ export function useAgent(host: Host) {
       case "show_each": { // looks, projects or roles one by one, each with its line (./tour)
         const what = SHOW_KINDS.find((k) => k === a.what), items = parseItems(e.payload) ?? undefined; // the page trusts no frame
         if (!what) return cannot("that can't be shown one by one.");
-        const start = () => { const r = showEach(what, items, walkHost(), caption); add({ kind: "tool", name: tool.name, args: tool.args, result: r.ok ? `Showing ${what} one by one` : r.reply }); return r.reply; };
+        const start = () => { const r = showEach(what, items, walkHost(), caption); if (r.ok) past.add(endWalk); add({ kind: "tool", name: tool.name, args: tool.args, result: r.ok ? `Showing ${what} one by one` : r.reply }); return r.reply; };
         if (!acts) { offer(`show:${what}`, `Show the ${what} one by one`, () => { start(); }); return; }
         return start();
       }
@@ -692,6 +746,13 @@ export function useAgent(host: Host) {
     if (!r.answered) add({ kind: "note", text: "Interrupted" });
   }, [add, settle]);
 
+  /** Files a typed exchange: in the history, read aloud when the speaker is on, and told to a running voice session. */
+  const settleTurn = useCallback((q: string, a: string, at = Date.now()) => {
+    setTurns((p) => [...p, { q, a, suggestions: [], at }]);
+    if (!liveActive()) void speak(a); // no-op unless the visitor turned the speaker on
+    tellVoice(q, a);
+  }, []);
+
   /** One question to /api/chat, rendered progressively from protocol v2 frames. History is real turns only. */
   const converse = useCallback(async (q: string) => {
     const me: Run = { ctl: new AbortController(), answered: false };
@@ -699,6 +760,7 @@ export function useAgent(host: Host) {
     answerIds.current = [];
     offers.current = [];
     leaving.current = null;
+    forgetLast();
     shown.current = { row: null, keys: [] };
     setBusySince(Date.now());
     const gone = () => run.current !== me; // interrupted or cleared: stop touching the transcript
@@ -713,12 +775,11 @@ export function useAgent(host: Host) {
       if (me.answered) return;
       me.answered = true;
       setBusySince(null);
-      void speak(answer); // no-op unless the visitor turned the speaker on
       settle(answerIds.current);
       const notes = cited(answer, sources);
       if (notes.length) add({ kind: "sources", items: notes });
       flushOffers(); // the tools' proposals appear with the answer, not after the slower suggestions
-      setTurns((p) => [...p, { q, a: answer, suggestions: [], at }]);
+      settleTurn(q, answer, at);
       const totalMs = Date.now() - at, to = leaving.current;
       setUsage((p) => ({ ...p, totalMs }));
       if (to) setTimeout(() => crossTo(to), 1200); // time to read the last line, and for saveLog to carry it over
@@ -832,30 +893,23 @@ export function useAgent(host: Host) {
         setBusySince(null);
       }
     }
-  }, [add, host, patch, offerLink, flushOffers, runTool, settle, turns]);
+  }, [add, host, patch, offerLink, flushOffers, runTool, settle, settleTurn, turns]);
 
-  /** A typed command: the reflex or the planner carries it out on the page. When it turns out not to be something to do
-   *  there, the chat answers it as usual. */
-  const command = useCallback(async (q: string, quick?: Reflex) => {
-    const before = lastDone.current; // a correction ("you didn't pick the song") needs the request it is about
-    const goal = !quick && before && isCorrection(q) ? `${q} (they are correcting this earlier request: "${before.q}")` : q;
+  /** A typed request for the page. When it turns out not to be one, or the planner is down, the chat takes it as usual,
+   *  with its own tools. */
+  const command = useCallback(async (ask: Ask) => {
     const at = Date.now();
-    const say = (a: string) => { add({ kind: "answer", text: a, streaming: false }); void speak(a); setTurns((p) => [...p, { q, a, suggestions: [], at }]); };
-    if (quick?.do === "stop") { say(stopAll() ? "Stopped." : "Nothing is running."); return; }
-    if (quick?.do === "undo") {
-      say(undoFlight() ? "Undone." : "There's nothing to undo.");
-      return;
-    }
     flying.current = true;
     setBusySince(at);
-    const o = await fly(goal, quick);
+    const o = await carryOut(ask);
     if (!flying.current) return; // interrupted meanwhile
     flying.current = false;
     setBusySince(null);
-    if (o.none) { void converse(q); return; }
-    lastDone.current = { q, at: Date.now() };
-    say(sayOutcome(o.text));
-  }, [add, converse]);
+    if (o.none || o.failed) { void converse(ask.text); return; }
+    const a = sayOutcome(o.text);
+    add({ kind: "answer", text: a, streaming: false });
+    settleTurn(ask.text, a, at);
+  }, [add, converse, settleTurn]);
 
   const clear = useCallback(() => {
     const r = run.current;
@@ -884,6 +938,7 @@ export function useAgent(host: Host) {
       return false;
     }
     interrupt();
+    if (!steer && walkPlaying()) walkControl("pause"); // typing over a walk holds it, as talking over it does
     const next = pushHistory(history, q);
     setHistory(next);
     saveHistory(typeof localStorage === "undefined" ? undefined : localStorage, next);
@@ -903,10 +958,13 @@ export function useAgent(host: Host) {
     else if (steer) add({ kind: "tool", name: "Walk", args: steer, result: walkControl(steer).replace(" The site says the lines; add nothing.", "") });
     else if (chip) tourNow(chip); // a tour chip: the visitor's own click starts it
     // Starter chips answer instantly from content, with no /api/chat call.
-    else if (forThePage(q) || quickStep(q) || (lastDone.current && Date.now() - lastDone.current.at < 90_000 && isCorrection(q))) { direct.current = true; void command(q, quickStep(q) ?? undefined); }
-    else if (!answerStarter(q, host.content, add, (a) => setTurns((p) => [...p, { q, a, suggestions: [], at: Date.now() }]))) void converse(q);
+    else {
+      const ask = read(q);
+      if (ask.page) { direct.current = true; void command(ask); }
+      else if (!answerStarter(q, host.content, add, (a) => settleTurn(q, a))) void converse(q);
+    }
     return true;
-  }, [add, clear, command, compose, converse, cooldown, copy, exportMd, downloadChat, forgetMe, history, host, interrupt, items, scroll, sessionId, share, showUsage, turns, tourNow]);
+  }, [add, clear, command, compose, converse, cooldown, copy, exportMd, downloadChat, forgetMe, history, host, interrupt, items, scroll, sessionId, settleTurn, share, showUsage, turns, tourNow]);
 
   /** ↑/↓ through prompt history; returns the text to put in the input, or null when there is none. */
   const recall = useCallback((dir: 1 | -1): string | null => {
@@ -917,14 +975,6 @@ export function useAgent(host: Host) {
   }, [history]);
   /** Ends a history walk (the recalled line was edited or cleared): the next ↑ starts from the newest prompt again. */
   const resetRecall = useCallback(() => { hIdx.current = -1; }, []);
-
-  const undo = useCallback((id: number) => {
-    const f = undos.current.get(id);
-    if (!f) return;
-    undos.current.delete(id);
-    f();
-    patch(id, (i) => (i.kind === "tool" ? { ...i, undo: false, result: `${i.result ?? ""} · undone` } : i));
-  }, [patch]);
 
   // What Wingsuit borrows from the agent: its checked actions, the names on this site, the chat log.
   useEffect(() => {
@@ -937,10 +987,9 @@ export function useAgent(host: Host) {
       }),
       aside: putAside,
       row: (name, args, result) => { add({ kind: "tool", name, args, result }); },
-      undo: () => { const last = [...undos.current.keys()].at(-1); if (last === undefined) return false; undo(last); return true; },
     });
-  }, [add, host, runTool, undo]);
-  useEffect(() => () => { stopFlying("the page changed"); setKit(null); }, []);
+  }, [add, host, runTool]);
+  useEffect(() => () => { stopFlying("the page changed"); past.clear(); setKit(null); }, []);
 
   // ---- voice mode (GPT-Live): its transcripts land in the log as ordinary question and answer rows ----
   // Full duplex: the two speakers' deltas interleave, so lib/voice-turns keeps one open row per speaker.
@@ -981,24 +1030,39 @@ export function useAgent(host: Host) {
 
   /** Voice mode: one tool call from the live model. The server validates it (the same gate as typed chat); then it
    *  runs here at once and the result text goes back to the model. */
-  const rescued = useRef<{ at: number; text: string } | null>(null);
-  /** The voice agreed to something and never handed it over: Wingsuit does it from the visitor's own words. */
-  const liveRescue = useCallback((ask: string): Promise<string> | null => {
-    if (!planned(ask)) return null;
-    return fly(ask.trim()).then((o) => { rescued.current = { at: Date.now(), text: o.text }; add({ kind: "tool", name: "Wingsuit", args: clip(ask.trim(), 60), result: shortOutcome(o) }); liveTools.current.push({ name: "rescued", result: o.text }); return o.text; });
+  const heard = useRef({ text: "", at: 0 }); // the visitor's current request, as transcribed so far
+  const rescued = useRef<{ at: number; result: Promise<Outcome>; since: string } | null>(null); // `since`: their words after it began
+  /** The voice agreed to something and never handed it over: it is carried out from the visitor's own words. */
+  const liveRescue = useCallback((words: string): Promise<string> | null => {
+    const ask = read(words);
+    if (!ask.quick && !planned(ask.goal)) return null;
+    const me = { at: Date.now(), result: carryOut(ask), since: "" };
+    rescued.current = me;
+    return me.result.then((o) => {
+      me.at = Date.now();
+      add({ kind: "tool", name: "Wingsuit", args: clip(ask.text, 60), result: shortOutcome(o) });
+      liveTools.current.push({ name: "rescued", result: o.text });
+      return o.text;
+    });
   }, [add]);
   const showsNow = useRef(0); // things shown since the visitor last spoke
   const liveTool = useCallback(async (name: string, args: string): Promise<string> => {
-    const show = SHOWS.has(name) || (name === "operate" && /"(?:next|prev)"/.test(args) && /"case"/.test(args));
-    if ((show || name === "use_site") && walkPlaying()) return "Rejected: the page is showing things one by one right now and says the lines itself. Add nothing; tour_control pauses or stops it.";
-    if (show && ++showsNow.current > 2) return "Rejected: that would run ahead of your voice. Call show_each once instead: the page shows them one by one and says a line over each.";
-    // the page has just done this itself (liveRescue): a late hand-over of the same request must not do it twice
+    let a: Record<string, unknown> = {};
+    try { a = (JSON.parse(args) as Record<string, unknown> | null) ?? {}; } catch { /* the server answers for bad arguments */ }
+    if (walkBusy(name, a)) return WALK_BUSY;
+    // a third in one request is a walk done by hand, ahead of the voice
+    if (showsMore(name, a) && ++showsNow.current > 2) return "Rejected: that would run ahead of your voice. Call show_each once instead: the page shows them one by one and says a line over each.";
+    // the page is doing this itself (liveRescue): a late hand-over of the same request must not do it twice. Once the
+    // visitor has said something more it is another request, and one that didn't work is worth another try.
     const r = rescued.current;
-    rescued.current = null;
-    if (r && Date.now() - r.at < 12_000) return `Already done on the page a moment ago: ${r.text}`;
+    if (r && changesPage(name) && Date.now() - r.at < 12_000 && !saidMore(r.since)) {
+      const { text } = await r.result;
+      if (/^Done/m.test(text)) return `Already done on the page a moment ago: ${text}`;
+    }
     if (name === "use_site") { // planned from the live page by /api/wingsuit, which has its own checks and limits
-      let goal = "";
-      try { goal = String((JSON.parse(args) as { goal?: unknown }).goal ?? "").slice(0, 500); } catch { /* answered below */ }
+      // the backend spells "undo that" out ("undo opening the resume…"): the visitor's own words say it is the plain undo
+      const undoing = /^\s*undo\b/i.test(String(a.goal)) && read(heard.current.text).quick?.do === "undo";
+      const goal = undoing ? "undo" : String(a.goal ?? "").slice(0, 500);
       const late = new Promise<string>((r) => { setTimeout(() => r("Still working on it on the page. Say so in a few words; don't claim it is done."), ACTION_MS); });
       const reply = await Promise.race([Promise.resolve(runTool({ t: "tool", id: "live", name, args: { goal } }, true)), late]) ?? "Rejected: that didn't run.";
       liveTools.current.push({ name, result: reply });
@@ -1027,20 +1091,22 @@ export function useAgent(host: Host) {
     const late = new Promise<string>((r) => { setTimeout(() => r("Rejected: the page took too long, so it can't be confirmed. Tell the visitor it may not have worked."), ACTION_MS); });
     const reply = typeof own === "string" || own instanceof Promise ? await Promise.race([Promise.resolve(own).catch(() => "Rejected: the action failed."), late]) : j.reply ?? "Rejected.";
     liveTools.current.push({ name, result: reply });
+    if (c && changesPage(name) && !reply.startsWith("Rejected") && heard.current.text) carried(heard.current.text); // "no, the other one" is about this
     return reply;
   }, [add, runTool, flushOffers]);
 
   // RAG said it would act and nothing ran (./live tells it so): kept in the voice log, so the dashboard shows how often
   useEffect(() => {
     // while the visitor speaks a command, its plan is fetched already: by the time GPT-Live hands it over it is ready
-    let heard = "", at = 0, t: ReturnType<typeof setTimeout> | undefined;
+    let t: ReturnType<typeof setTimeout> | undefined;
     const off = onLive((e) => {
       if (e.t !== "in") return;
       showsNow.current = 0;
-      heard = (performance.now() - at > SAME_REQUEST_MS ? e.text : heard + e.text).slice(-300);
-      at = performance.now();
+      if (rescued.current) rescued.current.since += e.text;
+      const h = heard.current, now = performance.now();
+      heard.current = { text: (now - h.at > SAME_REQUEST_MS ? e.text : h.text + e.text).slice(-300), at: now };
       clearTimeout(t);
-      t = setTimeout(() => { if (isCommand(heard)) planAhead(heard.trim()); }, 350);
+      t = setTimeout(() => prepare(heard.current.text.trim()), 350);
     });
     return () => { clearTimeout(t); off(); };
   }, []);

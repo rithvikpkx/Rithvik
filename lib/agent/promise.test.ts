@@ -6,6 +6,9 @@ test("claimOf: promises to act", () => {
   for (const s of ["I'll switch the theme now.", "Okay, I’ll go ahead and open the resume.", "Sure! Switching to Mercury.", "On it.", "Let me pull up BoilerFrame.", "Let me take you to his experience.", "I'm opening it."])
     assert.equal(claimOf(s), "promise", s);
 });
+test("claimOf: offering to put something right is a promise", () => {
+  for (const s of ["Sorry, let me fix that.", "I'll undo that."]) assert.equal(claimOf(s), "promise", s);
+});
 test("claimOf: claims of something done", () => {
   for (const s of ["I've switched it to Glyph.", "Done, I just opened the resume."]) assert.equal(claimOf(s), "done", s);
 });

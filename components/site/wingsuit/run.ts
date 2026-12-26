@@ -1,7 +1,8 @@
 import { adminHeaders } from "@/lib/admin-tab";
 import { mapText, type Control } from "@/lib/wingsuit/map";
 import { MAX_STEPS, parseStep, takeLines, type Step } from "@/lib/wingsuit/steps";
-import { isCommand, namesControl, reflex, wantsWalk, wantsWords, type Known } from "@/lib/wingsuit/reflex";
+import { undoHistory } from "@/lib/wingsuit/request";
+import { isCommand, namesControl, reflex, wantsWalk, wantsWords, type Known, type Reflex } from "@/lib/wingsuit/reflex";
 import { makeRoom } from "../agent/room";
 import { markActing } from "../agent/walk";
 import { calm, reveal, spotOf } from "../agent/visible";
@@ -24,23 +25,21 @@ export type Kit = {
   aside: (side: "left" | "right") => void;
   /** Adds a row to the chat log. */
   row: (name: string, args: string, result: string) => void;
-  /** Takes back the newest undoable action in the chat log (a look switch); false when there is none. */
-  undo: () => boolean;
 };
 let lent: Kit | null = null;
 /** The agent lends its kit while it is on the page. */
 export const setKit = (k: Kit | null) => { lent = k; };
-/** `none`: nothing to do on the page, so the chat should answer. `text` is the result for the model or the log. */
-export type Outcome = { none?: boolean; text: string };
+/** `none`: nothing to do on the page, so the chat should answer. `failed`: the planner couldn't be reached and nothing was
+ *  done, so whoever asked should try its own tools. `text` is the result for the model or the log. */
+export type Outcome = { none?: boolean; failed?: boolean; text: string };
 
 const ok = (did: string) => `Done: ${did}`;
 const no = (why: string) => `Rejected: ${why}`;
 const refused = (r: string) => r.startsWith("Rejected");
 let turn = 0; // the newest request; an older one stops at its next step
 let clearMarks: (() => void) | null = null;
-/** How to take back what each request changed, newest request last. */
-const undos: (() => void)[][] = [];
-const undoable = (f: () => void) => { undos.at(-1)?.push(f); };
+/** What "undo" takes back, whoever did it: Wingsuit's own steps and every tool RAG runs on the page. */
+export const past = undoHistory();
 
 /** Watches for a change on the page while `f` runs and shortly after: whether anything a visitor would notice happened. */
 async function changes(f: () => Promise<void>): Promise<boolean> {
@@ -126,7 +125,8 @@ async function exec(s: Step, kit: Kit, early: (text: string) => void): Promise<s
       const moved = await changes(() => press(el!, () => { markActing(); (el as HTMLElement).click(); }));
       // a button that turned into its opposite (Play to Pause, open to closed) is taken back by pressing it again
       const after = resolve(s.ref);
-      if (after?.el === el && (after!.c.label !== c!.label || after!.c.state !== c!.state)) undoable(() => (el as HTMLElement).click());
+      if (after?.el === el && (after!.c.label !== c!.label || after!.c.state !== c!.state)) past.add(() => (el as HTMLElement).click());
+      else if (moved) past.stuck();
       return moved ? ok(`pressed "${c!.label}"`) : `Done: pressed "${c!.label}", but nothing on the page visibly changed.`;
     }
     case "set": {
@@ -135,7 +135,7 @@ async function exec(s: Step, kit: Kit, early: (text: string) => void): Promise<s
         if (!/^\d+$/.test(s.to)) return no(`"${c!.label}" takes a number from 0 to 100`);
         const r = await setSlider(el!, Number(s.to));
         if (Math.abs(r.now - Number(s.to)) > 4) return no(`"${c!.label}" stopped at ${r.now}%`);
-        undoable(() => void setSlider(el!, r.from));
+        past.add(() => setSlider(el!, r.from));
         return ok(`set "${c!.label}" to ${r.now}%`);
       }
       if (c!.state === s.to) return ok(`"${c!.label}" is already ${s.to}`);
@@ -143,7 +143,7 @@ async function exec(s: Step, kit: Kit, early: (text: string) => void): Promise<s
       await press(el!, () => (el as HTMLElement).click());
       for (let i = 0; i < 10 && resolve(s.ref)?.c.state !== s.to; i++) await new Promise((r) => setTimeout(r, 50));
       if (resolve(s.ref)?.c.state !== s.to) return no(`"${c!.label}" didn't turn ${s.to}`);
-      undoable(() => (el as HTMLElement).click());
+      past.add(() => (el as HTMLElement).click());
       return ok(`turned "${c!.label}" ${s.to}`);
     }
     case "type": {
@@ -151,31 +151,22 @@ async function exec(s: Step, kit: Kit, early: (text: string) => void): Promise<s
       if (el.value && document.activeElement === el) return no("the visitor is typing there");
       const was = el.value;
       await typeInto(el, s.text);
-      undoable(() => void typeInto(el, was));
+      past.add(() => typeInto(el, was));
       return el.value.length >= Math.min(s.text.length, 1) ? ok(`typed into "${c!.label}"`) : no(`"${c!.label}" didn't take the text`);
     }
     case "wait": return theirTurn(el!, c!, s.note, early);
     case "dock": return kit.tool("arrange_window", { window: "chat", action: "dock" });
-    case "open": {
-      const name = s.what, open = windows().some((w) => w.name === name);
-      const r = await (s.what === "project" ? kit.tool("open_project", { slug: s.id! }) : s.what === "resume" ? kit.tool("open_resume", {}) : s.what === "play" && s.id ? kit.tool("open_toy", { id: s.id }) : kit.tool("arrange_window", { window: s.what, action: "open" }));
-      if (!open && !refused(r)) undoable(() => void kit.tool("arrange_window", { window: name, action: "close" }));
-      return r;
-    }
-    case "close": {
-      const title = document.querySelector(`[data-win="${CSS.escape(s.win)}"]`)?.getAttribute("aria-label") ?? "", p = kit.known().projects.find((x) => title === `Project: ${x.name}`);
-      const r = await kit.tool("arrange_window", { window: s.win, action: "close" });
-      if (!refused(r) && s.win !== "code" && (s.win !== "project" || p)) undoable(() => void (p ? kit.tool("open_project", { slug: p.id }) : kit.tool("arrange_window", { window: s.win, action: "open" })));
-      return r;
-    }
+    case "open": return s.what === "project" ? kit.tool("open_project", { slug: s.id! }) : s.what === "resume" ? kit.tool("open_resume", {}) : s.what === "play" && s.id ? kit.tool("open_toy", { id: s.id }) : kit.tool("arrange_window", { window: s.what, action: "open" });
+    case "close": return kit.tool("arrange_window", { window: s.win, action: "close" });
     case "place": return kit.tool("arrange_window", { window: s.win, action: "move", spot: s.spot, ...(s.size ? { size: s.size } : {}) });
     case "go": return kit.tool("show_section", { id: s.id });
-    case "look": { const r = await kit.tool("switch_design", { id: s.id }); if (/^Done/.test(r)) undoable(() => void kit.undo()); return r; }
+    case "look": return kit.tool("switch_design", { id: s.id });
     case "scroll": {
       const y = scrollY, h = innerHeight * 0.8, top = s.to === "top" ? 0 : s.to === "bottom" ? document.documentElement.scrollHeight : y + (s.to === "down" ? h : -h);
       window.scrollTo({ top, behavior: calm() ? "auto" : "smooth" });
       await new Promise((r) => setTimeout(r, 350));
       await makeRoom(document.elementFromPoint(innerWidth / 2, innerHeight / 3)?.closest("section") ?? null);
+      if (Math.abs(scrollY - y) > 2) past.add(() => scrollTo({ top: y }));
       return Math.abs(scrollY - y) > 2 ? ok(`scrolled ${s.to === "top" || s.to === "bottom" ? `to the ${s.to}` : s.to}`) : `Done: the page is already at the ${s.to === "up" || s.to === "top" ? "top" : "bottom"}.`;
     }
     case "point": {
@@ -232,14 +223,18 @@ async function theirTurn(el: Element, c: Control, note: string, early: (text: st
   return ok(`the visitor ${c.role === "field" ? `filled in "${c.label}"` : `pressed "${c.label}"`} themselves`);
 }
 
+/** No plan came: the planner is down, refused, or broke off. */
+class NoPlan extends Halt {}
+
 /** Streams a plan for `goal` from the planner, one step at a time. */
 async function* plan(goal: string, done: string[], signal: AbortSignal): AsyncGenerator<Step> {
-  const res = await fetch("/api/wingsuit", { method: "POST", signal, headers: { "Content-Type": "application/json", ...adminHeaders() }, body: JSON.stringify({ goal, controls: mapText(scan()), scene: scene(), done, ...(wantsWords(goal) ? { words: pageWords() } : {}) }) });
-  if (!res.ok || !res.body) throw new Halt(res.status === 429 ? "too many requests in the last hour" : "the planner didn't answer");
+  const lost = (e: unknown): never => { throw signal.aborted ? e : new NoPlan("the planner didn't answer"); };
+  const res = await fetch("/api/wingsuit", { method: "POST", signal, headers: { "Content-Type": "application/json", ...adminHeaders() }, body: JSON.stringify({ goal, controls: mapText(scan()), scene: scene(), done, ...(wantsWords(goal) ? { words: pageWords() } : {}) }) }).catch(lost);
+  if (!res.ok || !res.body) throw new NoPlan(res.status === 429 ? "too many requests in the last hour" : "the planner didn't answer");
   const reader = res.body.getReader(), dec = new TextDecoder();
   let buf = "";
   for (;;) {
-    const { done: end, value } = await reader.read();
+    const { done: end, value } = await reader.read().catch(lost);
     buf += end ? "\n" : dec.decode(value, { stream: true });
     const t = takeLines(buf);
     buf = t.rest;
@@ -287,7 +282,7 @@ onStop(() => { const on = flights > 0; stopFlying(); return on; });
 export function stopFlying(why = "the visitor stopped it") { turn++; ahead?.ctl.abort(); ahead = null; clearMarks?.(); halt(why); }
 
 /** The step a plain command means, without a model; null when it needs one. */
-export const quickStep = (text: string) => lent && reflex(text, { ...lent.known(), controls: scan(), windows: windows().map((w) => w.name) });
+export const quickStep = (text: string): Reflex | null => lent && reflex(text, { ...lent.known(), controls: scan(), windows: windows().map((w) => w.name) });
 
 /** Whether typed text is something to do on this page rather than a question for the chat. */
 export const forThePage = (text: string): boolean => !wantsWalk(text) && (isCommand(text) || namesControl(text, scan()));
@@ -304,16 +299,16 @@ export function fly(goal: string, quick?: Step): Promise<Outcome> {
   clearMarks?.();
   return new Promise((answer) => {
     let told = false;
-    const early = (text: string) => { asked = { goal, text }; if (told) return; told = true; answer({ text: [...did, text].join("\n") }); };
+    const seal = past.begin();
+    // while it waits for the visitor, whatever else RAG does is a request of its own to "undo"
+    const early = (text: string) => { asked = { goal, text }; seal(); if (told) return; told = true; answer({ text: [...did, text].join("\n") }); };
     const did: string[] = [];
     void (async () => {
       const unwatch = watch(), ctl = new AbortController();
       flights++;
       setBusy(true);
-      let none = false, missed = -1; // the refused step being tried again, dropped from the report once that works
+      let none = false, failed = false, missed = -1; // the refused step being tried again, dropped from the report once that works
       const once = new Set<string>(); // what already worked: a re-plan must not open and close the same thing again
-      undos.push([]);
-      if (undos.length > 10) undos.shift();
       try {
         for (let round = 0, n = 0; round < 4 && n < MAX_STEPS; round++) {
           const a = ahead && ahead.goal === goal && performance.now() - ahead.at < 20_000 ? ahead : null;
@@ -337,25 +332,22 @@ export function fly(goal: string, quick?: Step): Promise<Outcome> {
             if (more) missed = did.length - 1;
             break;
           }
-          if (!got && round) did.push(no("the rest of that couldn't be done on the page"));
+          if (!got && !round) throw new NoPlan("the planner didn't answer");
+          if (!got) did.push(no("the rest of that couldn't be done on the page"));
           if (!more) break;
           await drawn();
         }
       } catch (e) {
-        if (e instanceof Halt) did.push(`Stopped: ${e.message}.`);
+        if (e instanceof NoPlan && !did.length) { failed = true; did.push(no(e.message)); }
+        else if (e instanceof Halt) did.push(`Stopped: ${e.message}.`);
         else if (!(e instanceof DOMException && e.name === "AbortError")) { console.error("[wingsuit]", e); did.push("Rejected: that failed on the page."); }
       } finally {
-        ctl.abort(); unwatch(); flights--;
+        ctl.abort(); unwatch(); seal(); flights--;
         if (me === turn) { setBusy(false); goHome(); }
       }
       const text = did.join("\n") || (none ? "" : "Rejected: nothing on the page matched that request.");
-      if (!told) { told = true; answer({ none, text: `${text}${none ? "" : `\nOn screen now: ${scene()}`}` }); }
+      if (!told) { told = true; answer({ none, failed, text: `${text}${none ? "" : `\nOn screen now: ${scene()}`}` }); }
       else if (did.length) kit.row("Wingsuit", goal.slice(0, 60), did.at(-1)!.replace(/^(Done|Rejected): /, ""));
     })();
   });
-}
-/** "Undo that": everything the newest request changed, last change first; else the newest undoable action in the log. */
-export function undoFlight(): boolean {
-  while (undos.length) { const u = undos.pop()!; if (u.length) { u.reverse().forEach((f) => f()); return true; } }
-  return lent?.undo() ?? false;
 }
