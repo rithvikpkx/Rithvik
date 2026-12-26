@@ -10,14 +10,15 @@ deployments after 30 days, and on 2026-12-25 nothing older than 2026-11-14 was l
 | 2026-05-12 | tag `v0` | Basic static page |
 | 2026-05-13 | `ac28038` | Theme system and inline editing |
 | 2026-05-14 | `c55a72d` | RAG chatbot |
-| 2026-05-15 | `c88c1f4` (tag `v2`) | Hero refresh, mobile polish |
+| 2026-05-15 | `c88c1f4` | Hero refresh, mobile polish |
 | 2026-05-26 | `3144bb8` | GitHub Light default, `/buffett`, email composer |
 | 2026-08-14 | `15c27eb` | Last version before the v7 redesign (chat actions, security hardening) |
 | 2026-11-13 | `4e12f6f` | v7: design systems, Play, voice mode, recruiter mode |
 | 2026-11-14 | `0051f66` | v7 after its first polish round |
 | 2026-12-25 | `356e1fe` | Voice upgrade, visitor memory, Design Lab looks, pixel dashboard |
 
-Tags `v0`–`v2` predate a history rewrite, so they are not ancestors of `main`; they still check out.
+Tag `v0` predates a history rewrite, so it is not an ancestor of `main`; it still checks out. The other early tags were
+removed from GitHub on 2026-12-25; the owner keeps a copy of the old history on their computer.
 
 ## Things to settle when building it
 
