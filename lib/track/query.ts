@@ -1,30 +1,11 @@
 import "server-only";
 import { adminClient } from "@/lib/supabase-server";
-import { dayAfter, escapeLike } from "@/lib/agent/chats";
 import { readPaged } from "@/lib/analytics/paging";
 import { isUuid } from "./schema";
-import type { ChatLink, EventRow, VisitorFilters, VisitorRow, VisitRow } from "./views";
+import type { ChatLink, EventRow, VisitorRow, VisitRow } from "./views";
 import type { MemoryRow } from "./memory";
 
-export const LIST_LIMIT = 200;
 const EVENT_LIMIT = 5000;
-
-/** Visitors matching the filters, most recently seen first (bots hidden unless asked for). Capped at LIST_LIMIT. */
-export async function listVisitors(f: VisitorFilters): Promise<VisitorRow[]> {
-  let qb = adminClient().from("visitors").select("*").order("last_seen", { ascending: false }).limit(LIST_LIMIT);
-  if (!f.bots) qb = qb.eq("is_bot", false);
-  if (f.identified) qb = qb.not("email", "is", null);
-  if (f.country) qb = qb.eq("country", f.country);
-  if (f.company) {
-    const like = `%${escapeLike(f.company).replace(/[,()]/g, " ")}%`; // commas and parens would break the or() filter syntax
-    qb = qb.or(`company.ilike.${like},org.ilike.${like},company_given.ilike.${like}`);
-  }
-  if (f.from) qb = qb.gte("last_seen", `${f.from}T00:00:00Z`);
-  if (f.to) qb = qb.lt("last_seen", dayAfter(f.to));
-  const { data, error } = await qb;
-  if (error) throw error;
-  return (data ?? []) as VisitorRow[];
-}
 
 export type VisitorDetail = {
   visitor: VisitorRow;

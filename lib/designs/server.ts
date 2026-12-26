@@ -6,7 +6,7 @@ import { DEFAULT_THEME_SLUG, FALLBACK_THEMES } from "@/lib/themes";
 import type { Theme } from "@/lib/types";
 import { DESIGN_KEY, resolveLook } from "./registry";
 
-/** Published palette rows (same data ThemeProvider uses), cached 60s. Reading the design cookie
+/** Published palette rows, cached 60s. Reading the design cookie
  *  makes v7 pages per-request, so this cache is what keeps Supabase off the hot path. */
 export const getPalettes = unstable_cache(
   async (): Promise<Theme[]> => {

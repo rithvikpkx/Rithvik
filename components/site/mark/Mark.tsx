@@ -59,8 +59,3 @@ export function revealPath(R: number, head: number): string {
   return `M${p(head + 8)} A${R} ${R} 0 0 0 ${p(head - 130)} A${R} ${R} 0 0 0 ${p(head - 260)} A${R} ${R} 0 0 0 ${p(head - 380)}`;
 }
 
-/** The mark as a data: URL for <link rel="icon"> in the given colour (the 16px optical size). */
-export function markFaviconHref(color = "#1f2328"): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100"><path d="${G_SMALL.d}" fill="${color}"/></svg>`;
-  return "data:image/svg+xml," + encodeURIComponent(svg);
-}

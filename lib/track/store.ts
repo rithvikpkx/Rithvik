@@ -1,8 +1,7 @@
 import "server-only";
-import { cookies } from "next/headers";
 import { adminClient } from "@/lib/supabase-server";
 import { geoFromHeaders } from "@/lib/agent/obs";
-import { RV_COOKIE, cleanEmail, clip, isBotSignal, parseUa, visitorIdFromCookie, type Batch } from "./schema";
+import { cleanEmail, clip, isBotSignal, parseUa, visitorIdFromCookie, type Batch } from "./schema";
 import { memoryLine, type MemoryRow } from "./memory";
 
 /* Tracking writes. recordBatch is called by /api/t; identifyVisitor / identifyFromRequest are the
@@ -102,11 +101,6 @@ export async function identifyVisitor(visitorId: string | null, info: { email: s
 /** identifyVisitor for whoever sent this request: reads the `rv_id` cookie from its headers. Wrap in `after()`. */
 export function identifyFromRequest(req: Request, info: { email: string; name?: string; company?: string }): Promise<boolean> {
   return identifyVisitor(visitorIdFromCookie(req.headers.get("cookie")), info);
-}
-
-/** identifyVisitor from a server action or server component (no Request in hand): reads `rv_id` via next/headers cookies(). */
-export async function identifyFromCookies(info: { email: string; name?: string; company?: string }): Promise<boolean> {
-  return identifyVisitor(visitorIdFromCookie(`${RV_COOKIE}=${(await cookies()).get(RV_COOKIE)?.value ?? ""}`), info);
 }
 
 /** Deletes a visitor and everything under it (visits, events and replay rows cascade; replay files are removed first).

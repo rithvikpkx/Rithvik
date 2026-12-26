@@ -42,9 +42,6 @@ export function vnoise(x: number, y: number, s = 0): number {
 /** Fractal value noise, 3 octaves, 0..1. */
 export const fbm = (x: number, y: number, s = 0) => (vnoise(x, y, s) * 0.55 + vnoise(x * 2, y * 2, s + 7) * 0.3 + vnoise(x * 4, y * 4, s + 13) * 0.15);
 
-/** Clamped nearest read of a frame's channel at integer coordinates. */
-export const px = (f: Frame, x: number, y: number, c: number) => f.data[((clamp(y, 0, f.h - 1) | 0) * f.w + (clamp(x, 0, f.w - 1) | 0)) * 4 + c];
-
 /** Bilinear sample of channel c at float coordinates. */
 export function bilinear(f: Frame, x: number, y: number, c: number): number {
   x = clamp(x, 0, f.w - 1); y = clamp(y, 0, f.h - 1);
@@ -94,15 +91,6 @@ export function blurPlane(src: Float32Array, w: number, h: number, r: number): F
   }
   return out;
 }
-
-/** Writes an opaque colour into the frame at pixel (x, y). */
-export function put(f: Frame, x: number, y: number, r: number, g: number, b: number) {
-  const o = (y * f.w + x) * 4;
-  f.data[o] = r; f.data[o + 1] = g; f.data[o + 2] = b; f.data[o + 3] = 255;
-}
-
-/** Hex "#rrggbb" to [r,g,b]. */
-export const rgb = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
 
 /** HSL (h 0..360, s,l 0..1) to [r,g,b] 0..255. */
 export function hsl(h: number, s: number, l: number): [number, number, number] {

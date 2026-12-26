@@ -7,7 +7,6 @@ import {
   buildProjectText, buildExperienceText, buildEducationText, buildSiteContentText,
 } from "@/lib/embeddings";
 import { requireAuth } from "./auth-helper";
-import type { GlobeMarker, GlobeMarkerKind, Project, Experience } from "@/lib/types";
 import { TEMPERATURE_KEY, TEMP_DEFAULT, clampTemperature, skipEmbedding } from "@/lib/rag-settings";
 import { OPENAI_BALANCE_KEY } from "@/lib/usage/billing";
 
@@ -66,14 +65,6 @@ export interface ProjectInput {
   headline?: string; kind?: string; icon?: string; ctx?: string; v7_order?: number;
 }
 
-/** Every project row including drafts, for edit mode (public reads filter published). */
-export async function listAllProjects() {
-  await requireAuth();
-  const { data, error } = await adminClient().from("projects").select("*").order("sort_order");
-  if (error) throw new Error(error.message);
-  return data as Project[];
-}
-
 export async function createProject(data: ProjectInput) {
   await requireAuth();
   const { data: created, error } = await adminClient()
@@ -124,14 +115,6 @@ export interface ExperienceInput {
   published: boolean;
   sort_order: number;
   period?: string; // v7 short date ("2026 – now")
-}
-
-/** Every experience row including drafts, for edit mode (public reads filter published). */
-export async function listAllExperience() {
-  await requireAuth();
-  const { data, error } = await adminClient().from("experience").select("*").order("sort_order");
-  if (error) throw new Error(error.message);
-  return data as Experience[];
 }
 
 export async function createExperience(data: ExperienceInput) {
@@ -213,14 +196,6 @@ export async function updateEducation(id: string, data: Partial<EducationInput>)
                 { school: updated.school }));
 }
 
-export async function deleteEducation(id: string) {
-  await requireAuth();
-  const { error } = await adminClient().from("education").delete().eq("id", id);
-  if (error) throw new Error(error.message);
-  revalidate();
-  await safeEmbed(`education ${id} delete`, () => deletePrimary("education", id));
-}
-
 /**
  * Sets the RAG answer temperature. Deliberately NOT routed through
  * upsertSiteContent: that embeds whatever it writes, which would put
@@ -250,41 +225,6 @@ export async function getRagTemperature(): Promise<number> {
     .eq("key", TEMPERATURE_KEY)
     .maybeSingle();
   return data?.value === undefined ? TEMP_DEFAULT : clampTemperature(data.value);
-}
-
-const VALID_KINDS: ReadonlySet<GlobeMarkerKind> = new Set(["home", "current", "default"]);
-
-/** Replace the full markers list. Validates each marker (lat/lng range, IANA
- *  timezone, kind enum) then upserts as a JSON array under site_content key
- *  bento.globe_markers. The existing safeEmbed + embedPrimary chain runs the
- *  globe-aware prose builder (see lib/embeddings.ts) so RAG stays in sync. */
-export async function updateGlobeMarkers(markers: GlobeMarker[]): Promise<void> {
-  await requireAuth();
-
-  for (const m of markers) {
-    if (!m.id || typeof m.id !== "string") throw new Error("marker id missing");
-    if (!m.city?.trim()) throw new Error(`marker ${m.id}: city required`);
-    if (!m.country?.trim()) throw new Error(`marker ${m.id}: country required`);
-    if (typeof m.lat !== "number" || m.lat < -90 || m.lat > 90) {
-      throw new Error(`marker ${m.id}: lat must be a number in [-90, 90]`);
-    }
-    if (typeof m.lng !== "number" || m.lng < -180 || m.lng > 180) {
-      throw new Error(`marker ${m.id}: lng must be a number in [-180, 180]`);
-    }
-    if (!VALID_KINDS.has(m.kind)) {
-      throw new Error(`marker ${m.id}: invalid kind ${m.kind}`);
-    }
-    try {
-      // Throws RangeError for invalid IANA names. Constructing is free.
-      new Intl.DateTimeFormat("en-US", { timeZone: m.timezone });
-    } catch {
-      throw new Error(`marker ${m.id}: invalid IANA timezone ${m.timezone}`);
-    }
-  }
-
-  // Reuse the existing upsertSiteContent path — it handles the DB write,
-  // revalidate, and (post-Task 5) the globe-aware embed in one shot.
-  await upsertSiteContent("bento.globe_markers", JSON.stringify(markers));
 }
 
 /** Saves the OpenAI balance the owner reads off the billing page (OpenAI has no balance API). The dashboard subtracts

@@ -8,7 +8,7 @@ import { AUX_MODEL, complete } from "@/lib/openai";
 import { recordUsage } from "@/lib/usage/record";
 // Re-export the pure splitter so callers (rag-actions.ts) import from here
 // without needing to know about the dependency-free sub-module.
-export { chunkText, CHUNK_TARGET, CHUNK_OVERLAP, CHUNK_HARD_MAX } from "@/lib/chunk-text";
+export { chunkText } from "@/lib/chunk-text";
 import type { Project, Experience, Education, GlobeMarker } from "@/lib/types";
 
 const EMBED_MODEL = "text-embedding-3-small";
